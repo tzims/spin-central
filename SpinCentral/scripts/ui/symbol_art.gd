@@ -1,17 +1,19 @@
 class_name SymbolArt
 extends RefCounted
-## Vector-drawn neon symbols for Volt Grid. No image assets needed, and they stay
-## sharp at any screen size. Index matches VoltMath symbol ids.
+## Volt Grid symbols, drawn as faceted, lit gems (no image files, sharp at any size).
+## Index matches VoltMath symbol ids. Light comes from the top left.
 
 const COLORS := [
-	Color("35e8ff"), # Tri - cyan
-	Color("3d7bff"), # Block - electric blue
-	Color("4dffb4"), # Ring - mint
-	Color("b14dff"), # Prism - purple
-	Color("ff3fa4"), # Hex - pink
-	Color("ffd23f"), # Bolt - gold
-	Color("ffffff"), # Volt Core (wild)
+	Color("2ee6cf"), # Tri - teal
+	Color("3b82ff"), # Block - electric blue
+	Color("35d37c"), # Ring - emerald
+	Color("9a7cff"), # Prism - amethyst
+	Color("ff5a64"), # Hex - ruby
+	Color("ffc83d"), # Bolt - gold
+	Color("9fe8ff"), # Volt Core (wild)
 ]
+
+const LIGHT := Vector2(-0.55, -0.83)
 
 const BOLT_SHAPE := [
 	Vector2(0.2, -1.0), Vector2(-0.45, 0.12), Vector2(-0.02, 0.12),
@@ -23,11 +25,11 @@ static func color(sym: int) -> Color:
 	return COLORS[clampi(sym, 0, COLORS.size() - 1)]
 
 
-static func _poly(n: int, r: float, rot: float = 0.0, offset: Vector2 = Vector2.ZERO) -> PackedVector2Array:
+static func _poly(n: int, r: float, rot: float = 0.0, offset: Vector2 = Vector2.ZERO, squash: Vector2 = Vector2.ONE) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for k in n:
 		var a := rot + TAU * k / n
-		pts.append(offset + Vector2(cos(a), sin(a)) * r)
+		pts.append(offset + Vector2(cos(a), sin(a)) * r * squash)
 	return pts
 
 
@@ -38,64 +40,128 @@ static func bolt_points(r: float, offset: Vector2 = Vector2.ZERO) -> PackedVecto
 	return pts
 
 
-static func _neon(ci: CanvasItem, pts: PackedVector2Array, col: Color, w: float, a: float, fill: float = 0.16) -> void:
-	ci.draw_colored_polygon(pts, Color(col, fill * a))
-	var c := pts.duplicate()
-	c.append(pts[0])
-	ci.draw_polyline(c, Color(col, 0.12 * a), w * 3.4, true)
-	ci.draw_polyline(c, Color(col, 0.3 * a), w * 1.9, true)
-	ci.draw_polyline(c, Color(col, a), w, true)
-	ci.draw_polyline(c, Color(1, 1, 1, 0.65 * a), maxf(1.2, w * 0.3), true)
+static func _scaled(pts: PackedVector2Array, k: float, offset: Vector2 = Vector2.ZERO) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(p * k + offset)
+	return out
 
 
-static func _neon_ring(ci: CanvasItem, r: float, col: Color, w: float, a: float) -> void:
-	ci.draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(col, 0.12 * a), w * 3.4, true)
-	ci.draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(col, 0.3 * a), w * 1.9, true)
-	ci.draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(col, a), w, true)
-	ci.draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(1, 1, 1, 0.65 * a), maxf(1.2, w * 0.3), true)
+static func _shade(col: Color, b: float) -> Color:
+	return col.lightened(0.55 * b) if b > 0.0 else col.darkened(-0.5 * b)
 
 
-## Draws `sym` centred at `center` with radius `r`. `highlight` 0..1 brightens the halo;
-## `blurred` stretches it vertically for spinning reels.
-static func draw_symbol(ci: CanvasItem, sym: int, center: Vector2, r: float, highlight: float = 0.0, blurred: bool = false) -> void:
-	var col := color(sym)
-	var a := 0.55 if blurred else 1.0
-	var w := maxf(2.0, r * 0.1)
-	ci.draw_set_transform(center, 0.0, Vector2(0.9, 1.35) if blurred else Vector2.ONE)
-	ci.draw_circle(Vector2.ZERO, r * 1.3, Color(col, (0.05 + 0.2 * highlight) * a))
+## A cut gem: outer outline, bevelled facets lit from the top left, a bright table and a sparkle.
+static func _gem(ci: CanvasItem, outer: PackedVector2Array, col: Color, r: float, a: float, inner_k: float = 0.56, highlight: float = 0.0) -> void:
+	var n := outer.size()
+	# soft coloured glow and contact shadow
+	ci.draw_colored_polygon(_scaled(outer, 1.2), Color(col, (0.08 + 0.22 * highlight) * a))
+	ci.draw_colored_polygon(_scaled(outer, 1.0, Vector2(0, r * 0.09)), Color(0, 0, 0, 0.4 * a))
+	var inner := _scaled(outer, inner_k, LIGHT * r * 0.05)
+	# bevel facets
+	for i in n:
+		var j := (i + 1) % n
+		var mid := (outer[i] + outer[j]) * 0.5
+		var b := mid.normalized().dot(LIGHT)
+		var c_out := _shade(col, b * 0.9 - 0.25)
+		var c_in := _shade(col, b * 0.9 + 0.1)
+		c_out.a = a
+		c_in.a = a
+		ci.draw_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), PackedColorArray([c_out, c_out, c_in, c_in]))
+	# table with a light-to-dark gradient
+	var tc := PackedColorArray()
+	for p in inner:
+		var c := _shade(col, 0.35 + 0.45 * p.normalized().dot(LIGHT))
+		c.a = a
+		tc.append(c)
+	ci.draw_polygon(inner, tc)
+	# crisp edges
+	var ring := outer.duplicate()
+	ring.append(outer[0])
+	ci.draw_polyline(ring, Color(col.lightened(0.6), 0.9 * a), maxf(1.5, r * 0.04), true)
+	var iring := inner.duplicate()
+	iring.append(inner[0])
+	ci.draw_polyline(iring, Color(1, 1, 1, 0.28 * a), maxf(1.0, r * 0.025), true)
+	# sparkle
+	_sparkle(ci, LIGHT * r * 0.42, r * 0.2, a * 0.9)
+
+
+static func _sparkle(ci: CanvasItem, p: Vector2, s: float, a: float) -> void:
+	var w := s * 0.18
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(w, 0), p + Vector2(0, s), p + Vector2(-w, 0)]), Color(1, 1, 1, a))
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-s * 0.7, 0), p + Vector2(0, w), p + Vector2(s * 0.7, 0), p + Vector2(0, -w)]), Color(1, 1, 1, a))
+	ci.draw_circle(p, s * 0.16, Color(1, 1, 1, a))
+
+
+static func _outline(sym: int, r: float) -> PackedVector2Array:
 	match sym:
 		0:
-			_neon(ci, _poly(3, r, -PI / 2.0, Vector2(0, r * 0.12)), col, w, a)
+			return _poly(3, r * 1.08, -PI / 2.0, Vector2(0, r * 0.16))
 		1:
-			_neon(ci, _poly(4, r * 1.0, PI / 4.0), col, w, a)
-			ci.draw_colored_polygon(_poly(4, r * 0.42, PI / 4.0), Color(col, 0.5 * a))
+			# cushion square with cut corners
+			var k := r * 0.86
+			var c := r * 0.26
+			return PackedVector2Array([Vector2(-k + c, -k), Vector2(k - c, -k), Vector2(k, -k + c), Vector2(k, k - c), Vector2(k - c, k), Vector2(-k + c, k), Vector2(-k, k - c), Vector2(-k, -k + c)])
 		2:
-			_neon_ring(ci, r * 0.78, col, w, a)
-			ci.draw_circle(Vector2.ZERO, r * 0.22, Color(col, 0.85 * a))
+			return _poly(14, r * 0.92, 0.0)
 		3:
-			var d := PackedVector2Array([Vector2(0, -r * 1.05), Vector2(r * 0.72, 0), Vector2(0, r * 1.05), Vector2(-r * 0.72, 0)])
-			_neon(ci, d, col, w, a)
-			ci.draw_line(Vector2(-r * 0.72, 0), Vector2(r * 0.72, 0), Color(col, 0.7 * a), w * 0.6, true)
-			ci.draw_line(Vector2(0, -r * 1.05), Vector2(0, r * 1.05), Color(col, 0.35 * a), w * 0.5, true)
+			return PackedVector2Array([Vector2(0, -r * 1.08), Vector2(r * 0.74, -r * 0.18), Vector2(0, r * 1.08), Vector2(-r * 0.74, -r * 0.18)])
 		4:
-			_neon(ci, _poly(6, r, 0.0), col, w, a)
-			_neon(ci, _poly(6, r * 0.45, 0.0), col, w * 0.6, a * 0.7, 0.3)
+			return _poly(6, r * 0.98, 0.0)
 		5:
-			var b := bolt_points(r * 1.02)
-			ci.draw_colored_polygon(b, Color(col, 0.9 * a))
-			_neon(ci, b, col, w * 0.8, a, 0.0)
-			ci.draw_colored_polygon(bolt_points(r * 0.5, Vector2(0, -r * 0.05)), Color(1, 1, 1, 0.5 * a))
-		6:
-			ci.draw_circle(Vector2.ZERO, r * 1.05, Color(UIKit.PINK, 0.22 * a))
-			ci.draw_circle(Vector2.ZERO, r * 0.86, Color(UIKit.PURPLE, 0.45 * a))
-			_neon_ring(ci, r * 0.92, UIKit.CYAN, w * 0.8, a)
-			ci.draw_circle(Vector2.ZERO, r * 0.62, Color(1, 1, 1, 0.96 * a))
-			ci.draw_colored_polygon(bolt_points(r * 0.5), Color(UIKit.PURPLE, a))
-			if not blurred:
-				var pill := Rect2(-r * 0.62, r * 0.7, r * 1.24, r * 0.46)
-				ci.draw_style_box(UIKit.box(UIKit.PINK, 999), pill)
-				UIKit.draw_text_centered(ci, "WILD", pill.get_center(), int(r * 0.32), Color.WHITE)
+			return bolt_points(r * 1.05)
+	return _poly(8, r)
+
+
+## Draws `sym` centred at `center` with radius `r`. `highlight` 0..1 brightens it for wins;
+## `blurred` stretches it vertically for spinning reels. `t` animates the Volt Core.
+static func draw_symbol(ci: CanvasItem, sym: int, center: Vector2, r: float, highlight: float = 0.0, blurred: bool = false, t: float = 0.0) -> void:
+	var col := color(sym)
+	var a := 0.6 if blurred else 1.0
+	ci.draw_set_transform(center, 0.0, Vector2(0.92, 1.4) if blurred else Vector2.ONE)
+	if sym == VoltMath.WILD:
+		_volt_core(ci, r, a, highlight, blurred, t)
+	else:
+		_gem(ci, _outline(sym, r), col, r, a, 0.5 if sym == 5 else 0.56, highlight)
+		if sym == 2:
+			# emerald ring: a dark centre so it reads as a ring at a glance
+			ci.draw_circle(Vector2(0, r * 0.02), r * 0.26, Color(0.02, 0.06, 0.04, 0.85 * a))
+			ci.draw_arc(Vector2(0, r * 0.02), r * 0.26, 0, TAU, 32, Color(col.lightened(0.5), 0.8 * a), maxf(1.5, r * 0.04), true)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The wild: a crackling energy core with orbiting arcs and a gold bolt.
+static func _volt_core(ci: CanvasItem, r: float, a: float, highlight: float, blurred: bool, t: float) -> void:
+	var blue := Color("3b82ff")
+	var cyan := Color("8ff3ff")
+	for k in 4:
+		ci.draw_circle(Vector2.ZERO, r * (1.35 - k * 0.12), Color(blue, (0.05 + 0.06 * highlight) * a))
+	ci.draw_circle(Vector2(0, r * 0.08), r * 0.98, Color(0, 0, 0, 0.45 * a))
+	# dark glass sphere with a lit top
+	var sphere := _poly(32, r * 0.92)
+	var sc := PackedColorArray()
+	for p in sphere:
+		var c := Color("0b1a3a").lerp(Color("2f5fd0"), clampf(0.5 + 0.6 * p.normalized().dot(LIGHT), 0.0, 1.0))
+		c.a = a
+		sc.append(c)
+	ci.draw_polygon(sphere, sc)
+	# energy core
+	ci.draw_circle(Vector2.ZERO, r * 0.58, Color(cyan, 0.35 * a))
+	ci.draw_circle(Vector2.ZERO, r * 0.44, Color(0.85, 0.97, 1.0, 0.95 * a))
+	# orbiting arcs
+	for k in 3:
+		var start := t * (2.4 + k * 0.7) + k * TAU / 3.0
+		ci.draw_arc(Vector2.ZERO, r * (0.74 + k * 0.06), start, start + 1.6, 18, Color(cyan, 0.9 * a), maxf(2.0, r * 0.06), true)
+	ci.draw_arc(Vector2.ZERO, r * 0.92, 0, TAU, 48, Color(cyan.lightened(0.3), 0.85 * a), maxf(1.5, r * 0.045), true)
+	var bolt := bolt_points(r * 0.42)
+	ci.draw_colored_polygon(_scaled(bolt, 1.0, Vector2(0, r * 0.03)), Color(0.2, 0.1, 0.0, 0.5 * a))
+	ci.draw_colored_polygon(bolt, Color("ffc83d", a))
+	ci.draw_colored_polygon(bolt_points(r * 0.22, Vector2(0, -r * 0.04)), Color(1, 1, 1, 0.7 * a))
+	_sparkle(ci, LIGHT * r * 0.6, r * 0.18, 0.9 * a)
+	if not blurred:
+		var pill := Rect2(-r * 0.62, r * 0.74, r * 1.24, r * 0.44)
+		ci.draw_style_box(UIKit.box(UIKit.PINK, 999, Color(1, 1, 1, 0.6), 2), pill)
+		UIKit.draw_text_centered(ci, "WILD", pill.get_center(), int(r * 0.3), Color.WHITE)
 
 
 ## A jagged lightning line between two points, with glow.

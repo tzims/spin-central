@@ -16,10 +16,9 @@ func _init() -> void:
 		var st := VoltMath.new_state()
 		for i in VoltMath.CELLS:
 			st["charges"][i] = rng.randi_range(0, 3) if rng.randf() < 0.4 else 0
-		st["meter"] = rng.randi_range(0, VoltMath.OVERLOAD_TARGET - 1)
 		if rng.randf() < 0.25:
-			st["free_spins"] = rng.randi_range(1, VoltMath.OVERLOAD_SPINS)
-			st["free_total"] = VoltMath.OVERLOAD_SPINS
+			st["free_total"] = rng.randi_range(VoltMath.OVERLOAD_SPINS, VoltMath.MAX_FREE_SPINS)
+			st["free_spins"] = rng.randi_range(1, st["free_total"])
 			st["free_win"] = rng.randi_range(0, 5000)
 		var bet: int = VoltMath.BETS.pick_random()
 		var grid := VoltMath.random_grid(rng)
@@ -27,6 +26,9 @@ func _init() -> void:
 			grid = []
 			for i in VoltMath.CELLS:
 				grid.append(VoltMath.BOLT if rng.randf() < 0.6 else VoltMath.WILD)
+		elif n % 5 == 0:
+			for k in rng.randi_range(3, 5): # plenty of trigger and retrigger cases
+				grid[rng.randi_range(0, VoltMath.CELLS - 1)] = VoltMath.WILD
 		var input := {"bet": bet, "state": st.duplicate(true), "grid": grid.duplicate()}
 		var r := VoltMath.spin(bet, st, rng, grid)
 		out["volt"].append({"input": input, "output": r.duplicate(true)})

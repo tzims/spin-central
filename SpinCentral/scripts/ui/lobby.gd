@@ -18,6 +18,8 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	add_child(scroll)
+	scroll.get_v_scroll_bar().value_changed.connect(func(px: float) -> void:
+		get_tree().call_group("ui_root", "set_parallax", px))
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 26)
@@ -26,9 +28,9 @@ func _ready() -> void:
 	v.add_child(UIKit.spacer(false, 4, true))
 	var title := HBoxContainer.new()
 	title.alignment = BoxContainer.ALIGNMENT_CENTER
-	title.add_child(UIKit.glow(UIKit.label("SPIN", 84, UIKit.PINK, 900), UIKit.PINK, 22))
-	title.add_child(UIKit.spacer(false, 14))
-	title.add_child(UIKit.glow(UIKit.label("CENTRAL", 84, UIKit.CYAN, 900), UIKit.BLUE, 22))
+	title.add_child(UIKit.glow(UIKit.label("SPIN", 84, UIKit.TEXT, 800), UIKit.PINK, 18))
+	title.add_child(UIKit.spacer(false, 18))
+	title.add_child(UIKit.glow(UIKit.label("CENTRAL", 84, UIKit.CYAN, 300), UIKit.CYAN, 12))
 	v.add_child(title)
 	v.add_child(UIKit.label("Original machines. Quick spins. No clutter.", 26, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER))
 
@@ -251,6 +253,7 @@ func _hero_card(m: Dictionary) -> Control:
 	play.custom_minimum_size.y = 92
 	play.pressed.connect(func() -> void: machine_selected.emit(m["id"]))
 	v.add_child(play)
+	UIKit.lift(card)
 	return card
 
 
@@ -272,7 +275,7 @@ func _locked_card(m: Dictionary) -> Control:
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.custom_minimum_size.x = 260
 	v.add_child(tl)
-	card.mouse_filter = MOUSE_FILTER_PASS
+	UIKit.lift(card)
 	card.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			Sfx.play("deny")

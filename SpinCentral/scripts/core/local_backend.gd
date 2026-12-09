@@ -52,13 +52,17 @@ func ad_completed() -> void:
 	await call_action("ad_completed", {})
 
 
-## Test builds only: fill the Overload meter so the bonus can be checked quickly.
-func debug_set_meter(bet: int, value: int) -> void:
+## Test builds only: start an Overload (as if 4 Volt Cores landed) so the feature can be checked quickly.
+func debug_start_overload(bet: int) -> void:
 	if typeof(_profile["machines"].get(VoltMath.MACHINE_ID)) != TYPE_DICTIONARY:
 		_profile["machines"][VoltMath.MACHINE_ID] = {"bets": {}, "grid": []}
 	var m: Dictionary = _profile["machines"][VoltMath.MACHINE_ID]
 	var st := VoltMath.sanitize_state(m["bets"].get(str(bet)))
-	st["meter"] = clampi(value, 0, VoltMath.OVERLOAD_TARGET - 1)
+	st["free_spins"] = VoltMath.OVERLOAD_SPINS
+	st["free_total"] = VoltMath.OVERLOAD_SPINS
+	st["free_win"] = 0
+	for i in VoltMath.CELLS:
+		st["charges"][i] = maxi(int(st["charges"][i]), VoltMath.OVERLOAD_START_CHARGE)
 	m["bets"][str(bet)] = st
 	_save()
 

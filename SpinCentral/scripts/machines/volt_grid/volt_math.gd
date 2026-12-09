@@ -10,9 +10,10 @@ extends RefCounted
 ## - Every cell in a winning cluster gains a Charge level (max 3). A charged cell
 ##   adds its value (x2 / x3 / x5) to the multiplier of any cluster that wins over it
 ##   on the next spin. Charged cells that don't win lose their charge.
-## - Each winning cell also fills the Overload meter. A full meter gives
-##   OVERLOAD_SPINS free spins in which charges never fade.
-## - Charges and the meter are saved per bet size, so switching bets can't be exploited.
+## - FEATURE (Overload): 4+ Volt Cores anywhere on a paid spin give OVERLOAD_SPINS free
+##   spins in which charges never fade. 3+ Volt Cores during Overload add RETRIGGER_SPINS.
+##   There is no meter: the trigger is a surprise.
+## - Charges and free spins are saved per bet size, so switching bets can't be exploited.
 
 const MACHINE_ID := "volt_grid"
 const COLS := 5
@@ -28,23 +29,29 @@ const BOLT := 5
 const WILD := 6
 const PAYING := [TRI, BLOCK, RING, PRISM, HEX, BOLT]
 const NAMES := ["Tri", "Block", "Ring", "Prism", "Hex", "Bolt", "Volt Core"]
-const WEIGHTS := [18, 17, 16, 14, 12, 9, 3]
+const WEIGHTS := [18, 17, 16, 14, 12, 9, 5]
 
 const MIN_CLUSTER := 4
 ## Pays in multiples of the bet for cluster sizes 4, 5, 6, 7, 8, 9, 10, 11+.
 const PAYS := [
-	[0.3, 0.4, 0.6, 1.0, 1.5, 2.5, 4.0, 6.0],
-	[0.4, 0.5, 0.8, 1.2, 2.0, 3.0, 5.0, 8.0],
-	[0.5, 0.7, 1.0, 1.5, 2.5, 4.0, 6.0, 10.0],
-	[0.7, 1.0, 1.5, 2.5, 4.0, 6.0, 10.0, 15.0],
-	[1.0, 1.5, 2.5, 4.0, 6.0, 10.0, 15.0, 25.0],
-	[1.5, 2.5, 4.0, 6.0, 10.0, 15.0, 25.0, 60.0],
+	[0.2, 0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.0],
+	[0.25, 0.25, 0.4, 0.6, 1.0, 1.5, 2.5, 4.0],
+	[0.25, 0.35, 0.5, 0.75, 1.25, 2.0, 3.0, 5.0],
+	[0.35, 0.5, 0.75, 1.25, 2.0, 3.0, 5.0, 7.5],
+	[0.5, 0.75, 1.25, 2.0, 3.0, 5.0, 7.5, 12.5],
+	[0.8, 1.25, 2.0, 3.0, 5.0, 7.5, 12.5, 40.0],
 ]
 
+## Overload charges the whole grid: every cell starts the feature at least at this level (x3).
+const OVERLOAD_START_CHARGE := 2
 const CHARGE_VALUES := [0, 2, 3, 5]
 const MAX_CHARGE := 3
-const OVERLOAD_TARGET := 180
+const TRIGGER_WILDS := 4
 const OVERLOAD_SPINS := 8
+const RETRIGGER_WILDS := 3
+const RETRIGGER_SPINS := 3
+const MAX_FREE_SPINS := 50 ## total per Overload, so a feature always ends
+const MAX_WIN_X := 5000 ## a single spin pays at most this many times the bet
 
 const BETS := [100, 250, 500, 1000, 2500, 5000]
 const BET_UNLOCK_LEVEL := [1, 1, 1, 3, 6, 10]
@@ -107,7 +114,7 @@ static func new_state() -> Dictionary:
 	var charges := []
 	charges.resize(CELLS)
 	charges.fill(0)
-	return {"charges": charges, "meter": 0, "free_spins": 0, "free_total": 0, "free_win": 0}
+	return {"charges": charges, "free_spins": 0, "free_total": 0, "free_win": 0}
 
 
 ## Cleans state loaded from disk (JSON turns ints into floats, and saves can be edited).
@@ -119,9 +126,8 @@ static func sanitize_state(d: Variant) -> Dictionary:
 	if typeof(ch) == TYPE_ARRAY and ch.size() == CELLS:
 		for i in CELLS:
 			s["charges"][i] = clampi(int(ch[i]), 0, MAX_CHARGE)
-	s["meter"] = clampi(int(d.get("meter", 0)), 0, OVERLOAD_TARGET - 1)
-	s["free_spins"] = clampi(int(d.get("free_spins", 0)), 0, OVERLOAD_SPINS)
-	s["free_total"] = clampi(int(d.get("free_total", 0)), 0, OVERLOAD_SPINS)
+	s["free_total"] = clampi(int(d.get("free_total", 0)), 0, MAX_FREE_SPINS)
+	s["free_spins"] = clampi(int(d.get("free_spins", 0)), 0, s["free_total"])
 	s["free_win"] = maxi(0, int(d.get("free_win", 0)))
 	return s
 
@@ -141,9 +147,9 @@ static func normalize_result(r: Variant) -> Dictionary:
 		return {}
 	var out := {}
 	out["grid"] = sanitize_grid(r.get("grid"))
-	for k in ["total_win", "cost", "free_win_total", "meter_before"]:
+	for k in ["total_win", "cost", "free_win_total", "wilds", "added_spins"]:
 		out[k] = int(r.get(k, 0))
-	for k in ["was_free", "triggered", "overload_finished"]:
+	for k in ["was_free", "triggered", "retriggered", "overload_finished"]:
 		out[k] = bool(r.get(k, false))
 	for k in ["charges_before", "charges_after"]:
 		var src: Variant = r.get(k, [])
@@ -217,22 +223,39 @@ static func spin(bet: int, state: Dictionary, rng: RandomNumberGenerator, forced
 		elif not free:
 			charges_after[i] = 0
 
+	if total > bet * MAX_WIN_X:
+		total = bet * MAX_WIN_X
+
+	var wilds := 0
+	for v in grid:
+		if v == WILD:
+			wilds += 1
+
 	var next := state.duplicate(true)
 	next["charges"] = charges_after
 	var triggered := false
+	var retriggered := false
+	var added := 0
 	var finished := false
 	if free:
 		next["free_spins"] = int(state["free_spins"]) - 1
 		next["free_win"] = int(state["free_win"]) + total
+		if wilds >= RETRIGGER_WILDS:
+			added = mini(RETRIGGER_SPINS, MAX_FREE_SPINS - int(state["free_total"]))
+			if added > 0:
+				next["free_spins"] = int(next["free_spins"]) + added
+				next["free_total"] = int(state["free_total"]) + added
+				retriggered = true
 		finished = next["free_spins"] == 0
-	else:
-		next["meter"] = int(state["meter"]) + winning.size()
-		if next["meter"] >= OVERLOAD_TARGET:
-			next["meter"] = 0
-			next["free_spins"] = OVERLOAD_SPINS
-			next["free_total"] = OVERLOAD_SPINS
-			next["free_win"] = 0
-			triggered = true
+	elif wilds >= TRIGGER_WILDS:
+		# Overload charges the whole grid: every cell starts the feature at least at x2.
+		for i in CELLS:
+			charges_after[i] = maxi(charges_after[i], OVERLOAD_START_CHARGE)
+		next["free_spins"] = OVERLOAD_SPINS
+		next["free_total"] = OVERLOAD_SPINS
+		next["free_win"] = 0
+		added = OVERLOAD_SPINS
+		triggered = true
 
 	return {
 		"grid": grid,
@@ -240,11 +263,13 @@ static func spin(bet: int, state: Dictionary, rng: RandomNumberGenerator, forced
 		"total_win": total,
 		"cost": 0 if free else bet,
 		"was_free": free,
+		"wilds": wilds,
 		"triggered": triggered,
+		"retriggered": retriggered,
+		"added_spins": added,
 		"overload_finished": finished,
 		"free_win_total": int(next["free_win"]),
 		"charges_before": charges_before,
 		"charges_after": charges_after,
-		"meter_before": int(state["meter"]),
 		"state": next,
 	}

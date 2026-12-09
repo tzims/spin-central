@@ -9,23 +9,28 @@ const CELLS = COLS * ROWS;
 
 const TRI = 0, BLOCK = 1, RING = 2, PRISM = 3, HEX = 4, BOLT = 5, WILD = 6;
 const PAYING = [TRI, BLOCK, RING, PRISM, HEX, BOLT];
-const WEIGHTS = [18, 17, 16, 14, 12, 9, 3];
+const WEIGHTS = [18, 17, 16, 14, 12, 9, 5];
 const TOTAL_WEIGHT = WEIGHTS.reduce((a, b) => a + b, 0);
 
 const MIN_CLUSTER = 4;
 const PAYS = [
-  [0.3, 0.4, 0.6, 1.0, 1.5, 2.5, 4.0, 6.0],
-  [0.4, 0.5, 0.8, 1.2, 2.0, 3.0, 5.0, 8.0],
-  [0.5, 0.7, 1.0, 1.5, 2.5, 4.0, 6.0, 10.0],
-  [0.7, 1.0, 1.5, 2.5, 4.0, 6.0, 10.0, 15.0],
-  [1.0, 1.5, 2.5, 4.0, 6.0, 10.0, 15.0, 25.0],
-  [1.5, 2.5, 4.0, 6.0, 10.0, 15.0, 25.0, 60.0],
+  [0.2, 0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.0],
+  [0.25, 0.25, 0.4, 0.6, 1.0, 1.5, 2.5, 4.0],
+  [0.25, 0.35, 0.5, 0.75, 1.25, 2.0, 3.0, 5.0],
+  [0.35, 0.5, 0.75, 1.25, 2.0, 3.0, 5.0, 7.5],
+  [0.5, 0.75, 1.25, 2.0, 3.0, 5.0, 7.5, 12.5],
+  [0.8, 1.25, 2.0, 3.0, 5.0, 7.5, 12.5, 40.0],
 ];
 
+const OVERLOAD_START_CHARGE = 2;
 const CHARGE_VALUES = [0, 2, 3, 5];
 const MAX_CHARGE = 3;
-const OVERLOAD_TARGET = 180;
+const TRIGGER_WILDS = 4;
 const OVERLOAD_SPINS = 8;
+const RETRIGGER_WILDS = 3;
+const RETRIGGER_SPINS = 3;
+const MAX_FREE_SPINS = 50;
+const MAX_WIN_X = 5000;
 
 const BETS = [100, 250, 500, 1000, 2500, 5000];
 const BET_UNLOCK_LEVEL = [1, 1, 1, 3, 6, 10];
@@ -75,7 +80,7 @@ function payFor(symbol, size) {
 }
 
 function newState() {
-  return { charges: new Array(CELLS).fill(0), meter: 0, free_spins: 0, free_total: 0, free_win: 0 };
+  return { charges: new Array(CELLS).fill(0), free_spins: 0, free_total: 0, free_win: 0 };
 }
 
 function isObj(d) {
@@ -89,9 +94,8 @@ function sanitizeState(d) {
   if (Array.isArray(ch) && ch.length === CELLS) {
     for (let i = 0; i < CELLS; i++) s.charges[i] = clamp(toInt(ch[i]), 0, MAX_CHARGE);
   }
-  s.meter = clamp(toInt(d.meter ?? 0), 0, OVERLOAD_TARGET - 1);
-  s.free_spins = clamp(toInt(d.free_spins ?? 0), 0, OVERLOAD_SPINS);
-  s.free_total = clamp(toInt(d.free_total ?? 0), 0, OVERLOAD_SPINS);
+  s.free_total = clamp(toInt(d.free_total ?? 0), 0, MAX_FREE_SPINS);
+  s.free_spins = clamp(toInt(d.free_spins ?? 0), 0, s.free_total);
   s.free_win = Math.max(0, toInt(d.free_win ?? 0));
   return s;
 }
@@ -155,23 +159,37 @@ function spin(bet, state, randInt, forcedGrid = []) {
     else if (!free) chargesAfter[i] = 0;
   }
 
+  if (total > bet * MAX_WIN_X) total = bet * MAX_WIN_X;
+
+  let wilds = 0;
+  for (const v of grid) if (v === WILD) wilds++;
+
   const next = structuredClone(state);
   next.charges = chargesAfter;
   let triggered = false;
+  let retriggered = false;
+  let added = 0;
   let finished = false;
   if (free) {
     next.free_spins = toInt(state.free_spins) - 1;
     next.free_win = toInt(state.free_win) + total;
-    finished = next.free_spins === 0;
-  } else {
-    next.meter = toInt(state.meter) + winning.size;
-    if (next.meter >= OVERLOAD_TARGET) {
-      next.meter = 0;
-      next.free_spins = OVERLOAD_SPINS;
-      next.free_total = OVERLOAD_SPINS;
-      next.free_win = 0;
-      triggered = true;
+    if (wilds >= RETRIGGER_WILDS) {
+      added = Math.min(RETRIGGER_SPINS, MAX_FREE_SPINS - toInt(state.free_total));
+      if (added > 0) {
+        next.free_spins = next.free_spins + added;
+        next.free_total = toInt(state.free_total) + added;
+        retriggered = true;
+      }
     }
+    finished = next.free_spins === 0;
+  } else if (wilds >= TRIGGER_WILDS) {
+    // Overload charges the whole grid: every cell starts the feature at least at x3.
+    for (let i = 0; i < CELLS; i++) chargesAfter[i] = Math.max(chargesAfter[i], OVERLOAD_START_CHARGE);
+    next.free_spins = OVERLOAD_SPINS;
+    next.free_total = OVERLOAD_SPINS;
+    next.free_win = 0;
+    added = OVERLOAD_SPINS;
+    triggered = true;
   }
 
   return {
@@ -180,18 +198,20 @@ function spin(bet, state, randInt, forcedGrid = []) {
     total_win: total,
     cost: free ? 0 : bet,
     was_free: free,
+    wilds,
     triggered,
+    retriggered,
+    added_spins: added,
     overload_finished: finished,
     free_win_total: toInt(next.free_win),
     charges_before: chargesBefore,
     charges_after: chargesAfter,
-    meter_before: toInt(state.meter),
     state: next,
   };
 }
 
 module.exports = {
-  MACHINE_ID, COLS, ROWS, CELLS, WILD, BETS, BET_UNLOCK_LEVEL, OVERLOAD_TARGET, OVERLOAD_SPINS,
+  MACHINE_ID, COLS, ROWS, CELLS, WILD, BETS, BET_UNLOCK_LEVEL, OVERLOAD_SPINS, TRIGGER_WILDS, RETRIGGER_WILDS, MAX_FREE_SPINS,
   toInt, isObj, clamp, idx, neighbours, rollSymbol, randomGrid, payFor,
   newState, sanitizeState, sanitizeGrid, findClusters, spin,
 };

@@ -1,31 +1,91 @@
 class_name UIKit
 extends RefCounted
 ## Spin Central look and feel: palette, fonts and small widget factories.
+## Style: dark charcoal, frosted-glass cards with soft white edges, electric blue and teal accents.
+##
+## Colour roles (names kept from the first design so every screen restyles at once):
+##   PINK   = primary action (electric blue)     CYAN = secondary accent (teal)
+##   PURPLE = soft cool white for edges/frames   BLUE = lighter electric blue
+##   GOLD   = coins and big wins                 MINT = success / claimable
 
-const BG_DEEP := Color("0a0614")
-const PANEL := Color("170e2e")
-const PANEL_HI := Color("241747")
-const SLOT := Color("0e0820")
-const PURPLE := Color("a04dff")
-const BLUE := Color("3d8bff")
-const CYAN := Color("35e8ff")
-const PINK := Color("ff3fa4")
-const GOLD := Color("ffd23f")
-const MINT := Color("4dffb4")
-const TEXT := Color("f4efff")
-const TEXT_DIM := Color("a99cc9")
+const BG_DEEP := Color("0d0f13")
+const PANEL := Color(0.15, 0.16, 0.19, 0.62) ## frosted glass fill
+const PANEL_HI := Color(0.22, 0.24, 0.28, 0.92)
+const SLOT := Color(0.03, 0.035, 0.05, 0.55) ## recessed glass
+const GLASS_EDGE := Color(1, 1, 1, 0.13)
+const PURPLE := Color("c9d4f2")
+const BLUE := Color("5b9bff")
+const CYAN := Color("2ee6cf")
+const PINK := Color("2f7bff")
+const GOLD := Color("ffcc4d")
+const MINT := Color("3ee59f")
+const TEXT := Color("f1f4f9")
+const TEXT_DIM := Color("98a2b3")
+
+const GLASS_SHADER := """
+shader_type canvas_item;
+// Frosted glass: blurs what is behind the card and tints it with the card's own colour.
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float blur = 3.2;
+void fragment() {
+	vec3 behind = textureLod(screen_tex, SCREEN_UV, blur).rgb;
+	vec3 col = mix(behind * 1.08, COLOR.rgb, COLOR.a);
+	COLOR = vec4(col, clamp(COLOR.a * 10.0, 0.0, 1.0));
+}
+"""
 
 static var _fonts := {}
+static var _glass_material: ShaderMaterial
+static var _outfit: FontFile
 
 
 static func font(weight: int = 700) -> Font:
 	if _fonts.has(weight):
 		return _fonts[weight]
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["SF Pro Rounded", "SF Pro Display", "Helvetica Neue", "Segoe UI", "Arial"])
-	f.font_weight = weight
+	var fallback := SystemFont.new()
+	fallback.font_names = PackedStringArray(["SF Pro Display", "Helvetica Neue", "Segoe UI", "Arial"])
+	fallback.font_weight = weight
+	if _outfit == null and ResourceLoader.exists("res://fonts/Outfit.ttf"):
+		_outfit = load("res://fonts/Outfit.ttf")
+	if _outfit == null:
+		_fonts[weight] = fallback
+		return fallback
+	var f := FontVariation.new()
+	f.base_font = _outfit
+	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): clampi(weight, 100, 900)}
+	f.fallbacks = [fallback] # for ✓, × and other symbols Outfit doesn't have
 	_fonts[weight] = f
 	return f
+
+
+static func glass_material() -> ShaderMaterial:
+	if _glass_material == null:
+		_glass_material = ShaderMaterial.new()
+		_glass_material.shader = Shader.new()
+		_glass_material.shader.code = GLASS_SHADER
+	return _glass_material
+
+
+## Makes a control "lift" and glow a little when touched or hovered.
+static func lift(c: Control, glow_color: Color = Color(1, 1, 1, 0.0)) -> void:
+	c.mouse_filter = Control.MOUSE_FILTER_PASS
+	var up := func() -> void:
+		c.pivot_offset = c.size / 2.0
+		var tw := c.create_tween().set_parallel()
+		tw.tween_property(c, "scale", Vector2(1.015, 1.015), 0.18).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(c, "modulate", Color(1.08, 1.08, 1.12), 0.18)
+	var down := func() -> void:
+		var tw := c.create_tween().set_parallel()
+		tw.tween_property(c, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(c, "modulate", Color.WHITE, 0.25)
+	c.mouse_entered.connect(up)
+	c.mouse_exited.connect(down)
+	c.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventScreenTouch or e is InputEventMouseButton:
+			if e.pressed:
+				up.call()
+			else:
+				down.call())
 
 
 static func make_theme() -> Theme:
@@ -72,10 +132,16 @@ static func box(bg: Color, radius: int = 24, border: Color = Color.TRANSPARENT, 
 	return s
 
 
-static func panel(bg: Color = PANEL, radius: int = 28, border: Color = Color(PURPLE, 0.45), margin: float = 24.0, glow_color: Color = Color.TRANSPARENT) -> PanelContainer:
+## Frosted-glass card. `border` is softened towards white so every card shares the glass edge.
+## `glow_color` marks a highlighted card with a brighter, slightly tinted edge.
+static func panel(bg: Color = PANEL, radius: int = 28, border: Color = GLASS_EDGE, margin: float = 24.0, glow_color: Color = Color.TRANSPARENT) -> PanelContainer:
 	var p := PanelContainer.new()
-	var gs := 18 if glow_color.a > 0.0 else 0
-	p.add_theme_stylebox_override("panel", box(bg, radius, border, 2, glow_color, gs, margin))
+	var edge := Color(border.lerp(Color.WHITE, 0.45), clampf(border.a * 0.6, 0.1, 0.4))
+	if glow_color.a > 0.0:
+		edge = Color(glow_color.lerp(Color.WHITE, 0.25), 0.6)
+	var fill := Color(bg.r, bg.g, bg.b, clampf(bg.a, 0.35, 0.85))
+	p.add_theme_stylebox_override("panel", box(fill, radius, edge, 2, Color.TRANSPARENT, 0, margin))
+	p.material = glass_material()
 	return p
 
 

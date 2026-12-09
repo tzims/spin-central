@@ -2,7 +2,7 @@ class_name ChargeLayer
 extends Control
 ## Draws charged cells: a glowing frame plus an x2 / x3 / x5 badge.
 
-const LEVEL_COLORS := [Color.TRANSPARENT, UIKit.CYAN, UIKit.PURPLE, UIKit.PINK]
+const LEVEL_COLORS := [Color.TRANSPARENT, UIKit.CYAN, UIKit.BLUE, UIKit.GOLD]
 
 var board: VoltBoard
 var charges: Array = []

@@ -8,11 +8,15 @@ extends Control
 
 signal all_stopped
 
-const CELL := 120.0
-const GAP := 10.0
-const PAD := 16.0
-const STEP := CELL + GAP
-const SPEED := 3300.0 # px per second while spinning
+const CELL_W := 124.0
+const CELL_H := 206.0
+const CELL := Vector2(CELL_W, CELL_H)
+const GAP := 8.0
+const PAD := 12.0
+const STEP_X := CELL_W + GAP
+const STEP := CELL_H + GAP # vertical distance between rows on a reel strip
+const SPEED := 3900.0 # px per second while spinning
+const TEASE_TIME := 1.1 # extra spin on the remaining reels when a feature is one Volt Core away
 const ROWS_AHEAD := 4 # how many rows scroll in before a column lands
 
 var free_mode := false:
@@ -35,10 +39,11 @@ var _charges: ChargeLayer
 var _arcs: ArcLayer
 var _floats: Control
 var _t := 0.0
+var _tease := false
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(PAD * 2.0 + CELL * VoltMath.COLS + GAP * (VoltMath.COLS - 1), PAD * 2.0 + CELL * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))
+	custom_minimum_size = Vector2(PAD * 2.0 + CELL_W * VoltMath.COLS + GAP * (VoltMath.COLS - 1), PAD * 2.0 + CELL_H * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_views.resize(VoltMath.CELLS)
 
@@ -49,8 +54,8 @@ func _ready() -> void:
 		var clip := Control.new()
 		clip.clip_contents = true
 		clip.mouse_filter = MOUSE_FILTER_IGNORE
-		clip.position = Vector2(PAD + c * STEP, PAD)
-		clip.size = Vector2(CELL, CELL * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))
+		clip.position = Vector2(PAD + c * STEP_X, PAD)
+		clip.size = Vector2(CELL_W, CELL_H * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))
 		add_child(clip)
 		var strip := Control.new()
 		strip.mouse_filter = MOUSE_FILTER_IGNORE
@@ -72,7 +77,7 @@ func _ready() -> void:
 
 
 func cell_rect(i: int) -> Rect2:
-	return Rect2(Vector2(PAD + VoltMath.col_of(i) * STEP, PAD + VoltMath.row_of(i) * STEP), Vector2(CELL, CELL))
+	return Rect2(Vector2(PAD + VoltMath.col_of(i) * STEP_X, PAD + VoltMath.row_of(i) * STEP), CELL)
 
 
 func current_grid() -> Array:
@@ -99,7 +104,7 @@ func _column_of(grid: Array, c: int) -> Array:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if free_mode:
+	if free_mode or _tease:
 		queue_redraw()
 	for c in VoltMath.COLS:
 		if _mode[c] == "spinning":
@@ -108,10 +113,19 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var border := UIKit.PINK if free_mode else UIKit.PURPLE
-	var glow_a := 0.45 + (0.25 * sin(_t * 5.0) if free_mode else 0.0)
-	draw_style_box(UIKit.box(Color(UIKit.PANEL, 0.92), 30, border, 3, Color(border, glow_a), 26), Rect2(Vector2.ZERO, size))
-	var slot := UIKit.box(UIKit.SLOT, 18, Color(UIKit.PURPLE, 0.18), 1)
+	var edge := Color(1, 1, 1, 0.16)
+	var glow := Color.TRANSPARENT
+	if _tease:
+		edge = UIKit.GOLD
+		glow = Color(UIKit.GOLD, 0.35 + 0.3 * sin(_t * 14.0))
+	elif free_mode:
+		edge = UIKit.BLUE
+		glow = Color(UIKit.PINK, 0.4 + 0.25 * sin(_t * 5.0))
+	if glow.a > 0.0:
+		var halo := UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30)
+		draw_style_box(halo, Rect2(Vector2.ZERO, size))
+	draw_style_box(UIKit.box(Color(0.1, 0.11, 0.14, 0.78), 30, edge, 2), Rect2(Vector2.ZERO, size))
+	var slot := UIKit.box(UIKit.SLOT, 18, Color(1, 1, 1, 0.05), 1)
 	for i in VoltMath.CELLS:
 		draw_style_box(slot, cell_rect(i))
 
@@ -178,15 +192,32 @@ func start_spin() -> void:
 
 
 ## Lands the columns on `final_grid`, left to right. Await it.
+## When the reels already landed hold one Volt Core short of the feature (Overload, or +3
+## spins during it), the remaining reels spin on a little longer with a rising sound.
 func stop_on(final_grid: Array, quick: bool = false) -> void:
 	_pending = VoltMath.COLS
 	var stagger := 0.07 if quick else 0.13
+	var need: int = VoltMath.RETRIGGER_WILDS if free_mode else VoltMath.TRIGGER_WILDS
+	var wilds := 0
 	for c in VoltMath.COLS:
-		var delay := 0.0 if _hurry else stagger * c
-		if c == 0:
-			delay = 0.0
-		get_tree().create_timer(maxf(delay, 0.0)).timeout.connect(_stop_column.bind(c, _column_of(final_grid, c)))
-	await all_stopped
+		if c > 0 and not _hurry:
+			var d := stagger
+			if wilds == need - 1:
+				d = TEASE_TIME * (0.6 if quick else 1.0)
+				if not _tease:
+					_tease = true
+					Sfx.play("tease")
+					GameState.haptic(30, 0.4)
+			await get_tree().create_timer(d).timeout
+		var finals := _column_of(final_grid, c)
+		_stop_column(c, finals)
+		for s in finals:
+			if s == VoltMath.WILD:
+				wilds += 1
+	if _pending > 0:
+		await all_stopped
+	_tease = false
+	queue_redraw()
 	_grid = final_grid.duplicate()
 
 
@@ -223,8 +254,14 @@ func hurry() -> void:
 func _on_column_stopped(c: int, finals: Array) -> void:
 	_mode[c] = "idle"
 	_fill_column(c, finals)
+	var has_wild := false
 	for r in VoltMath.ROWS:
 		_views[VoltMath.idx(c, r)].land()
+		if finals[r] == VoltMath.WILD:
+			has_wild = true
+	if has_wild:
+		Sfx.play("wild_land", 1.0 + c * 0.05)
+		GameState.haptic(25, 0.8)
 	_pending -= 1
 	if _pending == 0:
 		all_stopped.emit()

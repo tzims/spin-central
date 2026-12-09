@@ -32,12 +32,12 @@ test('bad input is refused without changing coins', () => {
 });
 
 test('tampered stored data is cleaned on load', () => {
-  const p = economy.sanitizeProfile({ coins: '1e12x', level: -4, achievements: ['first_win', 'free_money'], machines: { volt_grid: { bets: { 250: { meter: 1e9, free_spins: 999 } } } } }, 'u3', T0);
+  const p = economy.sanitizeProfile({ coins: '1e12x', level: -4, achievements: ['first_win', 'free_money'], machines: { volt_grid: { bets: { 250: { meter: 1e9, free_spins: 999, free_total: 8 } } } } }, 'u3', T0);
   assert.equal(p.coins, 0);
   assert.equal(p.level, 1);
   assert.deepEqual(p.achievements, ['first_win']);
   assert.equal(p.machines.volt_grid.bets['250'].free_spins, 8);
-  assert.ok(p.machines.volt_grid.bets['250'].meter < 180);
+  assert.equal(p.machines.volt_grid.bets['250'].meter, undefined);
 });
 
 test('payout stays near 95.6% with server randomness', () => {

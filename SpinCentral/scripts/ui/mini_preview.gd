@@ -7,6 +7,7 @@ var _pop: Array = []
 var _arcs: Array = []
 var _arc_t := 0.0
 var _next := 0.5
+var _clock := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
 	_next -= delta
 	_arc_t = maxf(0.0, _arc_t - delta)
 	for i in VoltMath.CELLS:
@@ -57,11 +59,11 @@ func _cell_rect(i: int) -> Rect2:
 
 
 func _draw() -> void:
-	var slot := UIKit.box(UIKit.SLOT, 14, Color(UIKit.PURPLE, 0.2), 1)
+	var slot := UIKit.box(UIKit.SLOT, 14, Color(1, 1, 1, 0.06), 1)
 	for i in VoltMath.CELLS:
 		var r := _cell_rect(i)
 		draw_style_box(slot, r)
-		SymbolArt.draw_symbol(self, _grid[i], r.get_center(), r.size.x * 0.3 * (1.0 + _pop[i] * 0.15), _pop[i])
+		SymbolArt.draw_symbol(self, _grid[i], r.get_center(), r.size.x * 0.32 * (1.0 + _pop[i] * 0.15), _pop[i], false, _clock)
 	if _arc_t > 0.0:
 		for a in _arcs:
 			SymbolArt.draw_lightning(self, _cell_rect(a[0]).get_center(), _cell_rect(a[1]).get_center(), SymbolArt.color(a[2]), minf(1.0, _arc_t * 2.0), 7.0)

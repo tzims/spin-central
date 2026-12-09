@@ -1,26 +1,31 @@
 extends Control
 ## App shell: animated background, top bar (coins, level, menu), screen switching and toasts.
 
+## Dark charcoal with slow, soft deep-blue and indigo light. `parallax` moves the light
+## more slowly than the page when the lobby scrolls, which gives a sense of depth.
 const BG_SHADER := """
 shader_type canvas_item;
 uniform vec2 px_size = vec2(720.0, 1560.0);
+uniform float parallax = 0.0;
+float blob(vec2 uv, vec2 p, vec2 a, float r) {
+	return smoothstep(r, 0.0, length((uv - p) * a));
+}
 void fragment() {
 	vec2 uv = UV;
-	vec3 col = mix(vec3(0.075, 0.035, 0.16), vec3(0.02, 0.01, 0.05), uv.y);
-	float t = TIME * 0.12;
+	vec3 col = mix(vec3(0.071, 0.078, 0.094), vec3(0.039, 0.043, 0.055), uv.y);
+	float t = TIME * 0.05;
 	vec2 a = vec2(1.0, px_size.y / px_size.x);
-	vec2 p1 = vec2(0.15 + 0.12 * sin(t * 1.3), 0.12 + 0.05 * cos(t));
-	vec2 p2 = vec2(0.9 + 0.08 * cos(t * 0.9), 0.5 + 0.1 * sin(t * 1.1));
-	vec2 p3 = vec2(0.3 + 0.15 * cos(t * 0.7), 0.95 + 0.04 * sin(t * 1.7));
-	col += vec3(0.62, 0.3, 1.0) * 0.20 * smoothstep(0.75, 0.0, length((uv - p1) * a));
-	col += vec3(0.18, 0.55, 1.0) * 0.14 * smoothstep(0.8, 0.0, length((uv - p2) * a));
-	col += vec3(1.0, 0.25, 0.64) * 0.13 * smoothstep(0.7, 0.0, length((uv - p3) * a));
-	vec2 g = uv * px_size / 60.0 + vec2(0.0, TIME * 0.15);
-	vec2 gl = abs(fract(g) - 0.5);
-	float line = 1.0 - smoothstep(0.0, 0.03, min(gl.x, gl.y));
-	col += vec3(0.55, 0.35, 1.0) * line * 0.03;
+	float py = parallax * 0.25 / px_size.y;
+	vec2 p1 = vec2(0.18 + 0.14 * sin(t * 1.3), 0.14 + 0.06 * cos(t) - py);
+	vec2 p2 = vec2(0.88 + 0.08 * cos(t * 0.9), 0.52 + 0.1 * sin(t * 1.1) - py * 1.6);
+	vec2 p3 = vec2(0.32 + 0.16 * cos(t * 0.7), 0.95 + 0.05 * sin(t * 1.7) - py * 2.2);
+	col += vec3(0.13, 0.28, 0.85) * 0.16 * blob(uv, p1, a, 0.9);
+	col += vec3(0.32, 0.22, 0.78) * 0.11 * blob(uv, p2, a, 0.85);
+	col += vec3(0.05, 0.45, 0.55) * 0.09 * blob(uv, p3, a, 0.8);
 	vec2 v = uv - 0.5;
-	col *= 1.0 - dot(v, v) * 0.8;
+	col *= 1.0 - dot(v, v) * 0.55;
+	// fine grain so the gradients never band
+	col += (fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
 	COLOR = vec4(col, 1.0);
 }
 """
@@ -120,6 +125,11 @@ func _on_signed_in(ok: bool) -> void:
 		_run_debug_args()
 
 
+## Called by scrolling screens: the background light drifts at a slower rate than the page.
+func set_parallax(scroll_px: float) -> void:
+	(_bg.material as ShaderMaterial).set_shader_parameter("parallax", scroll_px)
+
+
 func burst_at(global_pos: Vector2) -> void:
 	_burst.emit(global_pos - _burst.get_global_rect().position, 40, [UIKit.GOLD, UIKit.PINK, UIKit.CYAN], 700.0)
 
@@ -195,6 +205,7 @@ func _build_top_bar() -> Control:
 # ---------------------------------------------------------------- navigation
 
 func show_lobby(animate: bool = true) -> void:
+	set_parallax(0.0)
 	var lobby := LobbyScreen.new()
 	lobby.machine_selected.connect(open_machine)
 	_swap(lobby, -1, animate)
@@ -513,9 +524,9 @@ func _run_debug_args() -> void:
 	if args.is_empty():
 		return
 	var t0 := Time.get_ticks_msec()
-	if args.has("meter") and GameState.backend is LocalBackend:
+	if args.has("overload") and GameState.backend is LocalBackend:
 		var bet: int = VoltMath.BETS[GameState.bet_index_for(VoltMath.MACHINE_ID, 1)]
-		(GameState.backend as LocalBackend).debug_set_meter(bet, int(args["meter"]))
+		(GameState.backend as LocalBackend).debug_start_overload(bet)
 		await GameState._call("profile", {}, true)
 	if args.has("open"):
 		open_machine(args["open"], false)

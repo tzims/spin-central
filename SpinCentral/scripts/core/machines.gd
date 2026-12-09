@@ -7,10 +7,10 @@ const LIST := [
 	{
 		"id": "volt_grid",
 		"name": "VOLT GRID",
-		"tagline": "Link touching symbols. Charge the grid. Trigger Overload.",
+		"tagline": "Link touching symbols and charge the grid. 4 Volt Cores trigger Overload.",
 		"unlock_level": 1,
 		"playable": true,
-		"color": Color("35e8ff"),
+		"color": Color("2ee6cf"),
 	},
 	{
 		"id": "orbit",
@@ -18,7 +18,7 @@ const LIST := [
 		"tagline": "Three spinning rings. Line up the spokes.",
 		"unlock_level": 5,
 		"playable": false,
-		"color": Color("a04dff"),
+		"color": Color("7c9cff"),
 	},
 	{
 		"id": "prism_split",
@@ -26,7 +26,7 @@ const LIST := [
 		"tagline": "Wins split and chain across the grid.",
 		"unlock_level": 10,
 		"playable": false,
-		"color": Color("ff3fa4"),
+		"color": Color("5be0ff"),
 	},
 	{
 		"id": "machine_4",
@@ -34,7 +34,7 @@ const LIST := [
 		"tagline": "A new original machine.",
 		"unlock_level": 15,
 		"playable": false,
-		"color": Color("3d8bff"),
+		"color": Color("2f7bff"),
 	},
 	{
 		"id": "machine_5",
@@ -42,6 +42,6 @@ const LIST := [
 		"tagline": "A new original machine.",
 		"unlock_level": 20,
 		"playable": false,
-		"color": Color("ffd23f"),
+		"color": Color("ffcc4d"),
 	},
 ]

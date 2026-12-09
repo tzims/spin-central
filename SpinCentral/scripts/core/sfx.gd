@@ -11,9 +11,23 @@ var _next := 0
 var _rng := RandomNumberGenerator.new()
 
 
+## Every sound is normalised to this peak, then the master bus limiter keeps stacked
+## sounds (coins over a fanfare) loud without distorting.
+const PEAK := 0.95
+## Mix levels relative to full volume: UI ticks stay in the background, wins are the loudest.
+const LEVEL_DB := {
+	"click": -9.0, "deny": -6.0, "coin": -7.0, "spin": -5.0, "stop": -3.0, "charge": -5.0,
+	"zap": -2.0, "win": -2.0, "levelup": -2.0, "tease": -2.0,
+}
+
+
 func _ready() -> void:
 	_rng.seed = 7
-	for i in 16:
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -0.3
+	limiter.pre_gain_db = 3.0
+	AudioServer.add_bus_effect(0, limiter)
+	for i in 20:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
@@ -28,7 +42,7 @@ func play(id: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
 	p.stop()
 	p.stream = _streams[id]
 	p.pitch_scale = pitch
-	p.volume_db = volume_db
+	p.volume_db = volume_db + float(LEVEL_DB.get(id, 0.0))
 	p.play()
 
 
@@ -46,8 +60,19 @@ func _build() -> void:
 	var big := _arp([523.3, 659.3, 784.0, 1046.5, 1318.5, 1568.0, 2093.0], 0.07, 0.4, 7.0, 0.18)
 	for f in [523.3, 659.3, 784.0]:
 		big = _mix(big, _tone(1.4, f, f, 2.2, 0.09, 0.5), 0.45)
-	_streams["bigwin"] = _wav(big)
-	_streams["overload"] = _wav(_mix(_riser(1.0), _zap(0.4), 0.95))
+	_streams["bigwin"] = _wav(_mix(big, _boom(0.9), 0.0))
+	# Mega fanfare: two rising arpeggios over a bass hit and a held chord.
+	var mega := _mix(_boom(1.2), _arp([392.0, 523.3, 659.3, 784.0, 1046.5, 1318.5, 1568.0, 2093.0, 2637.0], 0.075, 0.5, 5.0, 0.18), 0.0)
+	mega = _mix(mega, _arp([523.3, 659.3, 784.0, 1046.5, 1318.5, 1568.0, 2093.0], 0.06, 0.6, 4.0, 0.16), 0.7)
+	for f in [523.3, 659.3, 784.0, 1046.5]:
+		mega = _mix(mega, _tone(2.2, f, f, 1.4, 0.08, 0.6, 6.0), 1.1)
+	_streams["megawin"] = _wav(mega)
+	_streams["overload"] = _wav(_mix(_mix(_riser(1.0), _zap(0.5), 0.95), _boom(1.0), 0.95))
+	# A Volt Core landing: deep thump plus a bright shimmer.
+	_streams["wild_land"] = _wav(_mix(_boom(0.35), _arp([1568.0, 2093.0, 2637.0], 0.03, 0.25, 12.0, 0.12), 0.02))
+	# Near-miss build-up while the last reels spin on.
+	_streams["tease"] = _wav(_mix(_riser(1.1), _tone(1.1, 220.0, 440.0, 0.8, 0.12, 0.4, 9.0), 0.0))
+	_streams["retrigger"] = _wav(_mix(_arp([784.0, 1046.5, 1568.0], 0.07, 0.4, 7.0, 0.22), _boom(0.5), 0.0))
 
 
 func _buf(dur: float) -> PackedFloat32Array:
@@ -118,6 +143,11 @@ func _riser(dur: float) -> PackedFloat32Array:
 	return b
 
 
+## Bass hit: a fast pitch drop with a little noise at the start.
+func _boom(dur: float) -> PackedFloat32Array:
+	return _mix(_tone(dur, 140.0, 38.0, 4.5, 0.9, 0.3), _noise(0.05, 0.25, 70.0), 0.0)
+
+
 func _arp(freqs: Array, gap: float, note_len: float, decay: float, amp: float) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for k in freqs.size():
@@ -136,10 +166,14 @@ func _mix(a: PackedFloat32Array, b: PackedFloat32Array, offset: float) -> Packed
 
 
 func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var peak := 0.0001
+	for s in samples:
+		peak = maxf(peak, absf(s))
+	var gain := PEAK / peak
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in samples.size():
-		bytes.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32767.0))
+		bytes.encode_s16(i * 2, int(clampf(samples[i] * gain, -1.0, 1.0) * 32767.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE

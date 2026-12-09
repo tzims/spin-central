@@ -1,6 +1,6 @@
 class_name SpinButton
 extends BaseButton
-## The big round SPIN button with a breathing neon glow.
+## The big round SPIN button: an electric-blue to teal orb with a breathing glow.
 
 var title := "SPIN"
 var subtitle := ""
@@ -35,13 +35,13 @@ func _draw() -> void:
 	var pulse := 0.0 if disabled else 0.5 + 0.5 * sin(_t * 3.2)
 	for k in 6:
 		draw_circle(c, r + 2.0 + k * 3.0, Color(accent, (0.07 + 0.06 * pulse) * (6 - k) / 6.0))
-	draw_circle(c, r, Color("1d0b33"))
+	draw_circle(c, r, Color("10141b"))
 	var steps := 10
 	for k in steps:
 		var t := float(k) / steps
-		var col := accent.lerp(UIKit.PURPLE, t * 0.9)
+		var col := accent.lerp(UIKit.CYAN, t * 0.75)
 		if disabled:
-			col = col.lerp(Color("3a3150"), 0.7)
+			col = col.lerp(Color("2a2f38"), 0.75)
 		draw_circle(c + Vector2(0, -r * 0.12 * t), (r - 10.0) * (1.0 - t * 0.45), col)
 	draw_arc(c, r - 4.0, 0, TAU, 64, Color(1, 1, 1, 0.55), 3.0, true)
 	draw_set_transform(c + Vector2(0, -r * 0.42), 0.0, Vector2(1.0, 0.42))

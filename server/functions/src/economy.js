@@ -32,7 +32,7 @@ const MISSION_POOL = [
   ],
   [
     { id: 'mult4x2', kind: 'multiplier', param: 4, target: 2, reward: 4000 },
-    { id: 'meter60', kind: 'meter', param: 0, target: 60, reward: 4000 },
+    { id: 'cores15', kind: 'cores', param: 0, target: 15, reward: 4000 },
     { id: 'wild4', kind: 'wild', param: 0, target: 4, reward: 3500 },
     { id: 'cluster7', kind: 'cluster', param: 7, target: 1, reward: 4000 },
   ],
@@ -330,7 +330,7 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
       case 'wins': gain = total > 0 ? 1 : 0; break;
       case 'cluster': for (const cl of r.clusters) if (cl.cells.length >= param) gain += 1; break;
       case 'multiplier': for (const cl of r.clusters) if (cl.multiplier >= param) gain += 1; break;
-      case 'meter': gain = r.was_free ? 0 : cells.size; break;
+      case 'cores': gain = toInt(r.wilds); break;
       case 'wild': gain = hasWild ? 1 : 0; break;
       case 'bigwin': gain = total >= bet * param ? 1 : 0; break;
       case 'overload': gain = r.triggered ? 1 : 0; break;

@@ -93,18 +93,40 @@ func _init() -> void:
 	var r3 := VoltMath.spin(100, st3, rng, g1)
 	check(r3["charges_after"][VoltMath.idx(0, 0)] == 3, "charge caps at 3")
 
-	# Overload triggers when the meter fills, then free spins don't cost and keep charges.
-	var st4 := VoltMath.new_state()
-	st4["meter"] = VoltMath.OVERLOAD_TARGET - 2
-	var r4 := VoltMath.spin(100, st4, rng, g1)
-	check(r4["triggered"] and r4["state"]["free_spins"] == VoltMath.OVERLOAD_SPINS, "overload triggers")
-	check(r4["state"]["meter"] == 0, "meter resets after trigger")
+	# 3 Volt Cores on a paid spin: no Overload.
+	var r3w := VoltMath.spin(100, VoltMath.new_state(), rng, grid(["W.W..", ".....", "...W."]))
+	check(not r3w["triggered"] and r3w["wilds"] == 3, "3 cores don't trigger")
+
+	# 4 Volt Cores anywhere trigger Overload and charge every cell to at least x3.
+	var g4w := grid(["W...W", ".....", "W...W"])
+	var r4 := VoltMath.spin(100, VoltMath.new_state(), rng, g4w)
+	check(r4["triggered"] and r4["state"]["free_spins"] == VoltMath.OVERLOAD_SPINS and r4["added_spins"] == VoltMath.OVERLOAD_SPINS, "4 cores trigger overload")
+	var all_charged := true
+	for c in r4["state"]["charges"]:
+		if c < VoltMath.OVERLOAD_START_CHARGE:
+			all_charged = false
+	check(all_charged, "overload charges the whole grid")
 	var st5: Dictionary = r4["state"]
 	st5["charges"][VoltMath.idx(4, 2)] = 2
 	var r5 := VoltMath.spin(100, st5, rng, g0)
 	check(r5["cost"] == 0 and r5["was_free"], "free spin costs nothing")
 	check(r5["charges_after"][VoltMath.idx(4, 2)] == 2, "charges hold during overload")
 	check(r5["state"]["free_spins"] == VoltMath.OVERLOAD_SPINS - 1, "free spin count drops")
+
+	# 4 cores during Overload don't restart it; 3+ cores add 3 spins (also on the last spin).
+	var r5b := VoltMath.spin(100, r5["state"], rng, g4w)
+	check(not r5b["triggered"] and r5b["retriggered"] and r5b["state"]["free_spins"] == VoltMath.OVERLOAD_SPINS - 2 + VoltMath.RETRIGGER_SPINS, "3+ cores add 3 spins")
+	check(r5b["state"]["free_total"] == VoltMath.OVERLOAD_SPINS + VoltMath.RETRIGGER_SPINS, "feature length grows")
+	var last := VoltMath.new_state()
+	last["free_spins"] = 1
+	last["free_total"] = VoltMath.OVERLOAD_SPINS
+	var r5c := VoltMath.spin(100, last, rng, g4w)
+	check(r5c["retriggered"] and not r5c["overload_finished"] and r5c["state"]["free_spins"] == VoltMath.RETRIGGER_SPINS, "retrigger on last spin continues")
+	var maxed := VoltMath.new_state()
+	maxed["free_spins"] = 2
+	maxed["free_total"] = VoltMath.MAX_FREE_SPINS
+	var r5d := VoltMath.spin(100, maxed, rng, g4w)
+	check(not r5d["retriggered"] and r5d["state"]["free_spins"] == 1, "feature length is capped")
 
 	# Last free spin reports the Overload total.
 	var st6 := VoltMath.new_state()
@@ -115,9 +137,9 @@ func _init() -> void:
 	check(r6["overload_finished"] and r6["free_win_total"] == 500 + r6["total_win"], "overload total reported")
 
 	# Saved state is sanitised.
-	var bad := {"charges": [9, -1, "x"], "meter": 99999, "free_spins": 50}
+	var bad := {"charges": [9, -1, "x"], "meter": 99999, "free_spins": 500, "free_total": 9}
 	var clean := VoltMath.sanitize_state(bad)
-	check(clean["charges"].size() == VoltMath.CELLS and clean["meter"] < VoltMath.OVERLOAD_TARGET and clean["free_spins"] <= VoltMath.OVERLOAD_SPINS, "sanitize clamps bad saves")
+	check(clean["charges"].size() == VoltMath.CELLS and not clean.has("meter") and clean["free_spins"] == 9, "sanitize clamps bad saves")
 	check(VoltMath.sanitize_grid([1, 2]).is_empty(), "bad grid rejected")
 
 	# Weighted draw only returns valid symbols.

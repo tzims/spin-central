@@ -1,6 +1,7 @@
 class_name VoltGridScreen
 extends Control
-## Volt Grid machine screen: board, Overload meter, bet controls and the spin flow.
+## Volt Grid machine screen: board, bet controls and the spin flow. There is no Overload meter:
+## 4 Volt Cores trigger the feature by surprise; a bar appears only while it runs.
 
 signal exit_requested
 
@@ -19,9 +20,10 @@ var auto_left := 0
 var debug_forced_grid: Array = []
 
 var board: VoltBoard
-var meter: MeterBar
-var meter_title: Label
-var meter_label: Label
+var feature_bar: PanelContainer
+var _hold_free := -1
+var feature_left: Label
+var feature_won: Label
 var title_label: Label
 var win_label: Label
 var hint_label: Label
@@ -54,7 +56,7 @@ func _ready() -> void:
 	board.set_grid(saved if not saved.is_empty() else VoltMath.random_grid(rng))
 	board.set_charges(state["charges"], false)
 	_set_free_mode(_in_free())
-	_sync_meter(false)
+	_sync_feature_bar()
 	_refresh()
 	if _in_free():
 		hint_label.text = "Overload in progress"
@@ -86,18 +88,23 @@ func _build() -> void:
 	v.add_child(_build_mission_strip())
 	v.add_child(UIKit.spacer(true, 0, true))
 
-	var mtop := HBoxContainer.new()
-	mtop.add_child(Glyph.new("bolt", 30, UIKit.PINK))
-	meter_title = UIKit.label("  OVERLOAD", 26, UIKit.TEXT, 900)
-	mtop.add_child(meter_title)
-	mtop.add_child(UIKit.spacer())
-	meter_label = UIKit.label("", 24, UIKit.TEXT_DIM, 700)
-	mtop.add_child(meter_label)
-	v.add_child(mtop)
-	meter = MeterBar.new(26)
-	meter.max_value = VoltMath.OVERLOAD_TARGET
-	v.add_child(meter)
-	v.add_child(UIKit.spacer(false, 6, true))
+	# Only visible during Overload. Keeps its height so the board never jumps.
+	var holder := Control.new()
+	holder.custom_minimum_size.y = 62
+	feature_bar = UIKit.panel(Color(0.1, 0.16, 0.32, 0.7), 999, UIKit.BLUE, 12.0, UIKit.PINK)
+	feature_bar.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var fb := HBoxContainer.new()
+	fb.add_theme_constant_override("separation", 10)
+	fb.add_child(Glyph.new("bolt", 30, UIKit.GOLD))
+	fb.add_child(UIKit.label("OVERLOAD", 26, UIKit.TEXT, 900))
+	feature_left = UIKit.label("", 24, UIKit.CYAN, 800)
+	fb.add_child(feature_left)
+	fb.add_child(UIKit.spacer())
+	feature_won = UIKit.label("", 24, UIKit.GOLD, 900)
+	fb.add_child(feature_won)
+	feature_bar.add_child(fb)
+	holder.add_child(feature_bar)
+	v.add_child(holder)
 
 	var bc := CenterContainer.new()
 	board = VoltBoard.new()
@@ -157,6 +164,11 @@ func current_bet() -> int:
 
 func _in_free() -> bool:
 	return int(state["free_spins"]) > 0
+
+
+## Free spins the player can see right now (see _hold_free).
+func _shown_free() -> int:
+	return int(state["free_spins"]) if _hold_free < 0 else _hold_free
 
 
 func _max_bet_index() -> int:
@@ -313,7 +325,7 @@ func _change_bet(delta: int) -> void:
 	_load_state_for_bet()
 	GameState.set_bet_index(MACHINE_ID, bet_index)
 	board.set_charges(state["charges"], false)
-	_sync_meter(false)
+	_sync_feature_bar()
 	_refresh()
 
 
@@ -369,16 +381,19 @@ func spin() -> void:
 		_toast(_error_text(res))
 		return
 	var result: Dictionary = res["spin"]
+	# Keep showing the old free-spin count until the reels have stopped, so the button
+	# never gives away an Overload trigger or extra spins early.
+	_hold_free = int(state["free_spins"])
 	state = result["state"]
 	if free:
-		hint_label.text = "Free spin %d of %d" % [int(state["free_total"]) - int(state["free_spins"]), int(state["free_total"])]
-		meter_label.text = "%d FREE SPINS LEFT" % int(state["free_spins"])
+		hint_label.text = "Free spin %d of %d" % [int(state["free_total"]) - int(state["free_spins"]) - int(result["added_spins"]), int(state["free_total"]) - int(result["added_spins"])]
 	_refresh()
 	var waited := (Time.get_ticks_msec() - started) / 1000.0
 	if waited < MIN_SPIN_TIME:
 		await _wait(MIN_SPIN_TIME - waited)
 	await board.stop_on(result["grid"], quick)
 	await _present(result, bet)
+	_hold_free = -1
 	GameState.reveal_coins()
 	busy = false
 	_refresh()
@@ -403,29 +418,33 @@ func _present(result: Dictionary, bet: int) -> void:
 		Sfx.play("zap")
 		GameState.haptic(30, 0.7)
 		await _wait(0.3)
-		board.set_charges(result["charges_after"], true)
+		if not result["triggered"]:
+			board.set_charges(result["charges_after"], true)
 		Sfx.play("charge", 1.0, -5.0)
-		if result["triggered"]:
-			meter.set_value(VoltMath.OVERLOAD_TARGET, true)
-		else:
-			_sync_meter(true)
 		var ratio := float(total) / float(bet)
 		if ratio >= BIG_WIN_X:
-			await _big_win(total, ratio)
+			await _big_win(total, ratio, bet)
 			win_label.text = "WIN " + UIKit.fmt(total)
 		else:
 			await _count_win(total, ratio)
 		if not result["was_free"]:
 			hint_label.text = "Charged cells boost your next win"
 	else:
-		board.set_charges(result["charges_after"], true)
-		_sync_meter(true)
+		if not result["triggered"]:
+			board.set_charges(result["charges_after"], true)
 		if not result["was_free"]:
 			hint_label.text = "Link 4+ touching symbols to win"
+	if result["was_free"] and not result["retriggered"]:
+		_sync_feature_bar()
+	if result["retriggered"]:
+		_hold_free = -1
+		_refresh()
+	if result["retriggered"]:
+		await _retrigger(int(result["added_spins"]))
 	if result["triggered"]:
-		await _overload_intro()
+		await _overload_intro(result["charges_after"])
 	if result["overload_finished"]:
-		await _overload_outro(int(result["free_win_total"]))
+		await _overload_outro(int(result["free_win_total"]), bet)
 
 
 func _wait(t: float) -> void:
@@ -448,42 +467,89 @@ func _count_win(total: int, ratio: float) -> void:
 		await tw.finished
 
 
-func _big_win(total: int, ratio: float) -> void:
-	var title := "BIG WIN"
-	var col := UIKit.GOLD
-	if ratio >= 100.0:
-		title = "MEGA VOLT"
-		col = UIKit.CYAN
-	elif ratio >= 40.0:
-		title = "SURGE WIN"
-		col = UIKit.PINK
-	Sfx.play("bigwin")
-	_shake(14.0)
+## Win levels, as multiples of the bet. The overlay steps up through them as the count climbs.
+const WIN_TIERS := [[15.0, "BIG WIN"], [40.0, "SUPER WIN"], [100.0, "MEGA WIN"], [250.0, "EPIC WIN"]]
+
+
+func _tier_colour(k: int) -> Color:
+	return [UIKit.GOLD, UIKit.CYAN, UIKit.PINK, Color.WHITE][clampi(k, 0, 3)]
+
+
+func _celebrate(total: int, bet: int, sub: String, first_title: String = "") -> void:
+	var ratio := float(total) / float(bet)
+	var tiers := []
+	for k in range(1, WIN_TIERS.size()):
+		if ratio >= WIN_TIERS[k][0]:
+			tiers.append([int(WIN_TIERS[k][0] * bet), WIN_TIERS[k][1], _tier_colour(k)])
+	Sfx.play("megawin" if ratio >= 100.0 else "bigwin")
+	_shake(12.0 + minf(ratio, 200.0) * 0.08)
 	var o := WinOverlay.new()
 	get_tree().root.add_child.call_deferred(o)
 	await o.ready
-	await o.run(title, total, "%dx your bet" % int(ratio), col, clampf(1.4 + ratio / 40.0, 1.6, 3.5))
+	var title := first_title if first_title != "" else WIN_TIERS[0][1]
+	await o.run(title, total, sub, UIKit.GOLD, clampf(1.6 + ratio / 35.0, 1.8, 6.0), tiers)
 
 
-func _overload_intro() -> void:
+func _big_win(total: int, ratio: float, bet: int) -> void:
+	await _celebrate(total, bet, "%dx your bet" % int(ratio))
+
+
+## 4 Volt Cores: the grid charges up cell by cell, then the feature starts.
+func _overload_intro(charges: Array) -> void:
 	Sfx.play("overload")
 	_shake(22.0)
 	GameState.haptic(120, 1.0)
-	var o := WinOverlay.new()
-	get_tree().root.add_child.call_deferred(o)
-	await o.ready
-	await o.run("OVERLOAD!", -1, "%d free spins · charges never fade" % VoltMath.OVERLOAD_SPINS, UIKit.PINK)
 	_set_free_mode(true)
-	_sync_meter(false)
-
-
-func _overload_outro(free_total: int) -> void:
+	_hold_free = -1
+	_refresh()
+	var order := range(VoltMath.CELLS)
+	order.shuffle()
+	for i in order:
+		var arr: Array = board._charges.charges.duplicate()
+		arr[i] = charges[i]
+		board.set_charges(arr, true)
+		Sfx.play("charge", 1.2 + randf() * 0.4, -8.0)
+		await _wait(0.045)
+	board.set_charges(charges, false)
 	var o := WinOverlay.new()
 	get_tree().root.add_child.call_deferred(o)
 	await o.ready
-	await o.run("OVERLOAD COMPLETE", free_total, "Total won in Overload", UIKit.CYAN, 2.0)
+	await o.run("OVERLOAD!", -1, "%d FREE SPINS\nThe whole grid is charged and charges never fade.\nLand %d Volt Cores for +%d spins." % [VoltMath.OVERLOAD_SPINS, VoltMath.RETRIGGER_WILDS, VoltMath.RETRIGGER_SPINS], UIKit.PINK)
+	_sync_feature_bar()
+
+
+func _retrigger(added: int) -> void:
+	Sfx.play("retrigger")
+	GameState.haptic(60, 1.0)
+	_shake(10.0)
+	get_tree().call_group("ui_root", "burst_at", board.get_global_rect().get_center())
+	var l := UIKit.glow(UIKit.label("+%d SPINS" % added, 96, UIKit.GOLD, 900, HORIZONTAL_ALIGNMENT_CENTER), UIKit.GOLD, 26)
+	l.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07))
+	l.add_theme_constant_override("outline_size", 14)
+	add_child(l)
+	l.size = Vector2(size.x, 140)
+	l.position = board.get_global_rect().get_center() - get_global_rect().position - l.size / 2.0
+	l.pivot_offset = l.size / 2.0
+	l.scale = Vector2(0.3, 0.3)
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.7)
+	tw.tween_property(l, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(l.queue_free)
+	_sync_feature_bar()
+	await tw.finished
+
+
+func _overload_outro(free_total: int, bet: int) -> void:
+	if free_total >= bet * WIN_TIERS[0][0]:
+		await _celebrate(free_total, bet, "Total won in Overload", "OVERLOAD WIN")
+	else:
+		var o := WinOverlay.new()
+		get_tree().root.add_child.call_deferred(o)
+		await o.ready
+		await o.run("OVERLOAD COMPLETE", free_total, "Total won in Overload", UIKit.CYAN, 2.0)
 	_set_free_mode(false)
-	_sync_meter(false)
+	_sync_feature_bar()
 	hint_label.text = "Link 4+ touching symbols to win"
 
 
@@ -498,29 +564,31 @@ func _shake(amount: float) -> void:
 
 func _set_free_mode(on: bool) -> void:
 	board.free_mode = on
-	meter.pulse_full = on
 	title_label.text = "OVERLOAD" if on else "VOLT GRID"
 	UIKit.glow(title_label, UIKit.PINK if on else UIKit.CYAN, 18)
 
 
-func _sync_meter(animate: bool) -> void:
-	if _in_free():
-		meter.pulse_full = true
-		meter_label.text = "%d FREE SPINS LEFT" % int(state["free_spins"])
-	else:
-		meter.pulse_full = false
-		meter.set_value(int(state["meter"]), animate)
-		meter_label.text = "%d / %d" % [int(state["meter"]), VoltMath.OVERLOAD_TARGET]
+func _sync_feature_bar() -> void:
+	var on := _in_free()
+	if on and not feature_bar.visible:
+		feature_bar.visible = true
+		feature_bar.modulate.a = 0.0
+		create_tween().tween_property(feature_bar, "modulate:a", 1.0, 0.25)
+	elif not on:
+		feature_bar.visible = false
+	var left := int(state["free_spins"])
+	feature_left.text = "· %d SPIN%s LEFT" % [left, "" if left == 1 else "S"]
+	feature_won.text = UIKit.fmt(int(state["free_win"]))
 
 
 func _refresh() -> void:
-	var free := _in_free()
+	var free := _shown_free() > 0
 	bet_value.text = UIKit.fmt_short(current_bet())
 	bet_minus.disabled = busy or free or bet_index == 0
 	bet_plus.disabled = busy or free or bet_index >= VoltMath.BETS.size() - 1
 	auto_btn.disabled = free
 	if free:
-		spin_btn.set_texts("FREE", "%d LEFT" % int(state["free_spins"]), UIKit.PINK)
+		spin_btn.set_texts("FREE", "%d LEFT" % _shown_free(), UIKit.PINK)
 	elif auto_left > 0:
 		spin_btn.set_texts("STOP", "AUTO %d" % auto_left, UIKit.CYAN)
 	else:
@@ -537,7 +605,7 @@ func _handle_cant_afford() -> void:
 			GameState.set_bet_index(MACHINE_ID, bet_index)
 			_load_state_for_bet()
 			board.set_charges(state["charges"], false)
-			_sync_meter(false)
+			_sync_feature_bar()
 			_refresh()
 			_toast("Bet lowered to %s" % UIKit.fmt_short(current_bet()))
 			return
@@ -572,8 +640,9 @@ func _show_rules() -> void:
 	var m := Modal.open(get_tree().root, "How Volt Grid works", 660)
 	m.add_text("Link 4 or more matching symbols that touch side-by-side (not diagonally). Bigger clusters pay more. Volt Core is wild and joins any cluster.")
 	m.add_text("CHARGE: every cell in a win becomes charged (x2, then x3, then x5). If a new win lands on charged cells, their values add up into a multiplier. Charges fade from cells that don't win.", 26, UIKit.CYAN)
-	m.add_text("OVERLOAD: winning cells fill the meter. Fill it to get %d free spins where charges never fade." % VoltMath.OVERLOAD_SPINS, 26, UIKit.PINK)
-	m.add_text("Charges and the meter are saved separately for each bet size.", 22)
+	m.add_text("OVERLOAD: land %d or more Volt Cores anywhere on one spin to win %d free spins. Every cell starts charged to at least x3 and charges never fade during the feature." % [VoltMath.TRIGGER_WILDS, VoltMath.OVERLOAD_SPINS], 26, UIKit.PINK)
+	m.add_text("During Overload, %d or more Volt Cores on one spin add %d more free spins (up to %d in total)." % [VoltMath.RETRIGGER_WILDS, VoltMath.RETRIGGER_SPINS, VoltMath.MAX_FREE_SPINS], 26, UIKit.GOLD)
+	m.add_text("Charges are saved separately for each bet size. Any single spin pays at most %sx the bet." % UIKit.fmt(VoltMath.MAX_WIN_X), 22)
 	var bet := current_bet()
 	var grid := GridContainer.new()
 	grid.columns = 5

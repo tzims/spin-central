@@ -40,7 +40,7 @@ const MISSION_POOL := [
 	],
 	[
 		{"id": "mult4x2", "kind": "multiplier", "param": 4, "target": 2, "reward": 4000, "text": "Hit a x4+ multiplier twice"},
-		{"id": "meter60", "kind": "meter", "param": 0, "target": 60, "reward": 4000, "text": "Add 60 Overload points"},
+		{"id": "cores15", "kind": "cores", "param": 0, "target": 15, "reward": 4000, "text": "Land 15 Volt Cores"},
 		{"id": "wild4", "kind": "wild", "param": 0, "target": 4, "reward": 3500, "text": "Win 4 times with a Volt Core"},
 		{"id": "cluster7", "kind": "cluster", "param": 7, "target": 1, "reward": 4000, "text": "Land a cluster of 7+"},
 	],
@@ -428,8 +428,8 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 				for cl in r["clusters"]:
 					if int(cl["multiplier"]) >= param:
 						gain += 1
-			"meter":
-				gain = 0 if r["was_free"] else cells.size()
+			"cores":
+				gain = int(r["wilds"])
 			"wild":
 				gain = 1 if has_wild else 0
 			"bigwin":

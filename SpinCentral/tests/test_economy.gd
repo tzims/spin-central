@@ -41,7 +41,7 @@ func _init() -> void:
 	# Spin with a forced win: coins, xp, stats, missions and achievements move.
 	var q := Economy.new_profile(UID, T0)
 	q["missions"] = {"day": Economy.day_of(T0), "list": [{"id": "spins25", "progress": 24, "claimed": false}, {"id": "cluster7", "progress": 0, "claimed": false}, {"id": "big10", "progress": 0, "claimed": false}]}
-	var win_grid := [5, 5, 5, 5, 5, 5, 5, 5, 0, 1, 2, 3, 4, 0, 1] # 8 bolts touching
+	var win_grid := [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 1, 2, 3, 4] # 10 bolts touching (12.5x)
 	var s := Economy.handle("spin", q, {"machine": "volt_grid", "bet_index": 1, "forced_grid": win_grid}, UID, T0, rng, true)
 	check(s["ok"], "spin ok")
 	var win: int = s["spin"]["total_win"]
@@ -84,7 +84,7 @@ func _init() -> void:
 	# Sanitising: Stage 1 saves upgrade, junk is dropped.
 	var old := {"coins": 1234.0, "level": 4.0, "xp": 10.0, "machines": {"volt_grid": {"bet_index": 2, "bets": {"250": {"meter": 30.0, "charges": []}}, "grid": [1, 2]}}, "stats": {"spins": 9.0}}
 	var up := Economy.sanitize_profile(old, UID, T0)
-	check(up["coins"] == 1234 and up["level"] == 4 and up["machines"]["volt_grid"]["bets"]["250"]["meter"] == 30, "stage 1 save upgrades")
+	check(up["coins"] == 1234 and up["level"] == 4 and up["machines"]["volt_grid"]["bets"].has("250") and not up["machines"]["volt_grid"]["bets"]["250"].has("meter"), "stage 1 save upgrades")
 	var junk := Economy.sanitize_profile({"coins": -5, "achievements": ["first_win", "hack", "first_win"], "missions": {"day": 1, "list": [{"id": "spins25", "progress": 999}, {"id": "bad"}]}}, UID, T0)
 	check(junk["coins"] == 0 and junk["achievements"] == ["first_win"] and junk["missions"]["list"].size() == 1 and junk["missions"]["list"][0]["progress"] == 25, "junk sanitised")
 
