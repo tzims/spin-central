@@ -58,6 +58,22 @@ static func font(weight: int = 700) -> Font:
 	return f
 
 
+static var _display: Font
+
+
+## Bungee: chunky sign lettering for wins (SIL Open Font License, see fonts/Bungee-OFL.txt).
+static func display_font() -> Font:
+	if _display == null:
+		if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
+			var f := FontVariation.new()
+			f.base_font = load("res://fonts/Bungee-Regular.ttf")
+			f.fallbacks = [font(900)]
+			_display = f
+		else:
+			_display = font(900)
+	return _display
+
+
 static func glass_material() -> ShaderMaterial:
 	if _glass_material == null:
 		_glass_material = ShaderMaterial.new()

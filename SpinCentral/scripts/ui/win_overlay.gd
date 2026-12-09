@@ -97,7 +97,7 @@ static func style_for(color: Color) -> String:
 
 func _set_title(t: String, color: Color) -> void:
 	_title.style = style_for(color)
-	_title.font_size = 108 if t.length() <= 9 else (88 if t.length() <= 12 else 66)
+	_title._base_size = 104 if t.length() <= 9 else 84
 	_title.set_text(t, true)
 
 

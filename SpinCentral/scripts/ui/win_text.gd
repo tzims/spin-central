@@ -1,6 +1,6 @@
 class_name WinText
 extends Control
-## Slot-style win lettering: heavy letters with a two-tone metallic fill (bright top, darker
+## Slot-style win lettering in Bungee: heavy letters with a two-tone metallic fill (bright top, darker
 ## lower half with a reflected strip), a thick dark outline and a drop shadow. Letters bounce
 ## in one at a time, then ride a gentle wave while a shine sweeps across them.
 
@@ -45,6 +45,9 @@ var text := ""
 var font_size := 96
 var style := "gold"
 var wave := true
+## Text wider than this shrinks to fit (the phone screen is 720 wide).
+var max_width := 660.0
+var _base_size := 96
 var _letters: Array[Label] = []
 var _holders: Array[Control] = []
 var _box: HBoxContainer
@@ -53,6 +56,7 @@ var _t := 0.0
 
 func _init(p_size: int = 96, p_style: String = "gold") -> void:
 	font_size = p_size
+	_base_size = p_size
 	style = p_style
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_box = HBoxContainer.new()
@@ -78,7 +82,7 @@ static func material_for(p_style: String, p_size: int) -> ShaderMaterial:
 	m.set_shader_parameter("c_low", c[2])
 	m.set_shader_parameter("c_bot", c[3])
 	# The gradient spans the capital letters: from cap height down to the baseline.
-	var asc := UIKit.font(900).get_ascent(p_size)
+	var asc := UIKit.display_font().get_ascent(p_size)
 	m.set_shader_parameter("y0", asc - p_size * 0.74)
 	m.set_shader_parameter("y1", asc + p_size * 0.02)
 	_materials[key] = m
@@ -97,12 +101,14 @@ func set_text(t: String, pop: bool = true) -> void:
 		h.queue_free()
 	_letters.clear()
 	_holders.clear()
+	var full := UIKit.display_font().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _base_size).x
+	font_size = _base_size if full <= max_width else int(_base_size * max_width / full)
 	var c: Array = STYLES.get(style, STYLES["gold"])
 	var mat := material_for(style, font_size)
 	for i in t.length():
 		var l := Label.new()
 		l.text = t[i]
-		l.add_theme_font_override("font", UIKit.font(900))
+		l.add_theme_font_override("font", UIKit.display_font())
 		l.add_theme_font_size_override("font_size", font_size)
 		l.add_theme_color_override("font_color", Color.WHITE)
 		l.add_theme_color_override("font_outline_color", c[4])
@@ -116,7 +122,7 @@ func set_text(t: String, pop: bool = true) -> void:
 		var h := Control.new()
 		h.mouse_filter = MOUSE_FILTER_IGNORE
 		# Measure with the font itself (a label's own size isn't known until it's on screen).
-		var fnt := UIKit.font(900)
+		var fnt := UIKit.display_font()
 		var ms := Vector2(fnt.get_string_size(t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, fnt.get_height(font_size))
 		# letters overlap a little, like stacked sign lettering
 		h.custom_minimum_size = Vector2(maxf(ms.x - font_size * 0.03, font_size * 0.22), ms.y)
