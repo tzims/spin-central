@@ -18,6 +18,13 @@ const WEEK_SEC := 604800
 const DAILY_REWARDS := [2000, 3000, 4000, 5000, 6500, 8000, 15000]
 
 ## Rewarded ads: only when the player taps "Watch an ad". Capped per day.
+## Friend referrals: both players get REFERRAL_BONUS. Needs a verified phone (one per player);
+## a code can bring in at most REFERRAL_CAP friends; a new player has REFERRAL_WINDOW_DAYS to use one.
+const REFERRAL_BONUS := 50000
+const REFERRAL_CAP := 10
+const REFERRAL_WINDOW_DAYS := 7
+const REF_CODE_LEN := 6
+const REF_CODE_CHARS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789" # no 0/O, 1/I/L
 const AD_REWARD := 2500
 const AD_DAILY_CAP := 5
 
@@ -80,6 +87,11 @@ static func day_of(now: int) -> int:
 
 
 ## Weeks start on Monday 00:00 UTC (1 Jan 1970 was a Thursday).
+## Unix time the current leaderboard week ends (Monday 00:00 UTC).
+static func week_ends_at(now: int) -> int:
+	return (week_of(now) + 1) * 7 * DAY_SEC - 3 * DAY_SEC
+
+
 static func week_of(now: int) -> int:
 	return floori((now + 3 * DAY_SEC) / float(WEEK_SEC))
 
@@ -160,7 +172,13 @@ static func new_profile(uid: String, now: int) -> Dictionary:
 		"last_topup": 0,
 		"ads": {"day": -1, "count": 0},
 		"purchases": {"count": 0, "coins": 0},
+		"social": new_social(),
 	}
+
+
+## Phone link, offers opt-in and friend referrals. Only the server changes these.
+static func new_social() -> Dictionary:
+	return {"phone_verified": false, "phone_hash": "", "marketing": false, "ref_code": "", "referred": false, "invites": 0, "ref_coins": 0}
 
 
 ## Rebuilds a profile from stored data, keeping only known, valid fields.
@@ -216,7 +234,29 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 	var pu: Variant = d.get("purchases")
 	if typeof(pu) == TYPE_DICTIONARY:
 		p["purchases"] = {"count": maxi(0, int(pu.get("count", 0))), "coins": maxi(0, int(pu.get("coins", 0)))}
+	var so: Variant = d.get("social")
+	if typeof(so) == TYPE_DICTIONARY:
+		var h := String(so.get("phone_hash", "")) if typeof(so.get("phone_hash")) == TYPE_STRING else ""
+		var code := String(so.get("ref_code", "")) if typeof(so.get("ref_code")) == TYPE_STRING else ""
+		p["social"] = {
+			"phone_verified": bool(so.get("phone_verified", false)),
+			"phone_hash": h if h.length() == 64 and h.is_valid_hex_number() else "",
+			"marketing": bool(so.get("marketing", false)),
+			"ref_code": code if is_ref_code(code) else "",
+			"referred": bool(so.get("referred", false)),
+			"invites": clampi(int(so.get("invites", 0)), 0, REFERRAL_CAP),
+			"ref_coins": maxi(0, int(so.get("ref_coins", 0))),
+		}
 	return p
+
+
+static func is_ref_code(code: String) -> bool:
+	if code.length() != REF_CODE_LEN:
+		return false
+	for ch in code:
+		if not REF_CODE_CHARS.contains(ch):
+			return false
+	return true
 
 
 ## Call at the start of every action: rolls new missions on a new day, resets the weekly best.

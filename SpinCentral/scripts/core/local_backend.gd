@@ -37,8 +37,19 @@ func call_action(action: String, args: Dictionary) -> Dictionary:
 			res["transaction_id"] = parts[2]
 		else:
 			res = {"ok": false, "error": "bad_receipt"}
+	elif action in ["phone_start", "phone_verify", "set_marketing", "referral_info", "redeem_referral"]:
+		res = {"ok": false, "error": "online_only"} # needs the server (other players, text messages)
 	elif action == "ad_completed":
 		res = Economy.grant_ad_reward(_profile, now)
+	elif action == "leaderboard":
+		# Offline there is nobody else to compare with: show the player's own entry.
+		var best: int = int(_profile["weekly"]["best_x100"]) if int(_profile["weekly"]["week"]) == Economy.week_of(now) else 0
+		var top := []
+		if best > 0:
+			top.append({"rank": 1, "name": _profile["name"], "best_x100": best, "level": _profile["level"], "me": true})
+		res = {"ok": true, "week": Economy.week_of(now), "ends_at": Economy.week_ends_at(now), "top": top, "me": {"rank": 1 if best > 0 else 0, "best_x100": best, "name": _profile["name"]}, "offline": true}
+		await get_tree().process_frame
+		return res
 	else:
 		res = Economy.handle(action, _profile, args, uid, now, _rng, allow_forced_grid)
 	_save()

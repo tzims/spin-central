@@ -109,5 +109,13 @@ func _init() -> void:
 	# Purchase account token matches the server (values from server/functions/test/tokens.json).
 	check(Economy.account_token("abc") == "2a0782bf-4a72-43c8-a457-cbc1aa0930f1" and Economy.account_token("player-1") == "29f44565-f918-4a78-a4e7-d9f199936a9a", "account token matches server")
 
+	# 18+ date-of-birth check.
+	var today := {"year": 2026, "month": 12, "day": 9}
+	check(AgeCheck.check(2008, 12, 9, today) == "ok", "18 today is allowed")
+	check(AgeCheck.check(2008, 12, 10, today) == "under_age", "18 tomorrow is refused")
+	check(AgeCheck.check(2015, 1, 1, today) == "under_age", "child refused")
+	check(AgeCheck.check(1990, 2, 30, today) == "bad_date" and AgeCheck.check(2030, 1, 1, today) == "bad_date", "impossible dates refused")
+	check(AgeCheck.check(2000, 2, 29, today) == "ok" and AgeCheck.check(2001, 2, 29, today) == "bad_date", "leap years handled")
+
 	print("Economy tests: %d passed, %d failed" % [_passes, _fails])
 	quit(1 if _fails > 0 else 0)

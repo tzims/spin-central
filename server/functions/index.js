@@ -3,7 +3,8 @@
 //
 // One HTTPS function, "api". The game calls POST {url}/<action> with a Firebase ID token.
 // Every coin change happens here inside a Firestore transaction; the phone only displays results.
-// Actions: profile, spin, claim_daily, claim_mission, claim_topup, delete_account.
+// Actions: profile, spin, claim_daily, claim_mission, claim_topup, purchase, leaderboard, delete_account,
+// phone_start, phone_verify, set_marketing, referral_info, redeem_referral.
 // The logic lives in src/handler.js (tested without Firebase); this file connects it to Firebase.
 
 const { onRequest } = require('firebase-functions/v2/https');
@@ -16,6 +17,11 @@ const crypto = require('node:crypto');
 const { processAction, processAdReward } = require('./src/handler');
 const apple = require('./src/apple');
 const admob = require('./src/admob_ssv');
+const sms = require('./src/sms');
+
+// Keyed hash for phone numbers (set PHONE_HASH_SECRET in functions/.env to a long random string).
+const PHONE_SECRET = process.env.PHONE_HASH_SECRET || '';
+const SMS = sms.fromEnv();
 
 initializeApp();
 const db = getFirestore();
@@ -35,9 +41,21 @@ const firestoreStore = {
       })
     ),
   deletePlayer: async (uid) => {
+    // phones/{hash} is kept on purpose (no phone number in it): it stops the same number
+    // claiming friend bonuses again with a new account. contacts/ holds the number and goes.
     await db.doc(`players/${uid}`).delete();
+    await db.doc(`contacts/${uid}`).delete();
+    await db.doc(`phone_pending/${uid}`).delete();
     await auth.deleteUser(uid);
   },
+  read: async (path) => {
+    const snap = await db.doc(path).get();
+    return snap.exists ? snap.data() : null;
+  },
+  // Uses Firestore's automatic single-field index on best_x100: no index setup needed.
+  topScores: async (coll, n) =>
+    (await db.collection(coll).orderBy('best_x100', 'desc').limit(n).get()).docs.map((d) => ({ id: d.id, ...d.data() })),
+  countAbove: async (coll, value) => (await db.collection(coll).where('best_x100', '>', value).count().get()).data().count,
 };
 
 async function uidFrom(req) {
@@ -61,6 +79,8 @@ exports.api = onRequest({ memory: '256MiB', timeoutSeconds: 15, cors: false }, a
       randInt: (n) => crypto.randomInt(n),
       verifyPurchase: apple.verifyTransaction,
       accountToken: apple.accountToken,
+      sms: PHONE_SECRET ? SMS : null,
+      phoneSecret: PHONE_SECRET,
     });
     return res.status(out.status).json(out.body);
   } catch (e) {

@@ -20,7 +20,9 @@ var is_ready := false
 var uid := ""
 var profile := {}
 var display_coins := 0
-var settings := {"sound": true, "haptics": true, "bets": {}}
+var settings := {"sound": true, "haptics": true, "bets": {}, "age_ok": false, "age_blocked": false}
+## True until the player passes the 18+ check. Nothing signs in (no account is made) before then.
+var needs_age_check := false
 
 var coins: int:
 	get:
@@ -38,14 +40,19 @@ var stats: Dictionary:
 var _settings_path := "user://settings.json"
 var _pending: Array = []
 var _busy_actions := 0
+var _lb_cache := {}
+var _lb_time := 0
 
 
 func _ready() -> void:
 	var tag := ""
 	var force_local := false
 	var fresh := false
+	var age_gate := false
 	if OS.is_debug_build():
 		for a in OS.get_cmdline_user_args():
+			if a == "--age_gate":
+				age_gate = true
 			if a.begins_with("--profile="):
 				tag = "_" + a.substr(10).validate_filename()
 			elif a == "--fresh":
@@ -57,6 +64,9 @@ func _ready() -> void:
 	if not force_local and cfg.get("api_key", "") != "" and cfg.get("functions_url", "") != "":
 		var fb := FirebaseBackend.new()
 		fb.configure(cfg)
+		fb.auth_path = "user://auth%s.json" % tag
+		if fresh and FileAccess.file_exists(fb.auth_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(fb.auth_path))
 		backend = fb
 		online = true
 	else:
@@ -71,7 +81,25 @@ func _ready() -> void:
 	if fresh and FileAccess.file_exists(_settings_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(_settings_path))
 	_load_settings()
-	start()
+	# Test runs (a --profile) skip the age check unless --age_gate asks to see it.
+	if OS.is_debug_build() and tag != "" and not age_gate:
+		settings["age_ok"] = true
+	if settings["age_ok"]:
+		start()
+	else:
+		needs_age_check = true
+
+
+## Checks the date of birth. Under-18s are remembered and kept out on this device.
+func confirm_age(year: int, month: int, day: int) -> String:
+	var result := AgeCheck.check(year, month, day, Time.get_date_dict_from_system())
+	if result == "ok":
+		needs_age_check = false
+		set_setting("age_ok", true)
+		start()
+	elif result == "under_age":
+		set_setting("age_blocked", true)
+	return result
 
 
 ## Signs in (again). Main waits for `signed_in`.
@@ -146,6 +174,50 @@ func _ads_today() -> int:
 	return Economy.AD_DAILY_CAP - ads_left()
 
 
+## Phone link, offers and referral status (see Economy.new_social).
+func social() -> Dictionary:
+	var s: Variant = profile.get("social")
+	return s if typeof(s) == TYPE_DICTIONARY else Economy.new_social()
+
+
+## True while a new player can still enter a friend's code.
+func can_redeem_referral() -> bool:
+	var s := social()
+	return not s["referred"] and now() - int(profile.get("created", now())) <= Economy.REFERRAL_WINDOW_DAYS * Economy.DAY_SEC
+
+
+func phone_start(phone: String) -> Dictionary:
+	return await _call("phone_start", {"phone": phone}, false)
+
+
+func phone_verify(phone: String, code: String, marketing: bool) -> Dictionary:
+	return await _call("phone_verify", {"phone": phone, "code": code, "marketing": marketing}, true)
+
+
+func set_marketing(on: bool) -> Dictionary:
+	return await _call("set_marketing", {"opt_in": on}, true)
+
+
+func referral_info() -> Dictionary:
+	return await _call("referral_info", {}, false)
+
+
+func redeem_referral(code: String) -> Dictionary:
+	return await _call("redeem_referral", {"code": code}, true)
+
+
+## This week's leaderboard. Cached for 30 seconds so flicking between screens costs nothing.
+func leaderboard(force: bool = false) -> Dictionary:
+	var t := Time.get_ticks_msec()
+	if not force and not _lb_cache.is_empty() and t - _lb_time < 30000:
+		return _lb_cache
+	var res := await _call("leaderboard", {}, false)
+	if res.get("ok", false):
+		_lb_cache = res
+		_lb_time = t
+	return res
+
+
 func delete_account() -> Dictionary:
 	var res := await _call("delete_account", {}, true)
 	if online and res.get("ok", false):
@@ -173,6 +245,13 @@ func _apply(res: Dictionary, reveal: bool) -> void:
 		_pending.append(["achievement", String(a)])
 	for m in res.get("missions_done", []):
 		_pending.append(["mission", String(m)])
+	# Friends who used this player's code since we last looked (bonus already added by the server).
+	var invites := int(social().get("invites", 0))
+	if not settings.has("seen_invites") or invites < int(settings["seen_invites"]):
+		set_setting("seen_invites", invites)
+	elif invites > int(settings["seen_invites"]):
+		_pending.append(["friend", str(invites - int(settings["seen_invites"]))])
+		set_setting("seen_invites", invites)
 	if reveal:
 		reveal_coins()
 
@@ -252,6 +331,11 @@ func _load_settings() -> void:
 	settings["haptics"] = bool(d.get("haptics", true))
 	if typeof(d.get("bets")) == TYPE_DICTIONARY:
 		settings["bets"] = d["bets"]
+	if d.has("seen_invites"):
+		settings["seen_invites"] = int(d["seen_invites"])
+	settings["phone_prompted"] = bool(d.get("phone_prompted", false))
+	settings["age_ok"] = bool(d.get("age_ok", false))
+	settings["age_blocked"] = bool(d.get("age_blocked", false))
 
 
 func _save_settings() -> void:

@@ -30,3 +30,12 @@ func _draw() -> void:
 			draw_circle(body.get_center(), r * 0.14, UIKit.BG_DEEP)
 		"bolt":
 			draw_colored_polygon(SymbolArt.bolt_points(r * 0.95, c), accent)
+		"trophy":
+			# cup, handles, stem and base
+			var cup := PackedVector2Array([c + Vector2(-r * 0.62, -r * 0.8), c + Vector2(r * 0.62, -r * 0.8), c + Vector2(r * 0.5, -r * 0.2), c + Vector2(r * 0.18, r * 0.12), c + Vector2(-r * 0.18, r * 0.12), c + Vector2(-r * 0.5, -r * 0.2)])
+			draw_arc(c + Vector2(-r * 0.62, -r * 0.45), r * 0.3, PI * 0.5, PI * 1.5, 12, accent, r * 0.12, true)
+			draw_arc(c + Vector2(r * 0.62, -r * 0.45), r * 0.3, -PI * 0.5, PI * 0.5, 12, accent, r * 0.12, true)
+			draw_colored_polygon(cup, accent)
+			draw_rect(Rect2(c.x - r * 0.1, c.y + r * 0.1, r * 0.2, r * 0.42), accent)
+			draw_style_box(UIKit.box(accent, int(r * 0.1)), Rect2(c.x - r * 0.5, c.y + r * 0.5, r, r * 0.28))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.72), c + Vector2(-r * 0.2, -r * 0.72), c + Vector2(-r * 0.3, -r * 0.2)]), accent.lightened(0.5))

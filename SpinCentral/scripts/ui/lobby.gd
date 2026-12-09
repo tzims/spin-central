@@ -37,6 +37,8 @@ func _ready() -> void:
 	_daily_box = VBoxContainer.new()
 	v.add_child(_daily_box)
 	v.add_child(_hero_card(Machines.LIST[0]))
+	v.add_child(LeaderboardView.lobby_card(self))
+	v.add_child(SocialView.lobby_card(self))
 	_missions_box = VBoxContainer.new()
 	v.add_child(_missions_box)
 

@@ -1,13 +1,17 @@
 'use strict';
 // Request handling, independent of Firebase so it can be tested with an in-memory store.
-// `store` provides: transact(fn) where fn gets { get(path), set(path, data) }, and deletePlayer(uid).
+// `store` provides: transact(fn) where fn gets { get(path), set(path, data) }, deletePlayer(uid),
+// read(path), topScores(collection, n) and countAbove(collection, best_x100).
 
 const economy = require('./economy');
+const { processSocial, SOCIAL_ACTIONS } = require('./social');
 
 const MIN_SPIN_GAP_MS = 300; // stops scripted spamming; real spins take over a second
-const ACTIONS = new Set(['profile', 'spin', 'claim_daily', 'claim_mission', 'claim_topup', 'purchase', 'delete_account']);
+const LEADERBOARD_SIZE = 50;
+const WEEK_SEC = 7 * economy.DAY_SEC;
+const ACTIONS = new Set(['profile', 'spin', 'claim_daily', 'claim_mission', 'claim_topup', 'purchase', 'leaderboard', 'delete_account', ...SOCIAL_ACTIONS]);
 
-async function processAction({ store, uid, action, args, nowMs, randInt, verifyPurchase, accountToken }) {
+async function processAction({ store, uid, action, args, nowMs, randInt, verifyPurchase, accountToken, sms = null, phoneSecret = 'test-only-secret' }) {
   if (!ACTIONS.has(action)) return { status: 404, body: { ok: false, error: 'unknown_action' } };
   if (action === 'delete_account') {
     await store.deletePlayer(uid);
@@ -15,6 +19,8 @@ async function processAction({ store, uid, action, args, nowMs, randInt, verifyP
   }
   const safeArgs = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   if (action === 'purchase') return processPurchase({ store, uid, jws: safeArgs.jws, nowMs, verifyPurchase, accountToken });
+  if (action === 'leaderboard') return { status: 200, body: await processLeaderboard({ store, uid, nowMs }) };
+  if (SOCIAL_ACTIONS.has(action)) return { status: 200, body: await processSocial({ store, uid, action, args: safeArgs, nowMs, randInt, sms, phoneSecret }) };
   const body = await store.transact(async (tx) => {
     const path = `players/${uid}`;
     const raw = await tx.get(path);
@@ -35,6 +41,35 @@ async function processAction({ store, uid, action, args, nowMs, randInt, verifyP
     return r;
   });
   return { status: 200, body };
+}
+
+// ---------------------------------------------------------------- weekly leaderboard
+
+// Top players this week by best single win as a multiple of the bet, plus the caller's own rank.
+// Read-only: nothing here changes coins. Players with equal scores share a rank.
+async function processLeaderboard({ store, uid, nowMs }) {
+  const now = Math.floor(nowMs / 1000);
+  const week = economy.weekOf(now);
+  const coll = `leaderboards/${week}/scores`;
+  const p = economy.sanitizeProfile(await store.read(`players/${uid}`), uid, now);
+  const mine = p.weekly.week === week ? p.weekly.best_x100 : 0;
+  const top = await store.topScores(coll, LEADERBOARD_SIZE);
+  let rank = 0;
+  let prev = null;
+  const rows = top.map((d, i) => {
+    const best = Math.max(0, Math.trunc(Number(d.best_x100) || 0));
+    if (best !== prev) rank = i + 1;
+    prev = best;
+    return { rank, name: String(d.name || 'Player').slice(0, 24), best_x100: best, level: Math.max(1, Math.trunc(Number(d.level) || 1)), me: d.id === uid };
+  });
+  const myRank = mine > 0 ? (await store.countAbove(coll, mine)) + 1 : 0;
+  return {
+    ok: true,
+    week,
+    ends_at: (week + 1) * WEEK_SEC - 3 * economy.DAY_SEC, // Monday 00:00 UTC
+    top: rows,
+    me: { rank: myRank, best_x100: mine, name: p.name },
+  };
 }
 
 // ---------------------------------------------------------------- purchases
@@ -110,8 +145,26 @@ function memoryStore() {
     },
     async deletePlayer(uid) {
       docs.delete(`players/${uid}`);
+      docs.delete(`contacts/${uid}`);
+      docs.delete(`phone_pending/${uid}`);
+    },
+    async read(path) {
+      return docs.has(path) ? structuredClone(docs.get(path)) : null;
+    },
+    async topScores(coll, n) {
+      return scoresIn(coll).sort((a, b) => b.best_x100 - a.best_x100 || a.at - b.at).slice(0, n);
+    },
+    async countAbove(coll, value) {
+      return scoresIn(coll).filter((d) => d.best_x100 > value).length;
     },
   };
+  function scoresIn(coll) {
+    const out = [];
+    for (const [path, data] of docs) {
+      if (path.startsWith(coll + '/') && !path.slice(coll.length + 1).includes('/')) out.push({ id: path.slice(coll.length + 1), ...data });
+    }
+    return out;
+  }
 }
 
-module.exports = { processAction, processAdReward, memoryStore, ACTIONS };
+module.exports = { processAction, processAdReward, processLeaderboard, memoryStore, ACTIONS, LEADERBOARD_SIZE };

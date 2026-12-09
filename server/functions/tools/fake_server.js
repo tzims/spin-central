@@ -8,6 +8,9 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { processAction, processAdReward, memoryStore } = require('../src/handler');
 const { accountToken } = require('../src/apple');
+const { fakeSms } = require('../src/sms');
+
+const sms = fakeSms(); // every text-message code is 123456
 
 // Test receipts look like "mock:<product id>:<transaction id>". The real server only accepts Apple-signed ones.
 async function mockVerify(jws) {
@@ -18,6 +21,16 @@ async function mockVerify(jws) {
 
 const PORT = Number(process.env.PORT || 8787);
 const store = memoryStore();
+// `--demo-leaderboard` fills this week's board with made-up guests so the screen can be checked.
+if (process.argv.includes('--demo-leaderboard')) {
+  const { weekOf, guestName } = require('../src/economy');
+  const week = weekOf(Math.floor(Date.now() / 1000));
+  const scores = [184250, 96000, 61200, 40000, 40000, 25500, 18800, 12000, 9000, 6400, 4200, 2600];
+  scores.forEach((best, i) => {
+    const uid = `demo${i}`;
+    store.docs.set(`leaderboards/${week}/scores/${uid}`, { name: guestName(uid), best_x100: best, level: 3 + ((i * 7) % 15), at: i });
+  });
+}
 const tokens = new Map(); // token -> uid
 const refresh = new Map(); // refresh token -> uid
 
@@ -70,7 +83,7 @@ http
           const action = url.pathname.slice(5);
           let args = {};
           try { args = JSON.parse(data || '{}'); } catch { /* empty */ }
-          const out = await processAction({ store, uid, action, args, nowMs: Date.now(), randInt: (n) => crypto.randomInt(n), verifyPurchase: mockVerify, accountToken });
+          const out = await processAction({ store, uid, action, args, nowMs: Date.now(), randInt: (n) => crypto.randomInt(n), verifyPurchase: mockVerify, accountToken, sms, phoneSecret: 'fake-server-secret' });
           console.log(action, uid, out.body.ok ? 'ok' : out.body.error, out.body.profile ? `coins=${out.body.profile.coins}` : '');
           return send(res, out.status, out.body);
         }

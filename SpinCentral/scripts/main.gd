@@ -42,6 +42,7 @@ var _toast_layer: Control
 var _bg: ColorRect
 var _burst: Burst
 var _toast_queue: Array[String] = []
+var _top_bar: Control
 
 
 func _ready() -> void:
@@ -68,7 +69,8 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	margin.add_child(col)
-	col.add_child(_build_top_bar())
+	_top_bar = _build_top_bar()
+	col.add_child(_top_bar)
 	_host = Control.new()
 	_host.size_flags_vertical = SIZE_EXPAND_FILL
 	col.add_child(_host)
@@ -86,7 +88,10 @@ func _ready() -> void:
 	GameState.xp_changed.connect(_on_xp)
 	GameState.leveled_up.connect(_on_level_up)
 	GameState.notice.connect(_on_notice)
-	_show_connecting()
+	if GameState.needs_age_check:
+		_show_age_gate()
+	else:
+		_show_connecting()
 	if GameState.is_ready:
 		_on_signed_in(true)
 	else:
@@ -111,6 +116,31 @@ func _show_connecting(failed: bool = false) -> void:
 	_swap(box, 1, false)
 
 
+## First launch (online only): offer the phone link for friend bonuses and the offers opt-in.
+## Shown once and skippable. Test runs skip it unless --phone_prompt is given.
+func _maybe_prompt_phone() -> void:
+	if not GameState.online or GameState.settings.get("phone_prompted", false) or GameState.social()["phone_verified"]:
+		return
+	var args := OS.get_cmdline_user_args() if OS.is_debug_build() else PackedStringArray()
+	var test_run := false
+	for a in args:
+		test_run = test_run or a.begins_with("--profile=")
+	if test_run and not args.has("--phone_prompt"):
+		return
+	GameState.set_setting("phone_prompted", true)
+	SocialView.open_phone(self, Callable(), "Welcome! Want %s free coins?" % UIKit.fmt_short(Economy.REFERRAL_BONUS), true)
+
+
+func _show_age_gate() -> void:
+	var gate := AgeGate.new()
+	_top_bar.visible = false # no coins or menu until the player is through the gate
+	gate.passed.connect(func() -> void:
+		_top_bar.visible = true
+		_show_connecting())
+	_swap(gate, 1, false)
+	_run_debug_args.call_deferred()
+
+
 func _on_signed_in(ok: bool) -> void:
 	if not ok:
 		_show_connecting(true)
@@ -123,6 +153,7 @@ func _on_signed_in(ok: bool) -> void:
 	if not (_current is LobbyScreen or _current is VoltGridScreen):
 		show_lobby(false)
 		_run_debug_args()
+		_maybe_prompt_phone()
 
 
 ## Called by scrolling screens: the background light drifts at a slower rate than the page.
@@ -139,6 +170,11 @@ func _on_notice(kind: String, id: String) -> void:
 		var a := Economy.achievement(id)
 		Sfx.play("levelup")
 		show_toast("Achievement: %s  +%s coins" % [a["name"], UIKit.fmt(a["reward"])])
+	elif kind == "friend":
+		var n := int(id)
+		Sfx.play("bigwin")
+		burst_at(size / 2.0)
+		show_toast("%s joined with your code! +%s coins" % ["A friend" if n == 1 else "%d friends" % n, UIKit.fmt(n * Economy.REFERRAL_BONUS)])
 	elif kind == "mission":
 		var t := Economy.mission_template(id)
 		Sfx.play("charge")
@@ -189,7 +225,7 @@ func _build_top_bar() -> Control:
 	xv.alignment = BoxContainer.ALIGNMENT_CENTER
 	_xp_bar = MeterBar.new(14)
 	_xp_bar.custom_minimum_size.x = 110
-	_xp_bar.color_a = UIKit.PURPLE
+	_xp_bar.color_a = UIKit.PINK
 	_xp_bar.color_b = UIKit.CYAN
 	xv.add_child(_xp_bar)
 	lv.add_child(xv)
@@ -436,6 +472,8 @@ func _show_settings() -> void:
 	m.content.add_child(ach)
 	m.content.add_child(_toggle_row("Sound effects", "sound"))
 	m.content.add_child(_toggle_row("Haptics", "haptics"))
+	if GameState.online:
+		m.content.add_child(_offers_row(m))
 	m.add_text("Spin Central uses virtual coins only. Coins have no cash value, can't be withdrawn, exchanged or transferred, and there are no real-money prizes.", 20)
 	var del := UIKit.button("Delete my account", 22, false, UIKit.PINK)
 	del.pressed.connect(func() -> void:
@@ -490,6 +528,34 @@ func _confirm_delete() -> void:
 	m.content.add_child(row)
 
 
+## Offers by text: on/off if the phone is linked, otherwise a button to link it.
+func _offers_row(m: Modal) -> Control:
+	if not GameState.social()["phone_verified"]:
+		var link := UIKit.button("Link phone (friend bonuses)", 24, false, UIKit.CYAN)
+		link.pressed.connect(func() -> void:
+			m.close()
+			SocialView.open_phone(self))
+		return link
+	var row := HBoxContainer.new()
+	row.add_child(UIKit.label("Offers by text", 28, UIKit.TEXT, 700))
+	row.add_child(UIKit.spacer())
+	var on: bool = GameState.social()["marketing"]
+	var b := UIKit.button("ON" if on else "OFF", 24, on, UIKit.CYAN)
+	b.custom_minimum_size.x = 120
+	b.pressed.connect(func() -> void:
+		b.disabled = true
+		var res := await GameState.set_marketing(not bool(GameState.social()["marketing"]))
+		b.disabled = false
+		if res.get("ok", false):
+			var now: bool = GameState.social()["marketing"]
+			b.text = "ON" if now else "OFF"
+			show_toast("You'll get occasional offers by text" if now else "Offers by text turned off")
+		else:
+			show_toast(SocialView.error_text(res)))
+	row.add_child(b)
+	return row
+
+
 func _toggle_row(text: String, key: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_child(UIKit.label(text, 28, UIKit.TEXT, 700))
@@ -513,9 +579,13 @@ func _toggle_row(text: String, key: String) -> Control:
 
 ## Test-build only. Example:
 ## godot --path SpinCentral -- --profile=test --fresh --open=volt_grid --spin_at=1.0 --shots=0.8:a.png,4:b.png
+var _debug_started := false
+
+
 func _run_debug_args() -> void:
-	if not OS.is_debug_build():
+	if not OS.is_debug_build() or _debug_started:
 		return
+	_debug_started = true
 	var args := {}
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--"):
@@ -548,6 +618,22 @@ func _run_debug_args() -> void:
 		events.append([float(args["achievements_at"]), "achievements", ""])
 	if args.has("claim_daily_at"):
 		events.append([float(args["claim_daily_at"]), "claim_daily", ""])
+	for k in ["invite", "redeem", "phone"]:
+		if args.has(k + "_at"):
+			events.append([float(args[k + "_at"]), k, ""])
+	if args.has("press"): # --press=3.0:SEND CODE;5.0:LINK PHONE presses visible buttons by label
+		for pp in args["press"].split(";"):
+			var bp2: PackedStringArray = pp.split(":", true, 1)
+			events.append([float(bp2[0]), "press", bp2[1]])
+	if args.has("type"): # --type=4.0:07700900123 types into the focused/first text box
+		for tt in args["type"].split(";"):
+			var tp: PackedStringArray = tt.split(":", true, 1)
+			events.append([float(tp[0]), "type", tp[1]])
+	if args.has("leaderboard_at"):
+		events.append([float(args["leaderboard_at"]), "leaderboard", ""])
+	if args.has("scroll_at"): # --scroll_at=2.0:900
+		var sp: PackedStringArray = args["scroll_at"].split(":", true, 1)
+		events.append([float(sp[0]), "scroll", sp[1]])
 	if args.has("shop_at"):
 		events.append([float(args["shop_at"]), "shop", ""])
 	if args.has("buy_at"): # --buy_at=4.0:sc.coins.140k
@@ -578,6 +664,33 @@ func _run_debug_args() -> void:
 			"claim_daily":
 				await GameState.claim_daily()
 				burst_at(size / 2.0)
+			"invite":
+				SocialView.open_invite(self)
+			"redeem":
+				SocialView.open_redeem(self)
+			"phone":
+				SocialView.open_phone(self, Callable(), "", true)
+			"press":
+				for btn in find_children("*", "Button", true, false):
+					if (btn as Button).is_visible_in_tree() and (btn as Button).text == String(e[2]).replace("_", " ") and not (btn as Button).disabled:
+						(btn as Button).pressed.emit()
+						break
+			"type":
+				if e[2] == "@refcode": # the code from an invite copied earlier (two-player tests)
+					var rm := RegEx.create_from_string("code ([A-Z2-9]{6})").search(DisplayServer.clipboard_get())
+					e[2] = rm.get_string(1) if rm else ""
+				var edits := find_children("*", "LineEdit", true, false)
+				for le in edits:
+					if (le as LineEdit).visible and (le as LineEdit).editable and (le as LineEdit).text == "":
+						(le as LineEdit).text = e[2]
+						(le as LineEdit).text_changed.emit(e[2])
+						break
+			"leaderboard":
+				LeaderboardView.open(self)
+			"scroll":
+				var sc := _current.find_children("*", "ScrollContainer", true, false)
+				if not sc.is_empty():
+					(sc[0] as ScrollContainer).scroll_vertical = int(e[2])
 			"shop":
 				show_shop()
 			"buy":

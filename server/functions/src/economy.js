@@ -116,8 +116,18 @@ function newProfile(uid, now) {
     last_topup: 0,
     ads: { day: -1, count: 0 },
     purchases: { count: 0, coins: 0 },
+    social: newSocial(),
   };
 }
+
+// Phone link, offers opt-in and friend referrals (changed only by src/social.js).
+const REFERRAL_BONUS = 50000;
+const REFERRAL_CAP = 10;
+const REFERRAL_WINDOW_DAYS = 7;
+const REF_CODE_LEN = 6;
+const REF_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newSocial = () => ({ phone_verified: false, phone_hash: '', marketing: false, ref_code: '', referred: false, invites: 0, ref_coins: 0 });
+const isRefCode = (c) => typeof c === 'string' && c.length === REF_CODE_LEN && [...c].every((ch) => REF_CODE_CHARS.includes(ch));
 
 function sanitizeProfile(d, uid, now) {
   const p = newProfile(uid, now);
@@ -160,6 +170,18 @@ function sanitizeProfile(d, uid, now) {
   p.last_topup = toInt(d.last_topup ?? 0);
   if (isObj(d.ads)) p.ads = { day: toInt(d.ads.day ?? -1), count: clamp(toInt(d.ads.count ?? 0), 0, AD_DAILY_CAP) };
   if (isObj(d.purchases)) p.purchases = { count: Math.max(0, toInt(d.purchases.count ?? 0)), coins: Math.max(0, toInt(d.purchases.coins ?? 0)) };
+  if (isObj(d.social)) {
+    const s = d.social;
+    p.social = {
+      phone_verified: Boolean(s.phone_verified ?? false),
+      phone_hash: typeof s.phone_hash === 'string' && /^[0-9a-f]{64}$/i.test(s.phone_hash) ? s.phone_hash : '',
+      marketing: Boolean(s.marketing ?? false),
+      ref_code: isRefCode(s.ref_code) ? s.ref_code : '',
+      referred: Boolean(s.referred ?? false),
+      invites: clamp(toInt(s.invites ?? 0), 0, REFERRAL_CAP),
+      ref_coins: Math.max(0, toInt(s.ref_coins ?? 0)),
+    };
+  }
   return p;
 }
 
@@ -374,6 +396,7 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
 }
 
 module.exports = {
+  REFERRAL_BONUS, REFERRAL_CAP, REFERRAL_WINDOW_DAYS, REF_CODE_LEN, REF_CODE_CHARS, isRefCode,
   STARTING_COINS, DAY_SEC, DAILY_REWARDS, stableHash, dayOf, weekOf, xpNeeded, unlockedBetIndex, guestName,
   rollMissions, newProfile, sanitizeProfile, refresh, dailyStatus, claimDaily, claimMission, claimTopup,
   topupSecondsLeft, spin, handle, AD_REWARD, AD_DAILY_CAP, PRODUCTS, product, adsLeft, grantAdReward, grantPurchase,

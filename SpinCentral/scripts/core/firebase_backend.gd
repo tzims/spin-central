@@ -5,6 +5,8 @@ extends Node
 ## The server decides every result; this class only sends requests and returns replies.
 
 const AUTH_FILE := "user://auth.json"
+## Where the guest login is kept (test runs use one file per --profile).
+var auth_path := AUTH_FILE
 const SIGN_UP_URL := "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=%s"
 const REFRESH_URL := "https://securetoken.googleapis.com/v1/token?key=%s"
 
@@ -40,8 +42,8 @@ func ad_completed() -> void:
 
 
 func sign_in() -> Dictionary:
-	if FileAccess.file_exists(AUTH_FILE):
-		var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(AUTH_FILE))
+	if FileAccess.file_exists(auth_path):
+		var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(auth_path))
 		if typeof(saved) == TYPE_DICTIONARY:
 			_refresh_token = String(saved.get("refresh_token", ""))
 			uid = String(saved.get("uid", ""))
@@ -66,7 +68,7 @@ func call_action(action: String, args: Dictionary) -> Dictionary:
 	if r["code"] == 401 and await _refresh():
 		r = await _request(functions_url + "/" + action, JSON.stringify(args), ["Content-Type: application/json", "Authorization: Bearer " + _id_token])
 	if action == "delete_account" and r["code"] == 200:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(AUTH_FILE))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(auth_path))
 	var body: Dictionary = r["body"]
 	if body.is_empty():
 		return {"ok": false, "error": "network" if r["code"] == 0 else "server"}
@@ -99,7 +101,7 @@ func _set_tokens(id_token: String, refresh_token: String, user_id: String, expir
 	_refresh_token = refresh_token
 	uid = user_id
 	_expires_at = int(Time.get_unix_time_from_system()) + expires_in
-	var f := FileAccess.open(AUTH_FILE, FileAccess.WRITE)
+	var f := FileAccess.open(auth_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"refresh_token": _refresh_token, "uid": uid}))
 

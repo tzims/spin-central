@@ -23,7 +23,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.0, 0.06, 0.8)
+	dim.color = Color(0.02, 0.025, 0.035, 0.78)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	dim.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed:
@@ -33,14 +33,14 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(center)
-	_panel = UIKit.panel(UIKit.PANEL, 32, Color(UIKit.PURPLE, 0.7), 28.0, Color(UIKit.PURPLE, 0.35))
+	_panel = UIKit.panel(Color(0.13, 0.14, 0.17, 0.8), 32, UIKit.GLASS_EDGE, 28.0)
 	_panel.custom_minimum_size.x = _width
 	center.add_child(_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 20)
 	_panel.add_child(v)
 	var head := HBoxContainer.new()
-	head.add_child(UIKit.glow(UIKit.label(_title, 38, UIKit.TEXT, 900), UIKit.PURPLE))
+	head.add_child(UIKit.label(_title, 38, UIKit.TEXT, 800))
 	head.add_child(UIKit.spacer())
 	var x := IconButton.new("close", 56)
 	x.pressed.connect(close)

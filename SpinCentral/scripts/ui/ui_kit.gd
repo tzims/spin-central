@@ -92,6 +92,34 @@ static func make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = font(600)
 	t.default_font_size = 28
+	# Drop-down pickers (date of birth) and their pop-up lists.
+	var field := box(Color(0.2, 0.22, 0.26, 0.9), 16, Color(1, 1, 1, 0.16), 2, Color.TRANSPARENT, 0, 14.0)
+	var field_hi := box(Color(0.24, 0.27, 0.32, 0.95), 16, Color(PINK, 0.8), 2, Color.TRANSPARENT, 0, 14.0)
+	for st in ["normal", "disabled", "focus"]:
+		t.set_stylebox(st, "OptionButton", field)
+	for st in ["hover", "pressed", "hover_pressed"]:
+		t.set_stylebox(st, "OptionButton", field_hi)
+	t.set_color("font_color", "OptionButton", TEXT)
+	t.set_color("font_hover_color", "OptionButton", TEXT)
+	t.set_color("font_pressed_color", "OptionButton", TEXT)
+	t.set_font("font", "OptionButton", font(700))
+	t.set_font_size("font_size", "OptionButton", 30)
+	t.set_stylebox("panel", "PopupMenu", box(Color("1b1e24"), 18, Color(1, 1, 1, 0.14), 2, Color.TRANSPARENT, 0, 10.0))
+	t.set_stylebox("hover", "PopupMenu", box(Color(PINK, 0.35), 10))
+	t.set_color("font_color", "PopupMenu", TEXT)
+	t.set_color("font_hover_color", "PopupMenu", Color.WHITE)
+	t.set_font("font", "PopupMenu", font(600))
+	t.set_font_size("font_size", "PopupMenu", 32)
+	t.set_constant("v_separation", "PopupMenu", 18)
+	# Text boxes (phone number, codes).
+	t.set_stylebox("normal", "LineEdit", field)
+	t.set_stylebox("focus", "LineEdit", field_hi)
+	t.set_stylebox("read_only", "LineEdit", field)
+	t.set_color("font_color", "LineEdit", TEXT)
+	t.set_color("font_placeholder_color", "LineEdit", Color(TEXT_DIM, 0.6))
+	t.set_color("caret_color", "LineEdit", CYAN)
+	t.set_font("font", "LineEdit", font(700))
+	t.set_font_size("font_size", "LineEdit", 34)
 	return t
 
 
@@ -212,6 +240,11 @@ static func fmt(n: int) -> String:
 	return ("-" if n < 0 else "") + s + out
 
 
+## A win multiple stored as hundredths (1250 -> "12.5x").
+static func fmt_x(x100: int) -> String:
+	return ("%.2f" % (x100 / 100.0)).trim_suffix("0").trim_suffix("0").trim_suffix(".") + "x"
+
+
 static func fmt_short(n: int) -> String:
 	if n >= 1000000:
 		return _trim("%.1f" % (n / 1000000.0)) + "M"
@@ -227,6 +260,8 @@ static func _trim(s: String) -> String:
 static func fmt_duration(sec: int) -> String:
 	var h := sec / 3600
 	var m := (sec % 3600) / 60
+	if h >= 48:
+		return "%dd %dh" % [h / 24, h % 24]
 	if h > 0:
 		return "%dh %02dm" % [h, m]
 	return "%dm %02ds" % [m, sec % 60]
