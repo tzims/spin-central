@@ -1,0 +1,113 @@
+extends SceneTree
+## Economy rule tests. Exit code 0 = all passed.
+## Run: godot --headless --path SpinCentral --script res://tests/test_economy.gd
+
+const T0 := 1765238400 # 2025-12-09 00:00 UTC
+const UID := "testUid123"
+
+var _fails := 0
+var _passes := 0
+
+
+func check(cond: bool, name: String) -> void:
+	if cond:
+		_passes += 1
+	else:
+		_fails += 1
+		printerr("FAIL: " + name)
+
+
+func _init() -> void:
+	var rng := RandomNumberGenerator.new()
+	var p := Economy.new_profile(UID, T0)
+	Economy.refresh(p, UID, T0)
+	check(p["coins"] == Economy.STARTING_COINS, "starting coins")
+	check(p["missions"]["list"].size() == 3, "three missions rolled")
+	check(Economy.roll_missions(UID, 100) == Economy.roll_missions(UID, 100), "missions deterministic")
+	check(Economy.guest_name(UID) == p["name"] and p["name"].split(" ").size() == 3, "guest name")
+
+	# Daily streak: day 1, 2, claim twice same day fails, miss a day resets.
+	var r := Economy.claim_daily(p, T0 + 100)
+	check(r["ok"] and r["reward"] == Economy.DAILY_REWARDS[0] and p["daily"]["streak"] == 1, "daily day 1")
+	check(not Economy.claim_daily(p, T0 + 200)["ok"], "daily only once a day")
+	r = Economy.claim_daily(p, T0 + Economy.DAY_SEC + 5)
+	check(r["ok"] and r["reward"] == Economy.DAILY_REWARDS[1] and p["daily"]["streak"] == 2, "daily day 2")
+	r = Economy.claim_daily(p, T0 + Economy.DAY_SEC * 3 + 5)
+	check(r["ok"] and p["daily"]["streak"] == 1 and r["reward"] == Economy.DAILY_REWARDS[0], "missed day resets streak")
+	for d in range(4, 10):
+		Economy.claim_daily(p, T0 + Economy.DAY_SEC * d + 5)
+	check(p["achievements"].has("streak7"), "7-day streak achievement")
+
+	# Spin with a forced win: coins, xp, stats, missions and achievements move.
+	var q := Economy.new_profile(UID, T0)
+	q["missions"] = {"day": Economy.day_of(T0), "list": [{"id": "spins25", "progress": 24, "claimed": false}, {"id": "cluster7", "progress": 0, "claimed": false}, {"id": "big10", "progress": 0, "claimed": false}]}
+	var win_grid := [5, 5, 5, 5, 5, 5, 5, 5, 0, 1, 2, 3, 4, 0, 1] # 8 bolts touching
+	var s := Economy.handle("spin", q, {"machine": "volt_grid", "bet_index": 1, "forced_grid": win_grid}, UID, T0, rng, true)
+	check(s["ok"], "spin ok")
+	var win: int = s["spin"]["total_win"]
+	check(win > 0, "forced grid wins")
+	var ach_extra: int = s["extra"]
+	check(q["coins"] == Economy.STARTING_COINS - 250 + win + ach_extra, "wallet maths")
+	check(s["achievements"].has("first_win") and s["achievements"].has("cluster8"), "achievements granted")
+	check(s["missions_done"].has("spins25") and s["missions_done"].has("cluster7") and s["missions_done"].has("big10"), "missions completed")
+	check(q["stats"]["spins"] == 1 and q["xp"] == 25, "stats and xp")
+	var before: int = q["coins"]
+	check(Economy.claim_mission(q, "spins25")["ok"] and q["coins"] == before + 2000, "claim mission")
+	check(not Economy.claim_mission(q, "spins25")["ok"], "mission claims once")
+	check(Economy.claim_mission(q, "nope")["error"] == "unknown_mission", "unknown mission")
+
+	# Forced grids are ignored unless explicitly allowed (the server never allows them).
+	var z := Economy.new_profile(UID, T0)
+	var s2 := Economy.handle("spin", z, {"machine": "volt_grid", "bet_index": 1, "forced_grid": win_grid}, UID, T0, rng, false)
+	check(s2["ok"] and s2["spin"]["grid"] != win_grid or s2["spin"]["total_win"] != win, "forced grid ignored by default")
+
+	# Bets: locked above level, refused when broke.
+	var b := Economy.new_profile(UID, T0)
+	check(Economy.spin(b, "volt_grid", 5, rng, [], T0)["error"] == "bet_locked", "bet locked by level")
+	check(Economy.spin(b, "slots_x", 0, rng, [], T0)["error"] == "unknown_machine", "unknown machine")
+	b["coins"] = 50
+	check(Economy.spin(b, "volt_grid", 0, rng, [], T0)["error"] == "not_enough_coins", "not enough coins")
+
+	# Top-up only when broke, with cooldown.
+	check(Economy.claim_topup(Economy.new_profile(UID, T0), T0)["error"] == "not_needed", "no top-up when you have coins")
+	check(Economy.claim_topup(b, T0)["ok"] and b["coins"] == 50 + Economy.TOPUP_AMOUNT, "top-up when broke")
+	b["coins"] = 0
+	check(Economy.claim_topup(b, T0 + 60)["error"] == "cooldown", "top-up cooldown")
+
+	# Levels.
+	var l := Economy.new_profile(UID, T0)
+	var res := {"levels": [], "achievements": [], "missions_done": [], "extra": 0}
+	Economy._add_xp(l, Economy.xp_needed(1) + Economy.xp_needed(2), res)
+	check(l["level"] == 3 and res["levels"] == [2, 3], "multi level-up")
+	check(Economy.unlocked_bet_index(1) == 2 and Economy.unlocked_bet_index(10) == 5, "bet unlocks")
+
+	# Sanitising: Stage 1 saves upgrade, junk is dropped.
+	var old := {"coins": 1234.0, "level": 4.0, "xp": 10.0, "machines": {"volt_grid": {"bet_index": 2, "bets": {"250": {"meter": 30.0, "charges": []}}, "grid": [1, 2]}}, "stats": {"spins": 9.0}}
+	var up := Economy.sanitize_profile(old, UID, T0)
+	check(up["coins"] == 1234 and up["level"] == 4 and up["machines"]["volt_grid"]["bets"]["250"]["meter"] == 30, "stage 1 save upgrades")
+	var junk := Economy.sanitize_profile({"coins": -5, "achievements": ["first_win", "hack", "first_win"], "missions": {"day": 1, "list": [{"id": "spins25", "progress": 999}, {"id": "bad"}]}}, UID, T0)
+	check(junk["coins"] == 0 and junk["achievements"] == ["first_win"] and junk["missions"]["list"].size() == 1 and junk["missions"]["list"][0]["progress"] == 25, "junk sanitised")
+
+	# Weeks start on Monday.
+	check(Economy.week_of(4 * Economy.DAY_SEC) == Economy.week_of(10 * Economy.DAY_SEC) and Economy.week_of(3 * Economy.DAY_SEC) != Economy.week_of(4 * Economy.DAY_SEC), "week boundary is Monday")
+
+	# Rewarded ads: capped per day, reset next day.
+	var ap := Economy.new_profile(UID, T0)
+	for i in Economy.AD_DAILY_CAP:
+		Economy.grant_ad_reward(ap, T0 + i)
+	check(ap["coins"] == Economy.STARTING_COINS + Economy.AD_REWARD * Economy.AD_DAILY_CAP, "ad rewards add up")
+	check(Economy.grant_ad_reward(ap, T0 + 100).get("error") == "ad_limit" and Economy.ads_left(ap, T0) == 0, "ad cap enforced")
+	check(Economy.ads_left(ap, T0 + Economy.DAY_SEC) == Economy.AD_DAILY_CAP and Economy.grant_ad_reward(ap, T0 + Economy.DAY_SEC)["ok"], "ad cap resets daily")
+
+	# Coin packs.
+	var bp := Economy.new_profile(UID, T0)
+	check(Economy.grant_purchase(bp, "sc.coins.140k")["reward"] == 140000 and bp["coins"] == Economy.STARTING_COINS + 140000 and bp["purchases"]["count"] == 1, "coin pack grants coins")
+	check(Economy.grant_purchase(bp, "free.money").get("error") == "unknown_product" and bp["purchases"]["count"] == 1, "unknown product refused")
+	var tampered := Economy.sanitize_profile({"ads": {"day": 5, "count": 99}, "purchases": {"count": -3, "coins": "x"}}, UID, T0)
+	check(tampered["ads"]["count"] == Economy.AD_DAILY_CAP and tampered["purchases"]["count"] == 0, "ad and purchase data sanitised")
+
+	# Purchase account token matches the server (values from server/functions/test/tokens.json).
+	check(Economy.account_token("abc") == "2a0782bf-4a72-43c8-a457-cbc1aa0930f1" and Economy.account_token("player-1") == "29f44565-f918-4a78-a4e7-d9f199936a9a", "account token matches server")
+
+	print("Economy tests: %d passed, %d failed" % [_passes, _fails])
+	quit(1 if _fails > 0 else 0)

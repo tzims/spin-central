@@ -1,0 +1,8 @@
+# Store text files with Unix line endings (what Godot and the macOS build machines expect).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ogg binary
+*.wav binary
+*.ttf binary
+*.otf binary

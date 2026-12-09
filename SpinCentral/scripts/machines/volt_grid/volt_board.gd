@@ -1,0 +1,288 @@
+class_name VoltBoard
+extends Control
+## The 5x3 Volt Grid: spinning columns, charge frames, lightning and win labels.
+##
+## Spinning is split in two so a server round-trip never shows as lag:
+##   start_spin()       columns start scrolling straight away and keep going
+##   await stop_on(g)   once the result is known, columns land left to right on grid g
+
+signal all_stopped
+
+const CELL := 120.0
+const GAP := 10.0
+const PAD := 16.0
+const STEP := CELL + GAP
+const SPEED := 3300.0 # px per second while spinning
+const ROWS_AHEAD := 4 # how many rows scroll in before a column lands
+
+var free_mode := false:
+	set(v):
+		free_mode = v
+		queue_redraw()
+
+var _strips: Array[Control] = []
+## Per column: strip row index -> SymbolView. Row k sits at y = k * STEP.
+var _rows: Array[Dictionary] = []
+## Per column: "idle", "spinning" or "stopping".
+var _mode: Array[String] = []
+var _views: Array = []
+var _grid: Array = []
+var _tweens: Array[Tween] = []
+var _pending := 0
+var _hurry := false
+var _rng := RandomNumberGenerator.new()
+var _charges: ChargeLayer
+var _arcs: ArcLayer
+var _floats: Control
+var _t := 0.0
+
+
+func _init() -> void:
+	custom_minimum_size = Vector2(PAD * 2.0 + CELL * VoltMath.COLS + GAP * (VoltMath.COLS - 1), PAD * 2.0 + CELL * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_views.resize(VoltMath.CELLS)
+
+
+func _ready() -> void:
+	_rng.randomize()
+	for c in VoltMath.COLS:
+		var clip := Control.new()
+		clip.clip_contents = true
+		clip.mouse_filter = MOUSE_FILTER_IGNORE
+		clip.position = Vector2(PAD + c * STEP, PAD)
+		clip.size = Vector2(CELL, CELL * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))
+		add_child(clip)
+		var strip := Control.new()
+		strip.mouse_filter = MOUSE_FILTER_IGNORE
+		clip.add_child(strip)
+		_strips.append(strip)
+		_rows.append({})
+		_mode.append("idle")
+	_charges = ChargeLayer.new()
+	_charges.board = self
+	_arcs = ArcLayer.new()
+	_floats = Control.new()
+	_floats.mouse_filter = MOUSE_FILTER_IGNORE
+	for layer in [_charges, _arcs, _floats]:
+		layer.position = Vector2.ZERO
+		layer.size = custom_minimum_size
+		add_child(layer)
+	if _grid.is_empty():
+		set_grid(VoltMath.random_grid(_rng))
+
+
+func cell_rect(i: int) -> Rect2:
+	return Rect2(Vector2(PAD + VoltMath.col_of(i) * STEP, PAD + VoltMath.row_of(i) * STEP), Vector2(CELL, CELL))
+
+
+func current_grid() -> Array:
+	return _grid.duplicate()
+
+
+func set_grid(grid: Array) -> void:
+	_grid = grid.duplicate()
+	if _strips.is_empty():
+		return
+	for c in VoltMath.COLS:
+		_fill_column(c, _column_of(_grid, c))
+
+
+func set_charges(arr: Array, animate: bool) -> void:
+	_charges.set_charges(arr, animate)
+
+
+func _column_of(grid: Array, c: int) -> Array:
+	return [grid[VoltMath.idx(c, 0)], grid[VoltMath.idx(c, 1)], grid[VoltMath.idx(c, 2)]]
+
+
+# ---------------------------------------------------------------- drawing
+
+func _process(delta: float) -> void:
+	_t += delta
+	if free_mode:
+		queue_redraw()
+	for c in VoltMath.COLS:
+		if _mode[c] == "spinning":
+			_strips[c].position.y += SPEED * delta
+			_ensure_rows(c)
+
+
+func _draw() -> void:
+	var border := UIKit.PINK if free_mode else UIKit.PURPLE
+	var glow_a := 0.45 + (0.25 * sin(_t * 5.0) if free_mode else 0.0)
+	draw_style_box(UIKit.box(Color(UIKit.PANEL, 0.92), 30, border, 3, Color(border, glow_a), 26), Rect2(Vector2.ZERO, size))
+	var slot := UIKit.box(UIKit.SLOT, 18, Color(UIKit.PURPLE, 0.18), 1)
+	for i in VoltMath.CELLS:
+		draw_style_box(slot, cell_rect(i))
+
+
+# ---------------------------------------------------------------- strip management
+
+func _clear_strip(c: int) -> void:
+	for ch in _strips[c].get_children():
+		_strips[c].remove_child(ch)
+		ch.queue_free()
+	_rows[c].clear()
+
+
+func _put(c: int, k: int, sym: int, blurred: bool) -> void:
+	var rows: Dictionary = _rows[c]
+	if rows.has(k):
+		var old: SymbolView = rows[k]
+		_strips[c].remove_child(old)
+		old.queue_free()
+	var v := SymbolView.new().setup(sym, CELL, blurred)
+	v.position = Vector2(0, k * STEP)
+	_strips[c].add_child(v)
+	rows[k] = v
+
+
+func _fill_column(c: int, syms: Array) -> void:
+	_clear_strip(c)
+	_strips[c].position = Vector2.ZERO
+	for r in VoltMath.ROWS:
+		_put(c, r, syms[r], false)
+		_views[VoltMath.idx(c, r)] = _rows[c][r]
+
+
+func _top_row(c: int) -> int:
+	return floori(-_strips[c].position.y / STEP)
+
+
+## Keeps blurred rows ready above the window (rows scroll downwards) and drops ones far below.
+func _ensure_rows(c: int) -> void:
+	var top := _top_row(c)
+	var rows: Dictionary = _rows[c]
+	for k in range(top - ROWS_AHEAD - 3, top + 1):
+		if not rows.has(k):
+			_put(c, k, VoltMath.roll_symbol(_rng), true)
+	for k in rows.keys():
+		if k > top + VoltMath.ROWS + 1:
+			var v: SymbolView = rows[k]
+			_strips[c].remove_child(v)
+			v.queue_free()
+			rows.erase(k)
+
+
+# ---------------------------------------------------------------- spin
+
+func start_spin() -> void:
+	_hurry = false
+	_tweens.clear()
+	for c in VoltMath.COLS:
+		_mode[c] = "kick"
+		_ensure_rows(c)
+		var tw := create_tween()
+		tw.tween_property(_strips[c], "position:y", _strips[c].position.y - 22.0, 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT).set_delay(c * 0.03)
+		tw.tween_callback(func() -> void: _mode[c] = "spinning")
+
+
+## Lands the columns on `final_grid`, left to right. Await it.
+func stop_on(final_grid: Array, quick: bool = false) -> void:
+	_pending = VoltMath.COLS
+	var stagger := 0.07 if quick else 0.13
+	for c in VoltMath.COLS:
+		var delay := 0.0 if _hurry else stagger * c
+		if c == 0:
+			delay = 0.0
+		get_tree().create_timer(maxf(delay, 0.0)).timeout.connect(_stop_column.bind(c, _column_of(final_grid, c)))
+	await all_stopped
+	_grid = final_grid.duplicate()
+
+
+func _stop_column(c: int, finals: Array) -> void:
+	while _mode[c] == "kick":
+		await get_tree().process_frame
+	_mode[c] = "stopping"
+	var strip := _strips[c]
+	var f := _top_row(c) - ROWS_AHEAD
+	_put(c, f - 1, VoltMath.roll_symbol(_rng), false)
+	for r in VoltMath.ROWS:
+		_put(c, f + r, finals[r], false)
+	var target := -f * STEP
+	var travel := (target + 18.0 - strip.position.y) / SPEED
+	var tw := create_tween()
+	if _hurry:
+		tw.set_speed_scale(3.0)
+	tw.tween_property(strip, "position:y", target + 18.0, travel).set_trans(Tween.TRANS_LINEAR)
+	tw.tween_callback(func() -> void:
+		Sfx.play("stop", 0.92 + c * 0.06, -2.0)
+		GameState.haptic(10, 0.35))
+	tw.tween_property(strip, "position:y", target, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.finished.connect(_on_column_stopped.bind(c, finals))
+	_tweens.append(tw)
+
+
+func hurry() -> void:
+	_hurry = true
+	for tw in _tweens:
+		if tw.is_valid() and tw.is_running():
+			tw.set_speed_scale(3.0)
+
+
+func _on_column_stopped(c: int, finals: Array) -> void:
+	_mode[c] = "idle"
+	_fill_column(c, finals)
+	for r in VoltMath.ROWS:
+		_views[VoltMath.idx(c, r)].land()
+	_pending -= 1
+	if _pending == 0:
+		all_stopped.emit()
+
+
+# ---------------------------------------------------------------- wins
+
+func show_clusters(clusters: Array) -> void:
+	var winning := {}
+	var arcs := []
+	for cl in clusters:
+		var col := SymbolArt.color(cl["symbol"])
+		var cells: Array = cl["cells"]
+		var members := {}
+		for i in cells:
+			members[i] = true
+			winning[i] = true
+		var centroid := Vector2.ZERO
+		for i in cells:
+			centroid += cell_rect(i).get_center()
+			for n in VoltMath.neighbours(i):
+				if n > i and members.has(n):
+					arcs.append({"a": cell_rect(i).get_center(), "b": cell_rect(n).get_center(), "color": col})
+		centroid /= cells.size()
+		var text := "+" + UIKit.fmt(cl["win"])
+		if cl["multiplier"] > 1:
+			text += "  x%d" % cl["multiplier"]
+		_add_float(text, centroid, col)
+	for i in VoltMath.CELLS:
+		var v: SymbolView = _views[i]
+		if winning.has(i):
+			v.celebrate()
+		else:
+			v.set_dim(true)
+	_arcs.show_arcs(arcs)
+
+
+func clear_wins() -> void:
+	_arcs.clear()
+	for ch in _floats.get_children():
+		ch.queue_free()
+	for v in _views:
+		if is_instance_valid(v):
+			v.reset()
+
+
+func _add_float(text: String, pos: Vector2, col: Color) -> void:
+	var holder := PanelContainer.new()
+	holder.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.BG_DEEP, 0.85), 999, col, 2, Color(col, 0.5), 12, 8.0))
+	holder.mouse_filter = MOUSE_FILTER_IGNORE
+	var l := UIKit.label(text, 30, Color.WHITE, 900, HORIZONTAL_ALIGNMENT_CENTER)
+	holder.add_child(l)
+	_floats.add_child(holder)
+	await get_tree().process_frame
+	if not is_instance_valid(holder):
+		return
+	holder.size = holder.get_combined_minimum_size()
+	holder.position = (pos - holder.size / 2.0).clamp(Vector2.ZERO, size - holder.size)
+	holder.pivot_offset = holder.size / 2.0
+	holder.scale = Vector2(0.3, 0.3)
+	create_tween().tween_property(holder, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

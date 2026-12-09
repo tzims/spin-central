@@ -1,0 +1,4 @@
+{
+  "api_key": "Web API key from Firebase console > Project settings > General",
+  "functions_url": "https://europe-west2-YOUR-PROJECT-ID.cloudfunctions.net/api"
+}

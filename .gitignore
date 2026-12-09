@@ -1,0 +1,26 @@
+# Godot editor cache and exports
+SpinCentral/.godot/
+SpinCentral/export/
+*.ipa
+*.xcarchive
+
+# Local tools (Godot editor binary) - download separately
+/tools/
+
+# Server dependencies and Firebase local state
+server/functions/node_modules/
+server/.firebase/
+*.log
+
+# Secrets: never commit these
+*.p8
+*.p12
+*.mobileprovision
+GoogleService-Info.plist
+.env
+*.pem
+*.key
+*.cer
+*.keystore
+# The game's Firebase settings file (the build service will supply it separately)
+SpinCentral/config/firebase.json

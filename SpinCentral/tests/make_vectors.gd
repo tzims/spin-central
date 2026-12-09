@@ -1,0 +1,104 @@
+extends SceneTree
+## Records results from the GDScript rules so the server port can be checked against them.
+## Run: godot --headless --path SpinCentral --script res://tests/make_vectors.gd
+## Writes: server/functions/test/vectors.json  (then: cd server/functions; npm test)
+
+const T0 := 1765238400
+
+
+func _init() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 424242
+	var out := {"volt": [], "economy": [], "xp": [], "names": {}, "missions": []}
+
+	# 1. Raw Volt Grid spins from random states and grids.
+	for n in 300:
+		var st := VoltMath.new_state()
+		for i in VoltMath.CELLS:
+			st["charges"][i] = rng.randi_range(0, 3) if rng.randf() < 0.4 else 0
+		st["meter"] = rng.randi_range(0, VoltMath.OVERLOAD_TARGET - 1)
+		if rng.randf() < 0.25:
+			st["free_spins"] = rng.randi_range(1, VoltMath.OVERLOAD_SPINS)
+			st["free_total"] = VoltMath.OVERLOAD_SPINS
+			st["free_win"] = rng.randi_range(0, 5000)
+		var bet: int = VoltMath.BETS.pick_random()
+		var grid := VoltMath.random_grid(rng)
+		if n % 10 == 0:
+			grid = []
+			for i in VoltMath.CELLS:
+				grid.append(VoltMath.BOLT if rng.randf() < 0.6 else VoltMath.WILD)
+		var input := {"bet": bet, "state": st.duplicate(true), "grid": grid.duplicate()}
+		var r := VoltMath.spin(bet, st, rng, grid)
+		out["volt"].append({"input": input, "output": r.duplicate(true)})
+
+	# 2. Economy scenarios: sequences of actions over several days.
+	for uid in ["a1b2c3", "ZXyw9876", "guest-42"]:
+		var p := Economy.sanitize_profile(null, uid, T0)
+		var now := T0
+		var steps := []
+		for k in 120:
+			now += rng.randi_range(0, 30000)
+			var action := "spin"
+			var args := {}
+			var roll := rng.randf()
+			if roll < 0.08:
+				action = "claim_daily"
+			elif roll < 0.16:
+				action = "claim_mission"
+				var list: Array = p["missions"]["list"]
+				args = {"id": list.pick_random()["id"] if not list.is_empty() else "none"}
+			elif roll < 0.2:
+				action = "claim_topup"
+			elif roll < 0.22:
+				action = "set_coins"
+				args = {"coins": rng.randi_range(0, 400)}
+			elif roll < 0.25:
+				action = "profile"
+			elif roll < 0.31:
+				action = "ad"
+			elif roll < 0.33:
+				action = "buy"
+				var ids := ["sc.coins.40k", "sc.coins.140k", "sc.coins.260k", "sc.coins.600k", "sc.coins.1400k", "sc.coins.fake"]
+				args = {"product_id": ids.pick_random()}
+			else:
+				var g := VoltMath.random_grid(rng)
+				if rng.randf() < 0.15:
+					for i in [0, 1, 2, 3, 4, 5, 6]:
+						g[i] = VoltMath.HEX
+				args = {"machine": "volt_grid", "bet_index": rng.randi_range(0, 3), "forced_grid": g}
+			var res: Dictionary
+			if action == "set_coins":
+				p["coins"] = args["coins"]
+				res = {"ok": true}
+			elif action == "ad":
+				res = Economy.grant_ad_reward(p, now)
+			elif action == "buy":
+				res = Economy.grant_purchase(p, args["product_id"])
+			else:
+				res = Economy.handle(action, p, args, uid, now, rng, true)
+			steps.append({"action": action, "args": args.duplicate(true), "now": now, "result": res.duplicate(true), "profile": p.duplicate(true)})
+		out["economy"].append({"uid": uid, "start": T0, "steps": steps})
+
+	# Ad cap: 7 ads in one day (2 must be refused), then one the next day.
+	var pa := Economy.sanitize_profile(null, "adcap", T0)
+	var ad_steps := []
+	for k in 8:
+		var t := T0 + k * 60 + (86400 if k == 7 else 0)
+		var r := Economy.grant_ad_reward(pa, t)
+		ad_steps.append({"action": "ad", "args": {}, "now": t, "result": r.duplicate(true), "profile": pa.duplicate(true)})
+	out["economy"].append({"uid": "adcap", "start": T0, "steps": ad_steps})
+
+	# 3. Small helpers.
+	for lv in range(1, 81):
+		out["xp"].append(Economy.xp_needed(lv))
+	for uid in ["a1b2c3", "ZXyw9876", "guest-42", "x", "LongFirebaseUid0123456789abcdef"]:
+		out["names"][uid] = Economy.guest_name(uid)
+		for day in [0, 20431, 20432, 20500]:
+			out["missions"].append({"uid": uid, "day": day, "list": Economy.roll_missions(uid, day)})
+
+	var path := ProjectSettings.globalize_path("res://").path_join("../server/functions/test/vectors.json").simplify_path()
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(out))
+	f.close()
+	print("wrote %s" % path)
+	quit()

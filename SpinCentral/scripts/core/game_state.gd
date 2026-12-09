@@ -1,0 +1,260 @@
+extends Node
+## The game's view of the player. The backend (offline or Firebase) owns the real data;
+## this holds a mirror of the latest profile it returned, plus local-only settings.
+##
+## Every action is async:  var res := await GameState.spin(...)
+
+signal signed_in(ok: bool)
+signal display_coins_changed(value: int)
+signal xp_changed(level: int, xp: int, needed: int)
+signal leveled_up(level: int)
+signal profile_changed
+## kind: "achievement" or "mission"; id: the achievement or mission id.
+signal notice(kind: String, id: String)
+
+const CONFIG_PATH := "res://config/firebase.json"
+
+var backend: Node
+var online := false
+var is_ready := false
+var uid := ""
+var profile := {}
+var display_coins := 0
+var settings := {"sound": true, "haptics": true, "bets": {}}
+
+var coins: int:
+	get:
+		return int(profile.get("coins", 0))
+var level: int:
+	get:
+		return int(profile.get("level", 1))
+var xp: int:
+	get:
+		return int(profile.get("xp", 0))
+var stats: Dictionary:
+	get:
+		return profile.get("stats", {})
+
+var _settings_path := "user://settings.json"
+var _pending: Array = []
+var _busy_actions := 0
+
+
+func _ready() -> void:
+	var tag := ""
+	var force_local := false
+	var fresh := false
+	if OS.is_debug_build():
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--profile="):
+				tag = "_" + a.substr(10).validate_filename()
+			elif a == "--fresh":
+				fresh = true
+			elif a == "--backend=local":
+				force_local = true
+	_settings_path = "user://settings%s.json" % tag
+	var cfg := _read_config()
+	if not force_local and cfg.get("api_key", "") != "" and cfg.get("functions_url", "") != "":
+		var fb := FirebaseBackend.new()
+		fb.configure(cfg)
+		backend = fb
+		online = true
+	else:
+		var lb := LocalBackend.new()
+		lb.path = "user://local_profile%s.json" % tag
+		lb.legacy_path = "user://save%s.json" % tag
+		lb.allow_forced_grid = OS.is_debug_build()
+		if fresh:
+			lb.delete_local_files()
+		backend = lb
+	add_child(backend)
+	if fresh and FileAccess.file_exists(_settings_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_settings_path))
+	_load_settings()
+	start()
+
+
+## Signs in (again). Main waits for `signed_in`.
+func start() -> void:
+	is_ready = false
+	var res: Dictionary = await backend.sign_in()
+	if res.get("ok", false):
+		uid = String(res.get("uid", backend.uid))
+		_apply(res, true)
+		is_ready = true
+	signed_in.emit(is_ready)
+
+
+func _read_config() -> Dictionary:
+	if not FileAccess.file_exists(CONFIG_PATH):
+		return {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONFIG_PATH))
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+
+# ---------------------------------------------------------------- actions
+
+## Spends `cost` on the counter right away so the spin feels instant; the backend confirms.
+func spin(machine_id: String, bet_index: int, shown_cost: int, forced_grid: Array = []) -> Dictionary:
+	display_coins -= shown_cost
+	display_coins_changed.emit(display_coins)
+	var res := await _call("spin", {"machine": machine_id, "bet_index": bet_index, "forced_grid": forced_grid}, false)
+	if res.get("ok", false):
+		res["spin"] = VoltMath.normalize_result(res["spin"])
+	else:
+		reveal_coins()
+	return res
+
+
+func claim_daily() -> Dictionary:
+	return await _call("claim_daily", {}, true)
+
+
+func claim_mission(id: String) -> Dictionary:
+	return await _call("claim_mission", {"id": id}, true)
+
+
+func claim_topup() -> Dictionary:
+	return await _call("claim_topup", {}, true)
+
+
+## Sends an App Store transaction to be checked. Coins are added only if the server accepts it.
+func purchase(jws: String) -> Dictionary:
+	return await _call("purchase", {"jws": jws}, true)
+
+
+## After a rewarded ad finishes. Google tells our server (not the app), so this waits for the
+## server to show the reward on the profile. Usually instant; gives up after about 8 seconds.
+func collect_ad_reward() -> Dictionary:
+	var before := _ads_today()
+	await backend.ad_completed()
+	for i in 8:
+		var res := await _call("profile", {}, false)
+		if res.get("ok", false) and _ads_today() > before:
+			reveal_coins()
+			return {"ok": true, "reward": Economy.AD_REWARD}
+		await get_tree().create_timer(1.0).timeout
+	reveal_coins()
+	return {"ok": false, "error": "ad_pending"}
+
+
+func ads_left() -> int:
+	return Economy.ads_left(profile, now())
+
+
+func _ads_today() -> int:
+	return Economy.AD_DAILY_CAP - ads_left()
+
+
+func delete_account() -> Dictionary:
+	var res := await _call("delete_account", {}, true)
+	if online and res.get("ok", false):
+		start()
+	return res
+
+
+func _call(action: String, args: Dictionary, reveal: bool) -> Dictionary:
+	_busy_actions += 1
+	var res: Dictionary = await backend.call_action(action, args)
+	_busy_actions -= 1
+	if res.get("ok", false):
+		_apply(res, reveal)
+	return res
+
+
+## Updates the mirror from a backend reply. Notices (level-ups, achievements, missions)
+## wait until reveal_coins() so they appear after the spin animation, not during it.
+func _apply(res: Dictionary, reveal: bool) -> void:
+	if typeof(res.get("profile")) == TYPE_DICTIONARY:
+		profile = Economy.sanitize_profile(res["profile"], uid, int(Time.get_unix_time_from_system()))
+	for lv in res.get("levels", []):
+		_pending.append(["level", int(lv)])
+	for a in res.get("achievements", []):
+		_pending.append(["achievement", String(a)])
+	for m in res.get("missions_done", []):
+		_pending.append(["mission", String(m)])
+	if reveal:
+		reveal_coins()
+
+
+## Shows the latest profile on screen: coins, XP, missions, then queued notices.
+## Spins call this after their animation so nothing gives the result away early.
+func reveal_coins() -> void:
+	if display_coins != coins:
+		display_coins = coins
+		display_coins_changed.emit(display_coins)
+	xp_changed.emit(level, xp, Economy.xp_needed(level))
+	profile_changed.emit()
+	var queued := _pending
+	_pending = []
+	for n in queued:
+		if n[0] == "level":
+			leveled_up.emit(n[1])
+		else:
+			notice.emit(n[0], n[1])
+
+
+# ---------------------------------------------------------------- read helpers
+
+func can_afford(amount: int) -> bool:
+	return coins >= amount
+
+
+func machine_data(id: String) -> Dictionary:
+	var m: Variant = profile.get("machines", {}).get(id)
+	return m if typeof(m) == TYPE_DICTIONARY else {}
+
+
+func now() -> int:
+	return int(Time.get_unix_time_from_system())
+
+
+func daily_status() -> Dictionary:
+	return Economy.daily_status(profile, now())
+
+
+func missions() -> Array:
+	return profile.get("missions", {}).get("list", [])
+
+
+func topup_seconds_left() -> int:
+	return Economy.topup_seconds_left(profile, now())
+
+
+# ---------------------------------------------------------------- local settings
+
+func bet_index_for(machine_id: String, default: int = 1) -> int:
+	return int(settings["bets"].get(machine_id, default))
+
+
+func set_bet_index(machine_id: String, i: int) -> void:
+	settings["bets"][machine_id] = i
+	_save_settings()
+
+
+func set_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	_save_settings()
+
+
+func haptic(duration_ms: int, amplitude: float = 0.5) -> void:
+	if settings.get("haptics", true) and OS.has_feature("mobile"):
+		Input.vibrate_handheld(duration_ms, amplitude)
+
+
+func _load_settings() -> void:
+	if not FileAccess.file_exists(_settings_path):
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(_settings_path))
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	settings["sound"] = bool(d.get("sound", true))
+	settings["haptics"] = bool(d.get("haptics", true))
+	if typeof(d.get("bets")) == TYPE_DICTIONARY:
+		settings["bets"] = d["bets"]
+
+
+func _save_settings() -> void:
+	var f := FileAccess.open(_settings_path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(settings))

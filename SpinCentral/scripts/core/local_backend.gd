@@ -1,0 +1,75 @@
+class_name LocalBackend
+extends Node
+## Offline backend: runs the same Economy rules on the device and saves to a local file.
+## Used for development, and until Firebase is set up. Same call/response shape as FirebaseBackend.
+
+var uid := "local-player"
+var path := "user://local_profile.json"
+var legacy_path := "user://save.json"
+var allow_forced_grid := false
+var _profile := {}
+var _rng := RandomNumberGenerator.new()
+
+
+func sign_in() -> Dictionary:
+	_rng.randomize()
+	var now := int(Time.get_unix_time_from_system())
+	var src: Variant = null
+	if FileAccess.file_exists(path):
+		src = JSON.parse_string(FileAccess.get_file_as_string(path))
+	elif FileAccess.file_exists(legacy_path):
+		src = JSON.parse_string(FileAccess.get_file_as_string(legacy_path)) # Stage 1 save
+	_profile = Economy.sanitize_profile(src, uid, now)
+	return await call_action("profile", {})
+
+
+func call_action(action: String, args: Dictionary) -> Dictionary:
+	var now := int(Time.get_unix_time_from_system())
+	var res: Dictionary
+	if action == "delete_account":
+		_profile = Economy.new_profile(uid, now)
+		res = {"ok": true}
+	elif action == "purchase":
+		# Offline mode only accepts the test store's receipts ("mock:<product>:<id>").
+		var parts := String(args.get("jws", "")).split(":")
+		if parts.size() == 3 and parts[0] == "mock":
+			res = Economy.grant_purchase(_profile, parts[1])
+			res["transaction_id"] = parts[2]
+		else:
+			res = {"ok": false, "error": "bad_receipt"}
+	elif action == "ad_completed":
+		res = Economy.grant_ad_reward(_profile, now)
+	else:
+		res = Economy.handle(action, _profile, args, uid, now, _rng, allow_forced_grid)
+	_save()
+	res["profile"] = _profile.duplicate(true)
+	res["uid"] = uid
+	await get_tree().process_frame # behave like a network call: always asynchronous
+	return res
+
+
+func ad_completed() -> void:
+	await call_action("ad_completed", {})
+
+
+## Test builds only: fill the Overload meter so the bonus can be checked quickly.
+func debug_set_meter(bet: int, value: int) -> void:
+	if typeof(_profile["machines"].get(VoltMath.MACHINE_ID)) != TYPE_DICTIONARY:
+		_profile["machines"][VoltMath.MACHINE_ID] = {"bets": {}, "grid": []}
+	var m: Dictionary = _profile["machines"][VoltMath.MACHINE_ID]
+	var st := VoltMath.sanitize_state(m["bets"].get(str(bet)))
+	st["meter"] = clampi(value, 0, VoltMath.OVERLOAD_TARGET - 1)
+	m["bets"][str(bet)] = st
+	_save()
+
+
+func _save() -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(_profile))
+
+
+func delete_local_files() -> void:
+	for p in [path, legacy_path]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))

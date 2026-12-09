@@ -1,0 +1,581 @@
+extends Control
+## App shell: animated background, top bar (coins, level, menu), screen switching and toasts.
+
+const BG_SHADER := """
+shader_type canvas_item;
+uniform vec2 px_size = vec2(720.0, 1560.0);
+void fragment() {
+	vec2 uv = UV;
+	vec3 col = mix(vec3(0.075, 0.035, 0.16), vec3(0.02, 0.01, 0.05), uv.y);
+	float t = TIME * 0.12;
+	vec2 a = vec2(1.0, px_size.y / px_size.x);
+	vec2 p1 = vec2(0.15 + 0.12 * sin(t * 1.3), 0.12 + 0.05 * cos(t));
+	vec2 p2 = vec2(0.9 + 0.08 * cos(t * 0.9), 0.5 + 0.1 * sin(t * 1.1));
+	vec2 p3 = vec2(0.3 + 0.15 * cos(t * 0.7), 0.95 + 0.04 * sin(t * 1.7));
+	col += vec3(0.62, 0.3, 1.0) * 0.20 * smoothstep(0.75, 0.0, length((uv - p1) * a));
+	col += vec3(0.18, 0.55, 1.0) * 0.14 * smoothstep(0.8, 0.0, length((uv - p2) * a));
+	col += vec3(1.0, 0.25, 0.64) * 0.13 * smoothstep(0.7, 0.0, length((uv - p3) * a));
+	vec2 g = uv * px_size / 60.0 + vec2(0.0, TIME * 0.15);
+	vec2 gl = abs(fract(g) - 0.5);
+	float line = 1.0 - smoothstep(0.0, 0.03, min(gl.x, gl.y));
+	col += vec3(0.55, 0.35, 1.0) * line * 0.03;
+	vec2 v = uv - 0.5;
+	col *= 1.0 - dot(v, v) * 0.8;
+	COLOR = vec4(col, 1.0);
+}
+"""
+
+var _host: Control
+var _current: Control
+var _coin_label: Label
+var _coin_shown := 0.0
+var _coin_tween: Tween
+var _coin_icon: Glyph
+var _level_label: Label
+var _xp_bar: MeterBar
+var _toast_layer: Control
+var _bg: ColorRect
+var _burst: Burst
+var _toast_queue: Array[String] = []
+
+
+func _ready() -> void:
+	add_to_group("ui_root")
+	theme = UIKit.make_theme()
+	_bg = ColorRect.new()
+	_bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_bg.mouse_filter = MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = BG_SHADER
+	_bg.material = mat
+	add_child(_bg)
+	resized.connect(func() -> void: mat.set_shader_parameter("px_size", size))
+
+	var safe := _safe_area_margins()
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 22)
+	margin.add_theme_constant_override("margin_right", 22)
+	margin.add_theme_constant_override("margin_top", int(safe.x) + 14)
+	margin.add_theme_constant_override("margin_bottom", int(safe.y) + 6)
+	add_child(margin)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	margin.add_child(col)
+	col.add_child(_build_top_bar())
+	_host = Control.new()
+	_host.size_flags_vertical = SIZE_EXPAND_FILL
+	col.add_child(_host)
+
+	_toast_layer = VBoxContainer.new()
+	_toast_layer.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
+	_toast_layer.offset_top = safe.x + 186
+	_toast_layer.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_toast_layer)
+	_burst = Burst.new()
+	_burst.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_burst)
+
+	GameState.display_coins_changed.connect(_on_coins)
+	GameState.xp_changed.connect(_on_xp)
+	GameState.leveled_up.connect(_on_level_up)
+	GameState.notice.connect(_on_notice)
+	_show_connecting()
+	if GameState.is_ready:
+		_on_signed_in(true)
+	else:
+		GameState.signed_in.connect(_on_signed_in)
+
+
+func _show_connecting(failed: bool = false) -> void:
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 20)
+	box.add_child(UIKit.glow(UIKit.label("SPIN CENTRAL", 64, UIKit.TEXT, 900, HORIZONTAL_ALIGNMENT_CENTER), UIKit.PURPLE, 22))
+	if failed:
+		box.add_child(UIKit.label("Can't connect right now.", 28, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER))
+		var retry := UIKit.button("Try again", 30, true, UIKit.PINK)
+		retry.size_flags_horizontal = SIZE_SHRINK_CENTER
+		retry.pressed.connect(func() -> void:
+			_show_connecting()
+			GameState.start())
+		box.add_child(retry)
+	else:
+		box.add_child(UIKit.label("Connecting…", 28, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER))
+	_swap(box, 1, false)
+
+
+func _on_signed_in(ok: bool) -> void:
+	if not ok:
+		_show_connecting(true)
+		if not GameState.signed_in.is_connected(_on_signed_in):
+			GameState.signed_in.connect(_on_signed_in)
+		return
+	_coin_shown = GameState.display_coins
+	_coin_label.text = UIKit.fmt(GameState.display_coins)
+	_on_xp(GameState.level, GameState.xp, Economy.xp_needed(GameState.level))
+	if not (_current is LobbyScreen or _current is VoltGridScreen):
+		show_lobby(false)
+		_run_debug_args()
+
+
+func burst_at(global_pos: Vector2) -> void:
+	_burst.emit(global_pos - _burst.get_global_rect().position, 40, [UIKit.GOLD, UIKit.PINK, UIKit.CYAN], 700.0)
+
+
+func _on_notice(kind: String, id: String) -> void:
+	if kind == "achievement":
+		var a := Economy.achievement(id)
+		Sfx.play("levelup")
+		show_toast("Achievement: %s  +%s coins" % [a["name"], UIKit.fmt(a["reward"])])
+	elif kind == "mission":
+		var t := Economy.mission_template(id)
+		Sfx.play("charge")
+		show_toast("Mission complete · claim +%s" % UIKit.fmt_short(t["reward"]))
+
+
+## Returns (top, bottom) insets in viewport pixels for the notch / home indicator.
+func _safe_area_margins() -> Vector2:
+	if not OS.has_feature("mobile"):
+		return Vector2.ZERO
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if win.y <= 0:
+		return Vector2.ZERO
+	var k := get_viewport_rect().size.y / float(win.y)
+	return Vector2(safe.position.y * k, maxf(0.0, win.y - safe.end.y) * k)
+
+
+func _build_top_bar() -> Control:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 12)
+	bar.custom_minimum_size.y = 76
+
+	var coins := PanelContainer.new()
+	coins.add_theme_stylebox_override("panel", UIKit.box(UIKit.PANEL, 999, Color(UIKit.GOLD, 0.55), 2, Color(UIKit.GOLD, 0.2), 10, 8.0))
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 10)
+	_coin_icon = Glyph.new("coin", 50)
+	ch.add_child(_coin_icon)
+	_coin_label = UIKit.label("0", 34, UIKit.TEXT, 900)
+	_coin_label.custom_minimum_size.x = 150
+	ch.add_child(_coin_label)
+	var plus := IconButton.new("plus", 50, UIKit.GOLD)
+	plus.pressed.connect(show_shop)
+	ch.add_child(plus)
+	coins.add_child(ch)
+	bar.add_child(coins)
+
+	bar.add_child(UIKit.spacer())
+
+	var lvl := PanelContainer.new()
+	lvl.add_theme_stylebox_override("panel", UIKit.box(UIKit.PANEL, 999, Color(UIKit.PURPLE, 0.6), 2, Color.TRANSPARENT, 0, 10.0))
+	var lv := HBoxContainer.new()
+	lv.add_theme_constant_override("separation", 10)
+	_level_label = UIKit.label("LV 1", 26, UIKit.TEXT, 900)
+	lv.add_child(_level_label)
+	var xv := VBoxContainer.new()
+	xv.alignment = BoxContainer.ALIGNMENT_CENTER
+	_xp_bar = MeterBar.new(14)
+	_xp_bar.custom_minimum_size.x = 110
+	_xp_bar.color_a = UIKit.PURPLE
+	_xp_bar.color_b = UIKit.CYAN
+	xv.add_child(_xp_bar)
+	lv.add_child(xv)
+	lvl.add_child(lv)
+	bar.add_child(lvl)
+
+	var menu := IconButton.new("menu", 64)
+	menu.pressed.connect(_show_settings)
+	bar.add_child(menu)
+	return bar
+
+
+# ---------------------------------------------------------------- navigation
+
+func show_lobby(animate: bool = true) -> void:
+	var lobby := LobbyScreen.new()
+	lobby.machine_selected.connect(open_machine)
+	_swap(lobby, -1, animate)
+
+
+func open_machine(id: String, animate: bool = true) -> void:
+	match id:
+		"volt_grid":
+			var s := VoltGridScreen.new()
+			s.exit_requested.connect(show_lobby)
+			_swap(s, 1, animate)
+
+
+func _swap(screen: Control, dir: int, animate: bool) -> void:
+	var old := _current
+	_current = screen
+	_host.add_child(screen)
+	screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	if not animate:
+		if old:
+			old.queue_free()
+		return
+	screen.modulate.a = 0.0
+	screen.position.x = 80.0 * dir
+	var tw := create_tween().set_parallel()
+	tw.tween_property(screen, "modulate:a", 1.0, 0.25)
+	tw.tween_property(screen, "position:x", 0.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if old:
+		old.mouse_filter = MOUSE_FILTER_IGNORE
+		tw.tween_property(old, "modulate:a", 0.0, 0.15)
+		tw.chain().tween_callback(old.queue_free)
+
+
+# ---------------------------------------------------------------- top bar updates
+
+func _on_coins(value: int) -> void:
+	if _coin_tween:
+		_coin_tween.kill()
+	var up := value > _coin_shown
+	_coin_tween = create_tween()
+	_coin_tween.tween_method(_set_coin_shown, _coin_shown, float(value), 0.6 if up else 0.2).set_ease(Tween.EASE_OUT)
+	if up:
+		_coin_icon.pivot_offset = _coin_icon.size / 2.0
+		var b := create_tween()
+		b.tween_property(_coin_icon, "scale", Vector2(1.3, 1.3), 0.1)
+		b.tween_property(_coin_icon, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _set_coin_shown(x: float) -> void:
+	_coin_shown = x
+	_coin_label.text = UIKit.fmt(int(x))
+
+
+func _on_xp(level: int, xp: int, needed: int) -> void:
+	_level_label.text = "LV %d" % level
+	_xp_bar.max_value = needed
+	_xp_bar.set_value(xp, true, 0.4)
+
+
+func _on_level_up(level: int) -> void:
+	Sfx.play("levelup")
+	var msg := "Level up! You're now level %d" % level
+	for i in VoltMath.BETS.size():
+		if VoltMath.BET_UNLOCK_LEVEL[i] == level:
+			msg += " · %s bet unlocked" % UIKit.fmt_short(VoltMath.BETS[i])
+	for m in Machines.LIST:
+		if m["unlock_level"] == level:
+			msg += " · %s unlocked" % m["name"] if m["playable"] else ""
+	show_toast(msg)
+
+
+## Toasts queue up and show one at a time, so the screen never stacks messages.
+func show_toast(text: String) -> void:
+	if _toast_queue.has(text):
+		return
+	_toast_queue.append(text)
+	if _toast_queue.size() == 1:
+		_next_toast()
+
+
+func _next_toast() -> void:
+	if _toast_queue.is_empty():
+		return
+	var text: String = _toast_queue[0]
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.PANEL_HI, 0.96), 999, Color(UIKit.CYAN, 0.7), 2, Color(UIKit.CYAN, 0.3), 14, 16.0))
+	p.size_flags_horizontal = SIZE_SHRINK_CENTER
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	var l := UIKit.label(text, 24, UIKit.TEXT, 700, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = minf(560.0, 16.0 * text.length())
+	p.add_child(l)
+	_toast_layer.add_child(p)
+	p.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(p, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(1.7)
+	tw.tween_property(p, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(func() -> void:
+		p.queue_free()
+		_toast_queue.pop_front()
+		_next_toast())
+
+
+# ---------------------------------------------------------------- coin shop and rewarded ads
+# Opens only when the player taps "+" (or chooses an ad when out of coins). Never pops up by itself.
+
+func show_shop() -> void:
+	if not GameState.is_ready:
+		return
+	Sfx.play("click")
+	var m := Modal.open(self, "Get coins", 640)
+	if Monetization.ads_available():
+		var ad := UIKit.panel(UIKit.SLOT, 22, Color(UIKit.CYAN, 0.5), 16.0)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.add_child(Glyph.new("bolt", 44, UIKit.CYAN))
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = SIZE_EXPAND_FILL
+		col.add_child(UIKit.label("Watch a short ad", 26, UIKit.TEXT, 900))
+		var info := UIKit.label("", 20, UIKit.TEXT_DIM, 600)
+		col.add_child(info)
+		row.add_child(col)
+		var watch := UIKit.button("+" + UIKit.fmt(Economy.AD_REWARD), 24, true, UIKit.CYAN)
+		watch.custom_minimum_size.x = 150
+		row.add_child(watch)
+		ad.add_child(row)
+		m.content.add_child(ad)
+		var sync := func() -> void:
+			var left := GameState.ads_left()
+			info.text = "%d left today" % left if left > 0 else "Back tomorrow"
+			watch.disabled = left <= 0
+		sync.call()
+		watch.pressed.connect(func() -> void:
+			watch.disabled = true
+			await watch_ad()
+			if is_instance_valid(watch):
+				sync.call())
+	if Monetization.store_available():
+		for p in Monetization.products():
+			m.content.add_child(_pack_row(p))
+	else:
+		m.add_text("Coin packs aren't available right now.", 22)
+	m.add_text("Purchases are optional. Coins are virtual: they have no cash value and can't be withdrawn, exchanged or transferred.", 19)
+	if Monetization.is_test_mode():
+		m.add_text("TEST STORE: no real money is charged in test builds.", 19, UIKit.GOLD)
+
+
+func _pack_row(p: Dictionary) -> Control:
+	var card := UIKit.panel(UIKit.SLOT, 22, Color(UIKit.GOLD, 0.3), 14.0)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.add_child(Glyph.new("coin", 44))
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	col.add_child(UIKit.label(UIKit.fmt(int(p["coins"])) + " coins", 26, UIKit.TEXT, 900))
+	col.add_child(UIKit.label(String(p["name"]), 20, UIKit.TEXT_DIM, 600))
+	row.add_child(col)
+	var price := UIKit.button(String(p["price"]), 24, true, UIKit.GOLD)
+	price.custom_minimum_size.x = 150
+	price.pressed.connect(func() -> void:
+		price.disabled = true
+		await buy_pack(String(p["id"]))
+		if is_instance_valid(price):
+			price.disabled = false)
+	row.add_child(price)
+	card.add_child(row)
+	return card
+
+
+func buy_pack(product_id: String) -> bool:
+	var r := await Monetization.buy(product_id)
+	if not r.get("ok", false):
+		if r.get("error") != "cancelled":
+			show_toast("The App Store couldn't complete that. You haven't been charged.")
+		return false
+	var res := await GameState.purchase(String(r["jws"]))
+	if res.get("ok", false):
+		Monetization.finish(r)
+		if int(res.get("reward", 0)) > 0:
+			Sfx.play("bigwin")
+			burst_at(_coin_icon.get_global_rect().get_center())
+			show_toast("+%s coins added. Thank you!" % UIKit.fmt(int(res["reward"])))
+		return true
+	# Not finished on purpose: iOS sends the purchase again at next launch, so nothing is lost.
+	show_toast("Your purchase is safe and will be added when you're back online." if res.get("error") == "network" else "That purchase couldn't be checked. Please contact support.")
+	return false
+
+
+## Plays a rewarded ad (only ever after the player taps) and collects the coins.
+func watch_ad() -> bool:
+	if GameState.ads_left() <= 0:
+		show_toast("That's all the ad rewards for today")
+		return false
+	var a := await Monetization.show_rewarded_ad()
+	if not a.get("completed", false):
+		show_toast("Ad closed early, so no reward this time")
+		return false
+	var res := await GameState.collect_ad_reward()
+	if res.get("ok", false):
+		Sfx.play("levelup")
+		burst_at(_coin_icon.get_global_rect().get_center())
+		show_toast("+%s coins" % UIKit.fmt(Economy.AD_REWARD))
+		return true
+	show_toast("Your reward is on its way and will appear shortly")
+	return false
+
+
+# ---------------------------------------------------------------- settings
+
+func _show_settings() -> void:
+	if not GameState.is_ready:
+		return
+	var m := Modal.open(self, "Settings")
+	var prof := UIKit.panel(UIKit.SLOT, 20, Color(UIKit.PURPLE, 0.35), 16.0)
+	var pv := VBoxContainer.new()
+	pv.add_child(UIKit.label(String(GameState.profile.get("name", "Player")), 30, UIKit.TEXT, 900))
+	var kind := "Guest account" if GameState.online else "Offline test profile"
+	pv.add_child(UIKit.label("%s  ·  Level %d" % [kind, GameState.level], 21, UIKit.TEXT_DIM, 600))
+	var st: Dictionary = GameState.stats
+	pv.add_child(UIKit.label("Spins %s  ·  Biggest win %s  ·  Best %sx" % [UIKit.fmt(int(st.get("spins", 0))), UIKit.fmt(int(st.get("biggest_win", 0))), _x100(int(st.get("best_x100", 0)))], 20, UIKit.TEXT_DIM, 600))
+	prof.add_child(pv)
+	m.content.add_child(prof)
+	var ach := UIKit.button("Achievements  %d / %d" % [GameState.profile.get("achievements", []).size(), Economy.ACHIEVEMENTS.size()], 24, false, UIKit.GOLD)
+	ach.pressed.connect(func() -> void:
+		m.close()
+		_show_achievements())
+	m.content.add_child(ach)
+	m.content.add_child(_toggle_row("Sound effects", "sound"))
+	m.content.add_child(_toggle_row("Haptics", "haptics"))
+	m.add_text("Spin Central uses virtual coins only. Coins have no cash value, can't be withdrawn, exchanged or transferred, and there are no real-money prizes.", 20)
+	var del := UIKit.button("Delete my account", 22, false, UIKit.PINK)
+	del.pressed.connect(func() -> void:
+		m.close()
+		_confirm_delete())
+	m.content.add_child(del)
+	m.add_text("Version %s (Stage 3 prep)" % ProjectSettings.get_setting("application/config/version"), 18, Color(UIKit.TEXT_DIM, 0.6))
+
+
+func _x100(v: int) -> String:
+	return ("%.2f" % (v / 100.0)).trim_suffix("0").trim_suffix("0").trim_suffix(".")
+
+
+func _show_achievements() -> void:
+	var m := Modal.open(self, "Achievements")
+	var owned: Array = GameState.profile.get("achievements", [])
+	for a in Economy.ACHIEVEMENTS:
+		var got := owned.has(a["id"])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.add_child(Glyph.new("bolt" if got else "lock", 36, UIKit.GOLD if got else Color(UIKit.TEXT_DIM, 0.5)))
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = SIZE_EXPAND_FILL
+		col.add_child(UIKit.label(a["name"], 26, UIKit.TEXT if got else UIKit.TEXT_DIM, 900))
+		col.add_child(UIKit.label(a["text"], 20, UIKit.TEXT_DIM, 600))
+		row.add_child(col)
+		row.add_child(UIKit.label(("✓ " if got else "") + UIKit.fmt_short(a["reward"]), 22, UIKit.MINT if got else UIKit.GOLD, 900))
+		m.content.add_child(row)
+
+
+func _confirm_delete() -> void:
+	var m := Modal.open(self, "Delete account?")
+	m.add_text("This permanently deletes your profile: coins, levels, progress and achievements. It can't be undone.", 24, UIKit.TEXT)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	var keep := UIKit.button("Keep my account", 24, false, UIKit.CYAN)
+	keep.size_flags_horizontal = SIZE_EXPAND_FILL
+	keep.pressed.connect(m.close)
+	var go := UIKit.button("Delete", 24, true, UIKit.PINK)
+	go.size_flags_horizontal = SIZE_EXPAND_FILL
+	go.pressed.connect(func() -> void:
+		go.disabled = true
+		var res := await GameState.delete_account()
+		m.close()
+		if res.get("ok", false):
+			show_lobby()
+			show_toast("Account deleted. You're starting fresh.")
+		else:
+			show_toast("Couldn't delete right now. Please try again."))
+	row.add_child(keep)
+	row.add_child(go)
+	m.content.add_child(row)
+
+
+func _toggle_row(text: String, key: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_child(UIKit.label(text, 28, UIKit.TEXT, 700))
+	row.add_child(UIKit.spacer())
+	var on: bool = GameState.settings.get(key, true)
+	var b := UIKit.button("ON" if on else "OFF", 24, on, UIKit.CYAN)
+	b.custom_minimum_size.x = 120
+	b.pressed.connect(func() -> void:
+		var now := not bool(GameState.settings.get(key, true))
+		GameState.set_setting(key, now)
+		b.text = "ON" if now else "OFF"
+		var fresh := UIKit.button(b.text, 24, now, UIKit.CYAN)
+		for s in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(s, fresh.get_theme_stylebox(s))
+		fresh.free())
+	row.add_child(b)
+	return row
+
+
+# ---------------------------------------------------------------- debug harness
+
+## Test-build only. Example:
+## godot --path SpinCentral -- --profile=test --fresh --open=volt_grid --spin_at=1.0 --shots=0.8:a.png,4:b.png
+func _run_debug_args() -> void:
+	if not OS.is_debug_build():
+		return
+	var args := {}
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--"):
+			var kv := a.substr(2).split("=", true, 1)
+			args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	if args.is_empty():
+		return
+	var t0 := Time.get_ticks_msec()
+	if args.has("meter") and GameState.backend is LocalBackend:
+		var bet: int = VoltMath.BETS[GameState.bet_index_for(VoltMath.MACHINE_ID, 1)]
+		(GameState.backend as LocalBackend).debug_set_meter(bet, int(args["meter"]))
+		await GameState._call("profile", {}, true)
+	if args.has("open"):
+		open_machine(args["open"], false)
+		await get_tree().process_frame
+	if args.has("force_grid") and _current is VoltGridScreen:
+		var g := []
+		for s in args["force_grid"].split(","):
+			g.append(int(s))
+		(_current as VoltGridScreen).debug_forced_grid = g
+	var events := []
+	if args.has("spin_at"):
+		for s in args["spin_at"].split(","):
+			events.append([float(s), "spin", ""])
+	if args.has("rules_at"):
+		events.append([float(args["rules_at"]), "rules", ""])
+	if args.has("settings_at"):
+		events.append([float(args["settings_at"]), "settings", ""])
+	if args.has("achievements_at"):
+		events.append([float(args["achievements_at"]), "achievements", ""])
+	if args.has("claim_daily_at"):
+		events.append([float(args["claim_daily_at"]), "claim_daily", ""])
+	if args.has("shop_at"):
+		events.append([float(args["shop_at"]), "shop", ""])
+	if args.has("buy_at"): # --buy_at=4.0:sc.coins.140k
+		var bp: PackedStringArray = args["buy_at"].split(":", true, 1)
+		events.append([float(bp[0]), "buy", bp[1]])
+	if args.has("ad_at"):
+		Monetization.debug_auto_close = true
+		events.append([float(args["ad_at"]), "ad", ""])
+	if args.has("shots"):
+		for s in args["shots"].split(","):
+			var parts: PackedStringArray = s.split(":", true, 1)
+			events.append([float(parts[0]), "shot", parts[1]])
+	events.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for e in events:
+		while (Time.get_ticks_msec() - t0) / 1000.0 < e[0]:
+			await get_tree().process_frame
+		match e[1]:
+			"spin":
+				if _current is VoltGridScreen:
+					(_current as VoltGridScreen).spin()
+			"rules":
+				if _current is VoltGridScreen:
+					(_current as VoltGridScreen)._show_rules()
+			"settings":
+				_show_settings()
+			"achievements":
+				_show_achievements()
+			"claim_daily":
+				await GameState.claim_daily()
+				burst_at(size / 2.0)
+			"shop":
+				show_shop()
+			"buy":
+				buy_pack(e[2])
+			"ad":
+				watch_ad()
+			"shot":
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(e[2])
+				print("screenshot: ", e[2])
+	if args.has("quit"):
+		get_tree().quit()

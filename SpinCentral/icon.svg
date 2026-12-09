@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d0d3d"/>
+      <stop offset="1" stop-color="#07030f"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#35e8ff"/>
+      <stop offset="0.5" stop-color="#a04dff"/>
+      <stop offset="1" stop-color="#ff3fa4"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="28" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g fill="none" stroke="#a04dff" stroke-opacity="0.35" stroke-width="6">
+    <rect x="152" y="292" width="200" height="200" rx="36"/>
+    <rect x="412" y="292" width="200" height="200" rx="36"/>
+    <rect x="672" y="292" width="200" height="200" rx="36"/>
+    <rect x="152" y="532" width="200" height="200" rx="36"/>
+    <rect x="412" y="532" width="200" height="200" rx="36"/>
+    <rect x="672" y="532" width="200" height="200" rx="36"/>
+  </g>
+  <path filter="url(#glow)" fill="url(#bolt)" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"
+        d="M574 132 L330 568 L494 568 L418 892 L694 446 L530 446 Z"/>
+</svg>

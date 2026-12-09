@@ -1,0 +1,77 @@
+class_name Modal
+extends Control
+## Centered card over a dimmed backdrop. Add your widgets to `content`.
+
+signal closed
+
+var content: VBoxContainer
+var _title := ""
+var _width := 620.0
+var _panel: PanelContainer
+var _closing := false
+
+
+static func open(host: Node, title: String, width: float = 620.0) -> Modal:
+	var m := Modal.new()
+	m._title = title
+	m._width = width
+	host.add_child(m)
+	return m
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.0, 0.06, 0.8)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			close())
+	add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	center.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(center)
+	_panel = UIKit.panel(UIKit.PANEL, 32, Color(UIKit.PURPLE, 0.7), 28.0, Color(UIKit.PURPLE, 0.35))
+	_panel.custom_minimum_size.x = _width
+	center.add_child(_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 20)
+	_panel.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_child(UIKit.glow(UIKit.label(_title, 38, UIKit.TEXT, 900), UIKit.PURPLE))
+	head.add_child(UIKit.spacer())
+	var x := IconButton.new("close", 56)
+	x.pressed.connect(close)
+	head.add_child(x)
+	v.add_child(head)
+	content = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 16)
+	v.add_child(content)
+	modulate.a = 0.0
+	_panel.scale = Vector2(0.92, 0.92)
+	await get_tree().process_frame
+	_panel.pivot_offset = _panel.size / 2.0
+	var tw := create_tween().set_parallel()
+	tw.tween_property(self, "modulate:a", 1.0, 0.16)
+	tw.tween_property(_panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func close() -> void:
+	if _closing:
+		return
+	_closing = true
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 0.0, 0.12)
+	tw.tween_callback(queue_free)
+	closed.emit()
+
+
+## Text paragraph that wraps inside the modal.
+func add_text(text: String, size: int = 26, color: Color = UIKit.TEXT_DIM) -> Label:
+	var l := UIKit.label(text, size, color, 500)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = _width - 60.0
+	content.add_child(l)
+	return l

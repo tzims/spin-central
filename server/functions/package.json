@@ -1,0 +1,20 @@
+{
+  "name": "spin-central-functions",
+  "private": true,
+  "description": "Spin Central server: wallet, spins, daily rewards and missions. Virtual coins only.",
+  "main": "index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "fake-server": "node tools/fake_server.js",
+    "deploy": "firebase deploy --only functions,firestore:rules"
+  },
+  "dependencies": {
+    "@apple/app-store-server-library": "^3.1.0",
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
+  }
+}
