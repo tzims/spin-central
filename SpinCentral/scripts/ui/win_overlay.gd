@@ -4,8 +4,10 @@ extends Control
 
 signal finished
 
-var _title: Label
-var _amount: Label
+var _title: WinText
+var _amount: WinText
+var _amount_value := 0.0
+var _pile_acc := 0.0
 var _sub: Label
 var _burst: Burst
 var _counting := false
@@ -35,11 +37,10 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 10)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(v)
-	_title = UIKit.label("", 88, UIKit.GOLD, 900, HORIZONTAL_ALIGNMENT_CENTER)
-	_title.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07))
-	_title.add_theme_constant_override("outline_size", 14)
+	_title = WinText.new(104, "gold")
 	v.add_child(_title)
-	_amount = UIKit.label("", 76, Color.WHITE, 900, HORIZONTAL_ALIGNMENT_CENTER)
+	_amount = WinText.new(84, "white")
+	_amount.wave = false
 	v.add_child(_amount)
 	_sub = UIKit.label("", 30, UIKit.TEXT, 600, HORIZONTAL_ALIGNMENT_CENTER)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -70,12 +71,11 @@ func run(title: String, amount: int, sub: String, color: Color, count_time: floa
 		_counting = true
 		_count_tween = create_tween()
 		_count_tween.tween_method(_show_amount, 0.0, float(amount), count_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		Sfx.play("coin_pile")
 		_count_tween.finished.connect(func() -> void:
 			_counting = false
-			_amount.pivot_offset = _amount.size / 2.0
-			var tw := create_tween()
-			tw.tween_property(_amount, "scale", Vector2(1.25, 1.25), 0.12)
-			tw.tween_property(_amount, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+			_amount.punch()
+			Sfx.play("coins"))
 	get_tree().create_timer(count_time + 1.8).timeout.connect(_finish)
 	await finished
 
@@ -84,17 +84,25 @@ var _tiers: Array = []
 var _tier_shown := 0
 
 
+## Lettering style for each celebration colour.
+static func style_for(color: Color) -> String:
+	if color == UIKit.CYAN:
+		return "electric"
+	if color == UIKit.PINK:
+		return "fire"
+	if color == Color.WHITE:
+		return "platinum"
+	return "gold"
+
+
 func _set_title(t: String, color: Color) -> void:
-	_title.text = t
-	_title.add_theme_font_size_override("font_size", 92 if t.length() <= 10 else 62)
-	_title.add_theme_color_override("font_color", color)
-	UIKit.glow(_title, color, 28)
+	_title.style = style_for(color)
+	_title.font_size = 108 if t.length() <= 9 else (88 if t.length() <= 12 else 66)
+	_title.set_text(t, true)
 
 
 func _pop_title() -> void:
-	_title.pivot_offset = _title.size / 2.0
-	_title.scale = Vector2(0.2, 0.2)
-	create_tween().tween_property(_title, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_title.punch(1.15)
 
 
 func _flash_screen(color: Color) -> void:
@@ -109,7 +117,10 @@ func _flash_screen(color: Color) -> void:
 
 
 func _show_amount(v: float) -> void:
-	_amount.text = UIKit.fmt(int(v))
+	_amount_value = v
+	var s := UIKit.fmt(int(v))
+	if s != _amount.text:
+		_amount.set_text(s, _amount.text == "") # letters pop in once, then just update
 	# Step the title up through the win tiers as the count climbs.
 	while _tier_shown < _tiers.size() and v >= float(_tiers[_tier_shown][0]):
 		var t: Array = _tiers[_tier_shown]
@@ -130,13 +141,19 @@ func _process(delta: float) -> void:
 		_burst.emit(Vector2(randf_range(0.05, 0.95) * size.x, -20.0), 3, [UIKit.GOLD, UIKit.GOLD, Color.WHITE], 380.0, -0.6)
 		_burst.emit(Vector2(randf_range(0.2, 0.8) * size.x, size.y * 0.45), 3, _colors, 650.0)
 		if _counting:
-			Sfx.play("coin", randf_range(0.95, 1.15) + _amount_progress() * 0.5, -6.0)
+			# coins keep landing while the amount climbs, getting busier towards the end
+			Sfx.play("coin", randf_range(0.96, 1.06), -8.0 + _amount_progress() * 4.0)
+	if _counting:
+		_pile_acc += delta
+		if _pile_acc > 1.3:
+			_pile_acc = 0.0
+			Sfx.play("coin_pile", randf_range(0.97, 1.04))
 
 
 func _amount_progress() -> float:
 	if _target <= 0:
 		return 0.0
-	return clampf(float(_amount.text.replace(",", "")) / float(_target), 0.0, 1.0)
+	return clampf(_amount_value / float(_target), 0.0, 1.0)
 
 
 func _gui_input(event: InputEvent) -> void:

@@ -52,7 +52,7 @@ static func _shade(col: Color, b: float) -> Color:
 
 
 ## A cut gem: outer outline, bevelled facets lit from the top left, a bright table and a sparkle.
-static func _gem(ci: CanvasItem, outer: PackedVector2Array, col: Color, r: float, a: float, inner_k: float = 0.56, highlight: float = 0.0) -> void:
+static func _gem(ci: CanvasItem, outer: PackedVector2Array, col: Color, r: float, a: float, inner_k: float = 0.56, highlight: float = 0.0, t: float = 0.0, shine: float = -1.0) -> void:
 	var n := outer.size()
 	# soft coloured glow and contact shadow
 	ci.draw_colored_polygon(_scaled(outer, 1.2), Color(col, (0.08 + 0.22 * highlight) * a))
@@ -82,11 +82,31 @@ static func _gem(ci: CanvasItem, outer: PackedVector2Array, col: Color, r: float
 	var iring := inner.duplicate()
 	iring.append(inner[0])
 	ci.draw_polyline(iring, Color(1, 1, 1, 0.28 * a), maxf(1.0, r * 0.025), true)
-	# sparkle
-	_sparkle(ci, LIGHT * r * 0.42, r * 0.2, a * 0.9)
+	_shine(ci, outer, r, shine, a)
+	# sparkle (twinkles over time)
+	var tw := 0.75 + 0.25 * sin(t * 3.1)
+	_sparkle(ci, LIGHT * r * 0.42, r * 0.2 * tw, a * 0.9)
+	if highlight > 0.0:
+		_sparkle(ci, Vector2(r * 0.45, r * 0.3), r * 0.14 * (0.5 + 0.5 * sin(t * 4.3 + 1.0)), a * highlight)
+
+
+## A bright diagonal band sliding across the shape. pos 0..1 is how far across it is.
+static func _shine(ci: CanvasItem, shape: PackedVector2Array, r: float, pos: float, a: float) -> void:
+	if pos < 0.0 or pos > 1.0:
+		return
+	var x := lerpf(-r * 1.8, r * 1.8, pos)
+	var w := r * 0.32
+	var band := PackedVector2Array([Vector2(x - w - r, -r * 1.3), Vector2(x + w - r, -r * 1.3), Vector2(x + w + r, r * 1.3), Vector2(x - w + r, r * 1.3)])
+	for piece in Geometry2D.intersect_polygons(shape, band):
+		ci.draw_colored_polygon(piece, Color(1, 1, 1, 0.38 * a))
+	var thin := PackedVector2Array([Vector2(x + w * 1.6 - r, -r * 1.3), Vector2(x + w * 2.0 - r, -r * 1.3), Vector2(x + w * 2.0 + r, r * 1.3), Vector2(x + w * 1.6 + r, r * 1.3)])
+	for piece in Geometry2D.intersect_polygons(shape, thin):
+		ci.draw_colored_polygon(piece, Color(1, 1, 1, 0.25 * a))
 
 
 static func _sparkle(ci: CanvasItem, p: Vector2, s: float, a: float) -> void:
+	if s < 1.5 or a <= 0.01:
+		return # too small to see (and a zero-size star can't be drawn)
 	var w := s * 0.18
 	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(w, 0), p + Vector2(0, s), p + Vector2(-w, 0)]), Color(1, 1, 1, a))
 	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-s * 0.7, 0), p + Vector2(0, w), p + Vector2(s * 0.7, 0), p + Vector2(0, -w)]), Color(1, 1, 1, a))
@@ -115,14 +135,14 @@ static func _outline(sym: int, r: float) -> PackedVector2Array:
 
 ## Draws `sym` centred at `center` with radius `r`. `highlight` 0..1 brightens it for wins;
 ## `blurred` stretches it vertically for spinning reels. `t` animates the Volt Core.
-static func draw_symbol(ci: CanvasItem, sym: int, center: Vector2, r: float, highlight: float = 0.0, blurred: bool = false, t: float = 0.0) -> void:
+static func draw_symbol(ci: CanvasItem, sym: int, center: Vector2, r: float, highlight: float = 0.0, blurred: bool = false, t: float = 0.0, shine: float = -1.0) -> void:
 	var col := color(sym)
 	var a := 0.6 if blurred else 1.0
 	ci.draw_set_transform(center, 0.0, Vector2(0.92, 1.4) if blurred else Vector2.ONE)
 	if sym == VoltMath.WILD:
-		_volt_core(ci, r, a, highlight, blurred, t)
+		_volt_core(ci, r, a, highlight, blurred, t, shine)
 	else:
-		_gem(ci, _outline(sym, r), col, r, a, 0.5 if sym == 5 else 0.56, highlight)
+		_gem(ci, _outline(sym, r), col, r, a, 0.5 if sym == 5 else 0.56, highlight, t, shine)
 		if sym == 2:
 			# emerald ring: a dark centre so it reads as a ring at a glance
 			ci.draw_circle(Vector2(0, r * 0.02), r * 0.26, Color(0.02, 0.06, 0.04, 0.85 * a))
@@ -131,7 +151,7 @@ static func draw_symbol(ci: CanvasItem, sym: int, center: Vector2, r: float, hig
 
 
 ## The wild: a crackling energy core with orbiting arcs and a gold bolt.
-static func _volt_core(ci: CanvasItem, r: float, a: float, highlight: float, blurred: bool, t: float) -> void:
+static func _volt_core(ci: CanvasItem, r: float, a: float, highlight: float, blurred: bool, t: float, shine: float = -1.0) -> void:
 	var blue := Color("3b82ff")
 	var cyan := Color("8ff3ff")
 	for k in 4:
@@ -157,8 +177,19 @@ static func _volt_core(ci: CanvasItem, r: float, a: float, highlight: float, blu
 	ci.draw_colored_polygon(_scaled(bolt, 1.0, Vector2(0, r * 0.03)), Color(0.2, 0.1, 0.0, 0.5 * a))
 	ci.draw_colored_polygon(bolt, Color("ffc83d", a))
 	ci.draw_colored_polygon(bolt_points(r * 0.22, Vector2(0, -r * 0.04)), Color(1, 1, 1, 0.7 * a))
-	_sparkle(ci, LIGHT * r * 0.6, r * 0.18, 0.9 * a)
+	_shine(ci, sphere, r, shine, a)
+	_sparkle(ci, LIGHT * r * 0.6, r * 0.18 * (0.7 + 0.3 * sin(t * 3.7)), 0.9 * a)
 	if not blurred:
+		# crackling sparks jump off the core a few times a second
+		var tick := int(t * 7.0)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = tick * 7919 + int(r)
+		for k in 2 + int(highlight * 3.0):
+			var ang := rng.randf() * TAU
+			var from := Vector2(cos(ang), sin(ang)) * r * 0.9
+			var to := Vector2(cos(ang + rng.randf_range(-0.4, 0.4)), sin(ang + rng.randf_range(-0.4, 0.4))) * r * rng.randf_range(1.12, 1.3)
+			var fade := 1.0 - fmod(t * 7.0, 1.0)
+			draw_lightning(ci, from, to, Color("8ff3ff"), fade * (0.55 + 0.45 * highlight) * a, r * 0.07)
 		var pill := Rect2(-r * 0.62, r * 0.74, r * 1.24, r * 0.44)
 		ci.draw_style_box(UIKit.box(UIKit.PINK, 999, Color(1, 1, 1, 0.6), 2), pill)
 		UIKit.draw_text_centered(ci, "WILD", pill.get_center(), int(r * 0.3), Color.WHITE)

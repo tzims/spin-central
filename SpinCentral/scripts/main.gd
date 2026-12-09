@@ -611,7 +611,9 @@ func _run_debug_args() -> void:
 		for s in args["spin_at"].split(","):
 			events.append([float(s), "spin", ""])
 	if args.has("rules_at"):
-		events.append([float(args["rules_at"]), "rules", ""])
+		for rr in args["rules_at"].split(";"): # --rules_at=2.0;4.0:2 (time, optional guide tab)
+			var rp: PackedStringArray = rr.split(":")
+			events.append([float(rp[0]), "rules", rp[1] if rp.size() > 1 else "0"])
 	if args.has("settings_at"):
 		events.append([float(args["settings_at"]), "settings", ""])
 	if args.has("achievements_at"):
@@ -656,7 +658,9 @@ func _run_debug_args() -> void:
 					(_current as VoltGridScreen).spin()
 			"rules":
 				if _current is VoltGridScreen:
-					(_current as VoltGridScreen)._show_rules()
+					for m in find_children("*", "Modal", true, false):
+						m.queue_free()
+					(_current as VoltGridScreen)._show_rules(int(e[2]))
 			"settings":
 				_show_settings()
 			"achievements":

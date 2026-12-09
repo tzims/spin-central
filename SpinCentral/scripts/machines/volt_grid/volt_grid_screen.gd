@@ -25,7 +25,7 @@ var _hold_free := -1
 var feature_left: Label
 var feature_won: Label
 var title_label: Label
-var win_label: Label
+var win_label: WinText
 var hint_label: Label
 var bet_value: Label
 var bet_minus: IconButton
@@ -76,8 +76,23 @@ func _build() -> void:
 	back.pressed.connect(_on_back)
 	head.add_child(back)
 	head.add_child(UIKit.spacer())
+	# Title and a "How to play" pill: tapping either opens the game guide.
+	var title_box := VBoxContainer.new()
+	title_box.add_theme_constant_override("separation", 2)
+	title_box.mouse_filter = MOUSE_FILTER_STOP
 	title_label = UIKit.glow(UIKit.label("VOLT GRID", 46, UIKit.TEXT, 900, HORIZONTAL_ALIGNMENT_CENTER), UIKit.CYAN, 18)
-	head.add_child(title_label)
+	title_box.add_child(title_label)
+	var pill := PanelContainer.new()
+	pill.mouse_filter = MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = SIZE_SHRINK_CENTER
+	pill.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CYAN, 0.12), 999, Color(UIKit.CYAN, 0.55), 2, Color.TRANSPARENT, 0, 6.0))
+	pill.add_child(UIKit.label("  HOW TO PLAY ›  ", 18, UIKit.CYAN, 800))
+	title_box.add_child(pill)
+	title_box.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			Sfx.play("click")
+			_show_rules())
+	head.add_child(title_box)
 	head.add_child(UIKit.spacer())
 	var info := IconButton.new("info", 64)
 	info.pressed.connect(_show_rules)
@@ -111,10 +126,12 @@ func _build() -> void:
 	bc.add_child(board)
 	v.add_child(bc)
 
-	win_label = UIKit.label("", 60, UIKit.GOLD, 900, HORIZONTAL_ALIGNMENT_CENTER)
-	UIKit.glow(win_label, UIKit.GOLD, 16)
-	win_label.custom_minimum_size.y = 78
-	v.add_child(win_label)
+	var win_holder := Control.new() # fixed height so the layout never jumps when a win shows
+	win_holder.custom_minimum_size.y = 96
+	win_label = WinText.new(64, "gold")
+	win_label.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	win_holder.add_child(win_label)
+	v.add_child(win_holder)
 	hint_label = UIKit.label("Link 4+ touching symbols to win", 24, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(hint_label)
 
@@ -363,7 +380,7 @@ func spin() -> void:
 		return
 	busy = true
 	board.clear_wins()
-	win_label.text = ""
+	win_label.set_text("", false)
 	hint_label.text = " "
 	var quick := auto_left > 0 or free
 	Sfx.play("spin", 1.0, -6.0)
@@ -424,7 +441,7 @@ func _present(result: Dictionary, bet: int) -> void:
 		var ratio := float(total) / float(bet)
 		if ratio >= BIG_WIN_X:
 			await _big_win(total, ratio, bet)
-			win_label.text = "WIN " + UIKit.fmt(total)
+			win_label.set_text("WIN " + UIKit.fmt(total), true)
 		else:
 			await _count_win(total, ratio)
 		if not result["was_free"]:
@@ -451,20 +468,21 @@ func _wait(t: float) -> void:
 	await get_tree().create_timer(t).timeout
 
 
+## Small and medium wins: the amount counts up in gold lettering while coins drop.
 func _count_win(total: int, ratio: float) -> void:
 	Sfx.play("win")
+	Sfx.play("coins" if ratio >= 2.0 else "coin", randf_range(0.97, 1.04))
 	var dur := clampf(0.35 + ratio * 0.08, 0.35, 1.2)
-	win_label.pivot_offset = win_label.size / 2.0
-	win_label.scale = Vector2(0.7, 0.7)
-	var tw := create_tween().set_parallel()
-	tw.tween_method(func(x: float) -> void: win_label.text = "WIN " + UIKit.fmt(int(x)), 0.0, float(total), dur).set_ease(Tween.EASE_OUT)
-	tw.tween_property(win_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var ticks := int(dur / 0.08)
+	win_label.set_text("WIN " + UIKit.fmt(0), true)
+	var tw := create_tween()
+	tw.tween_method(func(x: float) -> void: win_label.set_text("WIN " + UIKit.fmt(int(x)), false), 0.0, float(total), dur).set_ease(Tween.EASE_OUT)
+	var ticks := int(dur / 0.09)
 	for k in ticks:
-		Sfx.play("coin", 1.0 + k * 0.015, -9.0)
-		await _wait(0.08)
+		Sfx.play("coin", randf_range(0.96, 1.05), -7.0)
+		await _wait(0.09)
 	if tw.is_running():
 		await tw.finished
+	win_label.punch(1.12)
 
 
 ## Win levels, as multiples of the bet. The overlay steps up through them as the count climbs.
@@ -636,29 +654,5 @@ func _handle_cant_afford() -> void:
 
 # ---------------------------------------------------------------- rules
 
-func _show_rules() -> void:
-	var m := Modal.open(get_tree().root, "How Volt Grid works", 660)
-	m.add_text("Link 4 or more matching symbols that touch side-by-side (not diagonally). Bigger clusters pay more. Volt Core is wild and joins any cluster.")
-	m.add_text("CHARGE: every cell in a win becomes charged (x2, then x3, then x5). If a new win lands on charged cells, their values add up into a multiplier. Charges fade from cells that don't win.", 26, UIKit.CYAN)
-	m.add_text("OVERLOAD: land %d or more Volt Cores anywhere on one spin to win %d free spins. Every cell starts charged to at least x3 and charges never fade during the feature." % [VoltMath.TRIGGER_WILDS, VoltMath.OVERLOAD_SPINS], 26, UIKit.PINK)
-	m.add_text("During Overload, %d or more Volt Cores on one spin add %d more free spins (up to %d in total)." % [VoltMath.RETRIGGER_WILDS, VoltMath.RETRIGGER_SPINS, VoltMath.MAX_FREE_SPINS], 26, UIKit.GOLD)
-	m.add_text("Charges are saved separately for each bet size. Any single spin pays at most %sx the bet." % UIKit.fmt(VoltMath.MAX_WIN_X), 22)
-	var bet := current_bet()
-	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 6)
-	for h in ["", "4", "6", "8", "11+"]:
-		grid.add_child(UIKit.label(h, 22, UIKit.TEXT_DIM, 800, HORIZONTAL_ALIGNMENT_RIGHT))
-	for s in range(VoltMath.PAYING.size() - 1, -1, -1):
-		var icon := Control.new()
-		icon.custom_minimum_size = Vector2(56, 56)
-		icon.draw.connect(func() -> void: SymbolArt.draw_symbol(icon, s, Vector2(28, 28), 18.0))
-		grid.add_child(icon)
-		for n in [4, 6, 8, 11]:
-			var amount := int(round(bet * VoltMath.pay_for(s, n)))
-			var l := UIKit.label(UIKit.fmt_short(amount), 24, UIKit.TEXT, 800, HORIZONTAL_ALIGNMENT_RIGHT)
-			l.custom_minimum_size.x = 96
-			grid.add_child(l)
-	m.content.add_child(grid)
-	m.add_text("Pays shown for your current bet of %s. Outcomes are random. Coins are virtual, have no cash value and can't be withdrawn." % UIKit.fmt(bet), 20)
+func _show_rules(tab: int = 0) -> void:
+	VoltGuide.open(get_tree().root, current_bet(), tab)

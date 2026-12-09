@@ -16,7 +16,9 @@ const PAD := 12.0
 const STEP_X := CELL_W + GAP
 const STEP := CELL_H + GAP # vertical distance between rows on a reel strip
 const SPEED := 3900.0 # px per second while spinning
-const TEASE_TIME := 1.1 # extra spin on the remaining reels when a feature is one Volt Core away
+const TEASE_TIME := 1.4 # each remaining reel's spin when the feature is one Volt Core away
+const TEASE_SPEED := 700.0 # the reels brake down to this crawl while teasing
+const NEAR_TIME := 0.35 # small extra pause when two Volt Cores away
 const ROWS_AHEAD := 4 # how many rows scroll in before a column lands
 
 var free_mode := false:
@@ -40,6 +42,8 @@ var _arcs: ArcLayer
 var _floats: Control
 var _t := 0.0
 var _tease := false
+var _speed: Array[float] = []
+var _teased: Array[bool] = []
 
 
 func _init() -> void:
@@ -63,6 +67,8 @@ func _ready() -> void:
 		_strips.append(strip)
 		_rows.append({})
 		_mode.append("idle")
+		_speed.append(SPEED)
+		_teased.append(false)
 	_charges = ChargeLayer.new()
 	_charges.board = self
 	_arcs = ArcLayer.new()
@@ -104,11 +110,10 @@ func _column_of(grid: Array, c: int) -> Array:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if free_mode or _tease:
-		queue_redraw()
+	queue_redraw() # marquee lights and tease frames move every frame
 	for c in VoltMath.COLS:
 		if _mode[c] == "spinning":
-			_strips[c].position.y += SPEED * delta
+			_strips[c].position.y += _speed[c] * delta
 			_ensure_rows(c)
 
 
@@ -128,6 +133,35 @@ func _draw() -> void:
 	var slot := UIKit.box(UIKit.SLOT, 18, Color(1, 1, 1, 0.05), 1)
 	for i in VoltMath.CELLS:
 		draw_style_box(slot, cell_rect(i))
+	# Reels still spinning during a tease get a pulsing gold frame.
+	for c in VoltMath.COLS:
+		if _teased[c] and _mode[c] != "idle":
+			var col_rect := Rect2(cell_rect(VoltMath.idx(c, 0)).position, Vector2(CELL_W, CELL_H * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))).grow(5.0)
+			var a := 0.55 + 0.45 * sin(_t * 12.0)
+			draw_style_box(UIKit.box(Color(UIKit.GOLD, 0.08 * a), 20, Color(UIKit.GOLD, a), 4, Color(UIKit.GOLD, 0.5 * a), 22), col_rect)
+	# Marquee lights running around the frame.
+	var per := 2.0 * (size.x + size.y)
+	for k in 14:
+		var d := fposmod(_t * 160.0 + k * per / 14.0, per)
+		var p := _perimeter_point(d)
+		var lit := Color(UIKit.GOLD if (_tease or free_mode) else UIKit.CYAN, 0.75)
+		draw_circle(p, 7.0, Color(lit, 0.18))
+		draw_circle(p, 3.0, lit)
+
+
+func _perimeter_point(d: float) -> Vector2:
+	var w := size.x - 4.0
+	var h := size.y - 4.0
+	if d < w:
+		return Vector2(2.0 + d, 2.0)
+	d -= w
+	if d < h:
+		return Vector2(2.0 + w, 2.0 + d)
+	d -= h
+	if d < w:
+		return Vector2(2.0 + w - d, 2.0 + h)
+	d -= w
+	return Vector2(2.0, 2.0 + h - minf(d, h))
 
 
 # ---------------------------------------------------------------- strip management
@@ -185,6 +219,8 @@ func start_spin() -> void:
 	_tweens.clear()
 	for c in VoltMath.COLS:
 		_mode[c] = "kick"
+		_speed[c] = SPEED
+		_teased[c] = false
 		_ensure_rows(c)
 		var tw := create_tween()
 		tw.tween_property(_strips[c], "position:y", _strips[c].position.y - 22.0, 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT).set_delay(c * 0.03)
@@ -203,11 +239,19 @@ func stop_on(final_grid: Array, quick: bool = false) -> void:
 		if c > 0 and not _hurry:
 			var d := stagger
 			if wilds == need - 1:
-				d = TEASE_TIME * (0.6 if quick else 1.0)
+				# One Volt Core away: every reel still spinning brakes to a crawl, glows gold,
+				# and lands one at a time with a rising sound.
 				if not _tease:
 					_tease = true
-					Sfx.play("tease")
-					GameState.haptic(30, 0.4)
+					for k in range(c, VoltMath.COLS):
+						_teased[k] = true
+						var col_i := k
+						create_tween().tween_method(func(s: float) -> void: _speed[col_i] = s, SPEED, TEASE_SPEED, 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+				Sfx.play("tease", 1.0 + 0.08 * (c - 1))
+				GameState.haptic(30, 0.5)
+				d = TEASE_TIME * (0.65 if quick else 1.0)
+			elif not free_mode and wilds == need - 2:
+				d = stagger + NEAR_TIME * (0.5 if quick else 1.0)
 			await get_tree().create_timer(d).timeout
 		var finals := _column_of(final_grid, c)
 		_stop_column(c, finals)
@@ -231,11 +275,16 @@ func _stop_column(c: int, finals: Array) -> void:
 	for r in VoltMath.ROWS:
 		_put(c, f + r, finals[r], false)
 	var target := -f * STEP
-	var travel := (target + 18.0 - strip.position.y) / SPEED
+	var teased := _teased[c] and not _hurry
+	var travel := (target + 18.0 - strip.position.y) / maxf(_speed[c], 1.0)
 	var tw := create_tween()
 	if _hurry:
 		tw.set_speed_scale(3.0)
-	tw.tween_property(strip, "position:y", target + 18.0, travel).set_trans(Tween.TRANS_LINEAR)
+	if teased:
+		# creeps in, slowing right down before the last symbol settles
+		tw.tween_property(strip, "position:y", target + 18.0, travel * 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		tw.tween_property(strip, "position:y", target + 18.0, travel).set_trans(Tween.TRANS_LINEAR)
 	tw.tween_callback(func() -> void:
 		Sfx.play("stop", 0.92 + c * 0.06, -2.0)
 		GameState.haptic(10, 0.35))

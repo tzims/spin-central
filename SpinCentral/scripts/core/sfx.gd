@@ -4,6 +4,9 @@ extends Node
 ## sounds later by loading .wav/.ogg files into _streams with the same names.
 
 const RATE := 22050
+## Coins are made at full quality: their ring sits above what 22 kHz can hold.
+const COIN_RATE := 44100
+const COIN_VARIANTS := 8
 
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
@@ -16,7 +19,7 @@ var _rng := RandomNumberGenerator.new()
 const PEAK := 0.95
 ## Mix levels relative to full volume: UI ticks stay in the background, wins are the loudest.
 const LEVEL_DB := {
-	"click": -9.0, "deny": -6.0, "coin": -7.0, "spin": -5.0, "stop": -3.0, "charge": -5.0,
+	"click": -9.0, "deny": -6.0, "coin": -5.0, "coins": -3.0, "coin_pile": -1.0, "spin": -5.0, "stop": -3.0, "charge": -5.0,
 	"zap": -2.0, "win": -2.0, "levelup": -2.0, "tease": -2.0,
 }
 
@@ -31,7 +34,14 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	var t0 := Time.get_ticks_msec()
 	_build()
+	if OS.is_debug_build():
+		print("sounds built in %d ms" % (Time.get_ticks_msec() - t0))
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--export_sounds="): # test builds: save sounds as .wav to listen to
+				for k in ["coin0", "coin5", "coins", "coin_pile", "bigwin", "tease"]:
+					(_streams[k] as AudioStreamWAV).save_to_wav(a.substr(16) + "/" + k + ".wav")
 
 
 func play(id: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
@@ -40,7 +50,10 @@ func play(id: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
 	p.stop()
-	p.stream = _streams[id]
+	var key := id
+	if id == "coin": # a different real-sounding coin each time, so fast payouts never sound robotic
+		key = "coin%d" % randi_range(0, COIN_VARIANTS - 1)
+	p.stream = _streams.get(key, _streams[id])
 	p.pitch_scale = pitch
 	p.volume_db = volume_db + float(LEVEL_DB.get(id, 0.0))
 	p.play()
@@ -54,7 +67,7 @@ func _build() -> void:
 	_streams["stop"] = _wav(_mix(stop, _tone(0.04, 2600.0, 2600.0, 120.0, 0.12), 0.0))
 	_streams["zap"] = _wav(_zap(0.34))
 	_streams["charge"] = _wav(_tone(0.3, 380.0, 1400.0, 5.0, 0.22, 0.35, 22.0))
-	_streams["coin"] = _wav(_mix(_tone(0.07, 1976.0, 1976.0, 45.0, 0.16), _tone(0.1, 2637.0, 2637.0, 35.0, 0.16), 0.035))
+	_build_coins()
 	_streams["win"] = _wav(_arp([1046.5, 1318.5, 1568.0, 2093.0], 0.06, 0.28, 13.0, 0.2))
 	_streams["levelup"] = _wav(_arp([784.0, 1046.5, 1318.5, 1568.0, 2093.0], 0.08, 0.5, 6.0, 0.2))
 	var big := _arp([523.3, 659.3, 784.0, 1046.5, 1318.5, 1568.0, 2093.0], 0.07, 0.4, 7.0, 0.18)
@@ -73,6 +86,92 @@ func _build() -> void:
 	# Near-miss build-up while the last reels spin on.
 	_streams["tease"] = _wav(_mix(_riser(1.1), _tone(1.1, 220.0, 440.0, 0.8, 0.12, 0.4, 9.0), 0.0))
 	_streams["retrigger"] = _wav(_mix(_arp([784.0, 1046.5, 1568.0], 0.07, 0.4, 7.0, 0.22), _boom(0.5), 0.0))
+
+
+# ---------------------------------------------------------------- coins
+
+## A metal coin strike: a bright ring of inharmonic partials (how a small metal disc vibrates),
+## each fading at its own rate, with a sharp click at the moment of impact.
+func _coin_strike(f0: float, amp: float, dur: float = 0.55) -> PackedFloat32Array:
+	var n := int(dur * COIN_RATE)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var ratios := [1.0, 1.52, 2.27, 2.84, 3.61, 4.43]
+	var gains := [1.0, 0.75, 0.55, 0.38, 0.26, 0.16]
+	var decays := [7.0, 11.0, 16.0, 22.0, 29.0, 38.0]
+	for k in ratios.size():
+		var f: float = f0 * ratios[k] * _rng.randf_range(0.995, 1.005)
+		if f > COIN_RATE * 0.45:
+			continue
+		var g: float = gains[k] * amp
+		var d: float = decays[k] * _rng.randf_range(0.85, 1.15)
+		# fast sine (two-term recurrence) and an envelope multiplied down each sample
+		var w := TAU * f / COIN_RATE
+		var k2 := 2.0 * cos(w)
+		var ph := _rng.randf() * TAU
+		var y1 := sin(ph - w)
+		var y2 := sin(ph - 2.0 * w)
+		var env := g
+		var fall := exp(-d / COIN_RATE)
+		var stop := mini(n, int(7.0 / d * COIN_RATE)) # until it has faded to silence
+		for i in stop:
+			var y := k2 * y1 - y2
+			y2 = y1
+			y1 = y
+			b[i] += y * env
+			env *= fall
+	# impact click: a few milliseconds of bright (high-passed) noise
+	var prev := 0.0
+	for i in mini(n, int(0.004 * COIN_RATE)):
+		var w := _rng.randf_range(-1.0, 1.0)
+		b[i] += (w - prev) * amp * 0.9 * (1.0 - float(i) / (0.004 * COIN_RATE))
+		prev = w
+	# soften the very first samples so the click isn't harsh
+	for i in mini(n, 24):
+		b[i] *= float(i) / 24.0
+	return b
+
+
+func _cmix(a: PackedFloat32Array, b: PackedFloat32Array, offset: float, gain: float = 1.0) -> PackedFloat32Array:
+	var off := int(offset * COIN_RATE)
+	var out := a.duplicate()
+	if out.size() < off + b.size():
+		out.resize(off + b.size())
+	for i in b.size():
+		out[off + i] += b[i] * gain
+	return out
+
+
+## One coin landing on a counter: the strike, then a quieter bounce or two.
+func _coin_clink(f0: float) -> PackedFloat32Array:
+	var c := _coin_strike(f0, 1.0)
+	var t := _rng.randf_range(0.035, 0.07)
+	c = _cmix(c, _coin_strike(f0 * _rng.randf_range(0.99, 1.01), 0.45, 0.35), t)
+	if _rng.randf() < 0.6:
+		c = _cmix(c, _coin_strike(f0, 0.18, 0.25), t + _rng.randf_range(0.025, 0.045))
+	return c
+
+
+## A spill of coins over dur seconds: many clinks, thick at the start then thinning out.
+func _coin_spill(bank: Array, count: int, dur: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for k in count:
+		var p := _rng.randf()
+		var t := dur * p * p
+		var gain := lerpf(1.0, 0.35, float(k) / count) * _rng.randf_range(0.6, 1.0)
+		out = _cmix(out, bank.pick_random(), t, gain)
+	return out
+
+
+func _build_coins() -> void:
+	var bank := []
+	for k in COIN_VARIANTS:
+		var clink := _coin_clink(lerpf(2300.0, 3700.0, float(k) / (COIN_VARIANTS - 1)))
+		bank.append(clink)
+		_streams["coin%d" % k] = _wav(clink, COIN_RATE)
+	_streams["coin"] = _streams["coin0"]
+	_streams["coins"] = _wav(_coin_spill(bank, 9, 0.45), COIN_RATE) # small win: a handful of coins
+	_streams["coin_pile"] = _wav(_coin_spill(bank, 34, 1.5), COIN_RATE) # big win: a pile pouring out
 
 
 func _buf(dur: float) -> PackedFloat32Array:
@@ -165,7 +264,7 @@ func _mix(a: PackedFloat32Array, b: PackedFloat32Array, offset: float) -> Packed
 	return out
 
 
-func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+func _wav(samples: PackedFloat32Array, rate: int = RATE) -> AudioStreamWAV:
 	var peak := 0.0001
 	for s in samples:
 		peak = maxf(peak, absf(s))
@@ -176,7 +275,7 @@ func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 		bytes.encode_s16(i * 2, int(clampf(samples[i] * gain, -1.0, 1.0) * 32767.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
+	w.mix_rate = rate
 	w.stereo = false
 	w.data = bytes
 	return w
