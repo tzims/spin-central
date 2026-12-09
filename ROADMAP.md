@@ -2,8 +2,26 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Where we are: Stage 2 built (£0 spent). Waiting on your Firebase project to go live
+## Latest: Volt Grid rework, new look, leaderboard, age check, friend invites (£0 spent)
 
+| Change | Status |
+|---|---|
+| **New look:** dark charcoal with slow deep-blue light that drifts as the lobby scrolls; frosted-glass cards with soft white edges; electric-blue and teal accents; Outfit font (free, OFL licence in `SpinCentral/fonts`); cards lift when touched | Done |
+| **Overload is now a surprise feature:** no meter. **4+ Volt Cores** on a paid spin → **8 free spins**, every cell charged to at least x3, charges never fade. **3+ Volt Cores** during Overload → **+3 spins** (up to 50) | Done in game and server, rules identical |
+| Payouts retuned for the new feature: 95.65% paid back; Overload about 1 in 130 spins, averaging 42x the bet | Simulated over 6 seeds |
+| Bigger reels (taller cells filling the screen), faceted gem symbols, animated Volt Core | Done |
+| Excitement: reels slow down with a rising sound when you're one Volt Core away from the feature; Volt Core landing thump; grid charges up cell by cell when Overload starts; "+3 SPINS" banner | Done |
+| Louder sound: every sound normalised to full level with a limiter so stacked sounds don't distort | Done |
+| Big wins: BIG → SUPER → MEGA → EPIC title steps up as the count climbs, with flash, bass hit, coin shower and rising coin sound | Done |
+| **Weekly leaderboard** screen (top 50 plus your own rank, resets Mondays 00:00 UTC) and lobby card | Done; tested online with the fake server |
+| **18+ check** on first launch: date of birth (neutral question), before any account is created; under-18s stay blocked on that device | Done |
+| **Invite friends:** each player gets a 6-character code; a new player enters it in their first 7 days and **both get 50,000 coins**. Up to 10 friends per code | Done; tested with two players online |
+| **Phone link** (needed only for friend bonuses): one number per player, 6-digit text code, offered once on first launch and skippable. Same number can never claim twice, even after deleting the account | Done; needs a Twilio account to go live |
+| **Offers by text** opt-in: unticked box on the phone screen, on/off in Settings, consent time and wording recorded | Done |
+
+Tests: 28 Volt Grid, 42 economy, 19 server (including game/server parity, leaderboard, phone and referral abuse cases).
+
+## Stage 2: built (£0 spent). Waiting on your Firebase project to go live
 | Stage 2 feature | Status |
 |---|---|
 | Guest accounts: Firebase Anonymous Auth over REST (no plugin), with login kept between launches | Built; tested against a local fake Firebase |
@@ -14,7 +32,7 @@ Original social slots for iPhone. Virtual coins only. Short, fast sessions with 
 | Daily reward: 7-day streak (2K → 15K), claimed in the lobby, resets after a missed day | Done |
 | Daily missions: 3 a day (easy/medium/hard) built on Volt Grid mechanics, with a progress strip on the machine screen | Done |
 | 8 personal achievements with one-time coin rewards | Done |
-| Weekly leaderboard data: best win ÷ bet, recorded on the server (screen comes later) | Recorded |
+| Weekly leaderboard data: best win ÷ bet, recorded on the server | Done (screen added since) |
 | Account deletion in Settings (an Apple requirement) | Done |
 | Offline mode: same rules on the device when no Firebase config exists | Done (the default for now) |
 
@@ -26,17 +44,17 @@ Original social slots for iPhone. Virtual coins only. Short, fast sessions with 
 
 | Feature | Status |
 |---|---|
-| 5x3 cluster grid, Volt Core wild, 6 symbols drawn as neon vector art | Done |
+| 5x3 cluster grid, Volt Core wild, 6 symbols drawn in code (now faceted gems) | Done |
 | Charge mechanic: winning cells become x2 → x3 → x5 and stack into multipliers on the next win | Done |
-| Overload meter → 8 free spins where charges never fade | Done |
-| Charges and the meter saved per bet size (switching bets can't be exploited) | Done |
+| Overload: 8 free spins where charges never fade (now triggered by 4 Volt Cores, see Latest) | Done |
+| Charges saved per bet size (switching bets can't be exploited) | Done |
 | Spin animation with blur, bounce landing, lightning arcs, win count-up, big-win and Overload celebrations | Done |
 | Synthesised sound effects and iPhone haptics | Done (placeholder sounds) |
 | Lobby: hero machine, 4 locked machines (Orbit L5, Prism Split L10, two TBC at L15/L20) | Done |
 | Coins, XP and levels, bets unlocked by level, free top-up when broke, settings | Done (saved locally) |
 | Rule tests (23) and payout simulator | Done |
 
-**Payout balance (600,000 simulated spins):** 95.6% of coins bet are paid back, a win every 2.6 spins, Overload about every 94 paid spins, biggest win 360x the bet.
+**Payout balance (current rules, 6 seeds):** 95.65% of coins bet are paid back (base game 63%, Overload 32%), a win on 45% of spins, Overload about every 130 paid spins averaging 42x the bet, any single spin capped at 5,000x.
 
 ### Run it
 
@@ -54,8 +72,8 @@ To play without opening the editor:
 & "C:\Users\thoma\OneDrive\App\tools\godot\Godot_v4.7.2-stable_win64.exe" --path "C:\Users\thoma\OneDrive\App\SpinCentral"
 ```
 
-Game tests (Godot, `--headless --path SpinCentral --script`): `res://tests/test_volt.gd` (23), `res://tests/test_economy.gd` (30). Balance check: `res://tests/sim_volt.gd -- --spins=300000`.
-Server tests: `cd server/functions; npm test` (8, including game/server parity).
+Game tests (Godot, `--headless --path SpinCentral --script`): `res://tests/test_volt.gd` (28), `res://tests/test_economy.gd` (42). Balance check: `res://tests/sim_volt.gd -- --spins=300000 --seed=1`.
+Server tests: `cd server/functions; npm test` (19, including game/server parity).
 
 ### Project layout
 
@@ -75,7 +93,8 @@ SpinCentral/                  the Godot game
   tests/                      rule tests, economy tests, payout simulator, parity vector generator
 server/                       Firebase project
   firestore.rules             blocks all direct access
-  functions/src/              volt.js + economy.js (ports of the .gd rules), handler.js
+  functions/src/              volt.js + economy.js (ports of the .gd rules), handler.js,
+                              social.js (phone link, referrals), sms.js (Twilio Verify)
   functions/index.js          the "api" Cloud Function (London region)
   functions/test/             parity, rule, safety and flow tests
   functions/tools/fake_server.js   local stand-in for Firebase
@@ -113,14 +132,17 @@ server/                       Firebase project
 - The server decides every spin and every purchase, so the phone is only a display.
 - Rate limits, and anti-tamper checks on Cloud Functions.
 - Privacy policy (free hosting on Firebase Hosting), App Store privacy labels, and **in-app account deletion** (Apple requires this once accounts exist).
-- **Age gate on first launch (18+).**
+- ~~Age gate on first launch (18+).~~ Done (date of birth).
+- Privacy policy must cover: guest account data, phone number (kept to stop duplicate accounts and, if opted in, for offers; deleted with the account; a scrambled one-way code of it is kept to stop repeat friend bonuses), offers by text (opt-in, reply STOP), App Store purchase records, ad rewards.
 - App Store review prep (see the rules below).
 
 ## Stage 5: submit and measure
 
 - App Store listing built around Volt Grid's look, since no other slot game resembles it.
 - Firebase Analytics for day-1, day-7 and day-30 retention, session length, and how often missions get completed.
-- **Weekly leaderboard:** ranked by **best win as a multiple of the bet**, not total coins. Players who spend more or bet bigger can't buy their way up. This is a fair competition and a key difference from other social slots.
+- ~~Weekly leaderboard~~ Done: ranked by **best win as a multiple of the bet**, not total coins, so bigger spenders can't buy their way up.
+- Native share sheet for invites (an iOS plugin); for now the invite is copied for pasting into a message.
+- Optional: weekly coin prizes for the leaderboard top 10 (needs a scheduled function).
 
 ---
 
@@ -129,7 +151,7 @@ server/                       Firebase project
 These are product guardrails, not legal advice. Check App Store Review Guideline 5.3 and a UK source before launch.
 
 1. **Coins never turn into anything of value.** They can't be cashed out, gifted, traded or used for prizes. This keeps us a social game and not gambling. It's also why friend coin-gifting is left out by design.
-2. **Honest randomness.** No near-miss fakery. Results come from the same maths the simulator checks. Published rules show the pays.
+2. **Honest randomness.** No near-miss fakery. Results come from the same maths the simulator checks. Published rules show the pays. The reel slow-down when you're one Volt Core away only reacts to reels that have already landed; the server has already decided the result and nothing is faked.
 3. **App Store:** expect the highest age rating for frequent simulated gambling. Purchases go through Apple's in-app purchase system only. Apple turns away copycat apps in crowded categories, and our original machines are the answer to that.
 4. **No pressure design:** no pop-ups on launch, no countdown sales, and no interstitial ads.
 
@@ -141,6 +163,7 @@ These are product guardrails, not legal advice. Check App Store Review Guideline
 | Apple Developer Program | ~£79 / year | Start of Stage 3 |
 | Firebase Blaze (pay-as-you-go) | ~£0 at our scale, with a £5 alert | Stage 2 |
 | Optional domain for privacy policy and support | ~£10 / year | Stage 4 |
+| Twilio Verify text codes for phone links (friend bonuses only) | roughly 5–10p per phone linked; check Twilio's UK price | When invites go live |
 | **Buffer** | £10 to £110 | Designed sounds, or a short Apple Search Ads test at launch |
 
 ## To set up before Stage 3

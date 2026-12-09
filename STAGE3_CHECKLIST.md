@@ -69,10 +69,22 @@ cd "C:\Users\thoma\OneDrive\App\server\functions"; Copy-Item .env.example .env; 
 ```
 Fill in `APPLE_BUNDLE_ID` and `APPLE_APP_ID`, then deploy as in FIREBASE_SETUP.md. This adds the `admobReward` function.
 
+## 6b. Text-message codes for friend invites (when you want invites live)
+Friend bonuses need a linked phone, and the code is sent by Twilio Verify. Until this is set up, the app says "Phone linking isn't available yet" and everything else works.
+1. Sign up at twilio.com, add a little credit, then **Verify → Services → Create**. Name it "Spin Central" and keep the 6-digit SMS code.
+2. Copy the **Account SID** and **Auth Token** (Console home) and the **Service SID** (starts `VA`).
+3. In `.env` fill in `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SID`, and set `PHONE_HASH_SECRET` to a long random string. Make one with:
+```powershell
+-join ((48..57) + (97..122) | Get-Random -Count 40 | ForEach-Object { [char]$_ })
+```
+Never change `PHONE_HASH_SECRET` once live: it's what recognises a number that has already claimed a bonus.
+4. Deploy again. Cost is roughly 5–10p per phone linked.
+5. Before sending any offers by text: only text players whose Settings show **Offers by text: ON** (their number and consent time are in Firestore `contacts/`), say who you are, and honour STOP replies (Twilio handles STOP automatically for its numbers).
+
 ## 7. App Store review answers (Stage 5, noted now)
 - Age rating questionnaire: **Simulated Gambling: Frequent**. This gives the top age rating, and the app is 18+ only anyway.
 - Review notes: "Social casino with virtual coins only. Coins have no monetary value, cannot be cashed out or transferred, and no real-world prizes are offered."
-- Privacy "nutrition label": identifiers (advertising, when the player allows tracking), purchase history, gameplay data. A privacy policy URL is required.
+- Privacy "nutrition label": identifiers (advertising, when the player allows tracking), purchase history, gameplay data, **phone number** (only if the player links it: account management and fraud prevention, plus marketing if they opt in). A privacy policy URL is required.
 
 ---
 
