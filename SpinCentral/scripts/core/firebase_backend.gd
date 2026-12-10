@@ -61,6 +61,7 @@ func call_action(action: String, args: Dictionary) -> Dictionary:
 	if action == "spin":
 		args = args.duplicate()
 		args.erase("forced_grid") # the server never accepts these
+		args.erase("forced_seed")
 	if Time.get_unix_time_from_system() > _expires_at - 60:
 		if not await _refresh():
 			return {"ok": false, "error": "auth_failed"}

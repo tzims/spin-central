@@ -9,7 +9,7 @@ const T0 := 1765238400
 func _init() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
-	var out := {"volt": [], "economy": [], "xp": [], "names": {}, "missions": [], "uk": [], "rivals": [], "tiers": [], "check_name": {}, "mastery": [], "bet_index": []}
+	var out := {"volt": [], "magma": [], "economy": [], "xp": [], "names": {}, "missions": [], "uk": [], "rivals": [], "tiers": [], "check_name": {}, "mastery": [], "bet_index": []}
 
 	# 1. Raw Volt Grid spins from random states and grids.
 	for n in 300:
@@ -32,6 +32,30 @@ func _init() -> void:
 		var input := {"bet": bet, "state": st.duplicate(true), "grid": grid.duplicate()}
 		var r := VoltMath.spin(bet, st, rng, grid)
 		out["volt"].append({"input": input, "output": r.duplicate(true)})
+
+	# 1b. Magma Vaults spins: plenty of Vault Locks and Eruptions, plus ordinary spins.
+	var locks := 0
+	var erupts := 0
+	var plain := 0
+	var sd := 1
+	while locks < 150 or erupts < 150 or plain < 150:
+		sd += 7919
+		var mbet: int = VoltMath.BETS[sd % VoltMath.BETS.size()]
+		var mr := MagmaMath.spin(mbet, sd)
+		var keep := false
+		if mr["triggered"] and locks < 150:
+			locks += 1
+			keep = true
+		elif mr["erupted"] and erupts < 150:
+			erupts += 1
+			keep = true
+		elif not mr["triggered"] and not mr["erupted"] and plain < 150:
+			plain += 1
+			keep = true
+		if keep:
+			out["magma"].append({"bet": mbet, "seed": sd, "output": mr})
+	for edge in [0, -5, 1, 2147483646, 2147483647, 99999999999]:
+		out["magma"].append({"bet": 100, "seed": edge, "output": MagmaMath.spin(100, edge)})
 
 	# 2. Economy scenarios: sequences of actions over several days.
 	for uid in ["a1b2c3", "ZXyw9876", "guest-42"]:
@@ -77,6 +101,9 @@ func _init() -> void:
 			elif roll < 0.46:
 				action = "claim_week"
 				args = {"places": {"volt_grid": {"rank": rng.randi_range(1, 40), "total": rng.randi_range(20, 60)}}}
+			elif roll < 0.5:
+				action = "spin" # Magma Vaults opens at level 5: refused until then
+				args = {"machine": "magma_vaults", "bet_index": rng.randi_range(0, 2), "forced_seed": rng.randi_range(1, 2147483646)}
 			else:
 				var g := VoltMath.random_grid(rng)
 				if rng.randf() < 0.15:
@@ -101,6 +128,46 @@ func _init() -> void:
 				res = Economy.handle(action, p, args, uid, now, rng, true)
 			steps.append({"action": action, "args": args.duplicate(true), "now": now, "result": res.duplicate(true), "profile": p.duplicate(true)})
 		out["economy"].append({"uid": uid, "start": T0, "steps": steps})
+
+	# Magma Vaults player: locked below level 5, then a long session with features.
+	var pm := Economy.sanitize_profile(null, "magma-1", T0)
+	var m_steps := []
+	var mnow := T0
+	var seeds := []
+	var probe := 1
+	while seeds.size() < 12:
+		probe += 104729
+		var rr := MagmaMath.spin(100, probe)
+		if rr["triggered"] or rr["erupted"]:
+			seeds.append(probe)
+	for k in 90:
+		mnow += rng.randi_range(5, 4000)
+		var action := "spin"
+		var args := {"machine": "magma_vaults", "bet_index": rng.randi_range(0, 3), "forced_seed": seeds[k % seeds.size()] if k % 4 == 0 else rng.randi_range(1, 2147483646)}
+		if k == 0 or k == 3:
+			action = "join_board"
+			args = {"machine": "magma_vaults"}
+		elif k == 2:
+			action = "set_level"
+			args = {"level": 6}
+		elif k == 4:
+			action = "set_coins"
+			args = {"coins": 400000}
+		elif k % 17 == 0:
+			args["machine"] = "volt_grid"
+			args.erase("forced_seed")
+			args["forced_grid"] = VoltMath.random_grid(rng)
+		var res: Dictionary
+		if action == "set_coins":
+			pm["coins"] = args["coins"]
+			res = {"ok": true}
+		elif action == "set_level":
+			pm["level"] = args["level"]
+			res = {"ok": true}
+		else:
+			res = Economy.handle(action, pm, args, "magma-1", mnow, rng, true)
+		m_steps.append({"action": action, "args": args.duplicate(true), "now": mnow, "result": res.duplicate(true), "profile": pm.duplicate(true)})
+	out["economy"].append({"uid": "magma-1", "start": T0, "steps": m_steps})
 
 	# Ad cap: 7 ads in one day (2 must be refused), then one the next day.
 	var pa := Economy.sanitize_profile(null, "adcap", T0)

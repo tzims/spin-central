@@ -2,7 +2,23 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: levels, weekly boards per machine, usernames, machine styles, new gems (£0 spent)
+## Latest: Magma Vaults, the level 5 machine, and milestone bars (£0 spent)
+
+| Change | Status |
+|---|---|
+| **Milestone bars:** the lobby shows the next milestone and an XP bar; every locked machine and the levels list show progress; each machine shows a mastery bar under the bet | Done |
+| **Magma Vaults** (opens at level 5, replacing Orbit): volcanic forge theme, 5×4 reels, 1,024 ways. Symbols are 4 rune stones, Pickaxe, Lantern, Mine Cart, Ember the flame spirit, a Lava Wild (reels 2–5) and Vaults that show a coin prize | Done in game and server |
+| **Eruption** (random, no warning): lava pours down 1–3 reels, upgrades the Vaults it touches, makes new Stone Vaults, then every Vault pays | Done |
+| **Vault Lock** (6+ Vaults): Vaults lock in place for 3 respins, and each new Vault resets them. Three same-tier Vaults in a line fuse into the next tier (Stone → Iron → Gold → Crown) holding all three prizes + 50%. A Crown wins a jackpot (Mini 10×, Minor 25×, Major 100×). Magma Surges upgrade a whole reel; filling all 20 spaces wins the Grand (1,000×) | Done |
+| Payout about 95.9% over 2 million simulated spins: ways 43%, Eruption 12% (1 in 81 spins), Vault Lock 40% (1 in 117 spins, about 48× on average). Max win 5,000× | Done |
+| Own weekly board, mastery bets, styles and a 6-page How to Play guide | Done |
+| Legal separation: inspired only by the "collect prize symbols, then hold-and-respin with upgrades" genre. No pigs, wolf, houses, building materials or "huff/puff" anywhere. **Check the name "Magma Vaults" against App Store listings and UK trademarks before launch** | To do before launch |
+| App icon: waiting on the full Higgsfield connector, or a code-drawn icon | Waiting on you |
+
+Each Magma spin is driven by one random seed the server picks, so the game can replay a whole feature exactly as the server settled it.
+
+Tests: 28 Volt Grid, 110 economy, 26 server (including Magma parity for 450+ spins with every feature).
+## Earlier: levels, weekly boards per machine, usernames, machine styles, new gems (£0 spent)
 
 | Change | Status |
 |---|---|
@@ -67,7 +83,7 @@ Tests: 28 Volt Grid, 42 economy, 19 server (including game/server parity, leader
 | Charges saved per bet size (switching bets can't be exploited) | Done |
 | Spin animation with blur, bounce landing, lightning arcs, win count-up, big-win and Overload celebrations | Done |
 | Synthesised sound effects and iPhone haptics | Done (placeholder sounds) |
-| Lobby: hero machine, 4 locked machines (Orbit L5, Prism Split L10, two TBC at L15/L20) | Done |
+| Lobby: hero machine, 4 locked machines (Orbit L5 (now Magma Vaults), Prism Split L10, two TBC at L15/L20) | Done |
 | Coins, XP and levels, bets unlocked by level, free top-up when broke, settings | Done (saved locally) |
 | Rule tests (23) and payout simulator | Done |
 

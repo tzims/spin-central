@@ -150,7 +150,11 @@ static func _fill_board(m: Modal, body: VBoxContainer, machine_id: String) -> vo
 					_fill_board(m, body, machine_id)
 				else:
 					join.disabled = false
-					join.text = "Couldn't enter: " + String(r.get("error", "try again")))
+					var err := String(r.get("error", "try again"))
+					if err == "machine_locked":
+						join.text = "Opens at level %d" % Economy.machine_level(machine_id)
+					else:
+						join.text = "Couldn't enter: " + err)
 			body.add_child(join)
 			body.add_child(_wrap(UIKit.label("Points only count after you enter. You can enter %d boards a week." % int(res["max_boards"]), 20, UIKit.TEXT_DIM, 600)))
 	var top: Array = res["top"]

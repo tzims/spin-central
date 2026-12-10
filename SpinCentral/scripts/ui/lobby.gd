@@ -38,6 +38,10 @@ func _ready() -> void:
 	v.add_child(_daily_box)
 	v.add_child(MilestoneCard.new())
 	v.add_child(_hero_card(Machines.LIST[0]))
+	for k in range(1, Machines.LIST.size()):
+		var mk: Dictionary = Machines.LIST[k]
+		if mk["playable"] and GameState.level >= int(mk["unlock_level"]):
+			v.add_child(_hero_card(mk))
 	v.add_child(LeaderboardView.lobby_card(self))
 	v.add_child(SocialView.lobby_card(self))
 	_missions_box = VBoxContainer.new()
@@ -53,7 +57,9 @@ func _ready() -> void:
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
 	for k in range(1, Machines.LIST.size()):
-		grid.add_child(_locked_card(Machines.LIST[k]))
+		var ml: Dictionary = Machines.LIST[k]
+		if not (ml["playable"] and GameState.level >= int(ml["unlock_level"])):
+			grid.add_child(_locked_card(ml))
 	v.add_child(grid)
 
 	var foot := UIKit.label("Virtual coins only · No real-money prizes · Coins have no cash value", 19, Color(UIKit.TEXT_DIM, 0.7), 500, HORIZONTAL_ALIGNMENT_CENTER)
@@ -237,7 +243,7 @@ func _hero_card(m: Dictionary) -> Control:
 	badge.add_child(UIKit.label("  ORIGINAL  ", 20, Color.WHITE, 900))
 	badge_row.add_child(badge)
 	v.add_child(badge_row)
-	var preview := MiniPreview.new()
+	var preview: Control = MagmaPreview.new() if m["id"] == MagmaMath.MACHINE_ID else MiniPreview.new()
 	preview.custom_minimum_size = Vector2(0, 300)
 	v.add_child(preview)
 	v.add_child(UIKit.glow(UIKit.label(m["name"], 58, UIKit.TEXT, 900), col, 18))
@@ -246,13 +252,13 @@ func _hero_card(m: Dictionary) -> Control:
 	v.add_child(tl)
 	var chips := HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 10)
-	for c in [["Cluster wins", UIKit.CYAN], ["Charged cells", UIKit.PURPLE], ["Overload bonus", UIKit.PINK]]:
+	for c in m["chips"]:
 		var chip := PanelContainer.new()
 		chip.add_theme_stylebox_override("panel", UIKit.box(Color(c[1], 0.14), 999, Color(c[1], 0.6), 2, Color.TRANSPARENT, 0, 8.0))
 		chip.add_child(UIKit.label(" %s " % c[0], 20, c[1], 800))
 		chips.add_child(chip)
 	v.add_child(chips)
-	var play := UIKit.button("PLAY", 38, true, UIKit.PINK)
+	var play := UIKit.button("PLAY", 38, true, UIKit.PINK if m["id"] == VoltMath.MACHINE_ID else MagmaArt.LAVA)
 	play.custom_minimum_size.y = 92
 	play.pressed.connect(func() -> void: machine_selected.emit(m["id"]))
 	v.add_child(play)

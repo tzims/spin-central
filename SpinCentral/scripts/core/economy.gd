@@ -53,7 +53,7 @@ const MISSION_POOL := [
 	],
 	[
 		{"id": "big10", "kind": "bigwin", "param": 10, "target": 1, "reward": 7000, "text": "Win 10x your bet in one spin"},
-		{"id": "overload1", "kind": "overload", "param": 0, "target": 1, "reward": 8000, "text": "Trigger Overload"},
+		{"id": "overload1", "kind": "overload", "param": 0, "target": 1, "reward": 8000, "text": "Trigger Overload or Vault Lock"},
 		{"id": "mult10", "kind": "multiplier", "param": 10, "target": 1, "reward": 7500, "text": "Hit a x10+ multiplier"},
 	],
 ]
@@ -63,6 +63,7 @@ const ACHIEVEMENTS := [
 	{"id": "cluster8", "name": "Big Link", "text": "Land a cluster of 8+", "reward": 3000},
 	{"id": "mult10", "name": "Supercharged", "text": "Hit a x10+ multiplier", "reward": 4000},
 	{"id": "overload", "name": "Overloaded", "text": "Trigger Overload", "reward": 5000},
+	{"id": "vaultlock", "name": "Vault Breaker", "text": "Trigger Vault Lock", "reward": 5000},
 	{"id": "win50x", "name": "Surge", "text": "Win 50x your bet in one spin", "reward": 7500},
 	{"id": "spins500", "name": "Regular", "text": "Play 500 spins", "reward": 5000},
 	{"id": "level10", "name": "Rising Star", "text": "Reach level 10", "reward": 10000},
@@ -76,7 +77,9 @@ const ACHIEVEMENTS := [
 ## and each bigger bet tier earns 10 more. Weeks run Monday 00:00 to Monday 00:00 UK time.
 const MAX_BOARDS := 2
 const POINTS_PER_TIER := 10
-const PLAYABLE := ["volt_grid"]
+const PLAYABLE := ["volt_grid", "magma_vaults"]
+## The player level each machine opens at (also shown in the lobby, see Machines).
+const MACHINE_LEVEL := {"volt_grid": 1, "magma_vaults": 5}
 ## Paid on each entered board after the week ends: rank 1, ranks 2-5, then by how far up the board
 ## a player finished (rank as a percentage of everyone on it).
 const BOARD_REWARDS := [
@@ -210,6 +213,10 @@ static func unlocked_bet_index(level: int, mastery: int = 99) -> int:
 		if VoltMath.BET_UNLOCK_LEVEL[i] <= level and VoltMath.BET_MASTERY[i] <= mastery:
 			m = i
 	return m
+
+
+static func machine_level(machine_id: String) -> int:
+	return int(MACHINE_LEVEL.get(machine_id, 999))
 
 
 static func machine_spins(p: Dictionary, machine_id: String) -> int:
@@ -419,6 +426,9 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 				if src["bets"].has(str(b)):
 					m["bets"][str(b)] = VoltMath.sanitize_state(src["bets"][str(b)])
 		p["machines"][VoltMath.MACHINE_ID] = m
+	if typeof(machines) == TYPE_DICTIONARY and typeof(machines.get(MagmaMath.MACHINE_ID)) == TYPE_DICTIONARY:
+		var msrc: Dictionary = machines[MagmaMath.MACHINE_ID]
+		p["machines"][MagmaMath.MACHINE_ID] = {"spins": maxi(0, int(msrc.get("spins", 0))), "seed": clampi(int(msrc.get("seed", 0)), 0, 2147483646)}
 	var st: Variant = d.get("stats")
 	if typeof(st) == TYPE_DICTIONARY:
 		for k in p["stats"]:
@@ -546,6 +556,8 @@ static func _add_xp(p: Dictionary, amount: int, res: Dictionary) -> void:
 static func join_board(p: Dictionary, machine_id: String) -> Dictionary:
 	if not PLAYABLE.has(machine_id):
 		return _error("unknown_machine")
+	if int(p["level"]) < machine_level(machine_id):
+		return _error("machine_locked")
 	var boards: Dictionary = p["weekly"]["boards"]
 	if not boards.has(machine_id):
 		if boards.size() >= MAX_BOARDS:
@@ -737,27 +749,42 @@ static func grant_purchase(p: Dictionary, product_id: String) -> Dictionary:
 
 # ---------------------------------------------------------------- spin
 
-static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomNumberGenerator, forced_grid: Array, now: int) -> Dictionary:
-	if machine_id != VoltMath.MACHINE_ID:
+## forced_grid (Volt Grid) and forced_seed (Magma Vaults) are only for tests and debug builds;
+## the server never accepts them.
+static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomNumberGenerator, forced_grid: Array, now: int, forced_seed: int = 0) -> Dictionary:
+	if not PLAYABLE.has(machine_id):
 		return _error("unknown_machine")
+	if int(p["level"]) < machine_level(machine_id):
+		return _error("machine_locked")
 	if bet_index < 0 or bet_index >= VoltMath.BETS.size():
 		return _error("bad_bet")
 	if bet_index > unlocked_bet_index(int(p["level"]), mastery_level(machine_spins(p, machine_id))):
 		return _error("bet_locked")
 	var bet: int = VoltMath.BETS[bet_index]
-	if typeof(p["machines"].get(machine_id)) != TYPE_DICTIONARY:
-		p["machines"][machine_id] = {"bets": {}, "grid": [], "spins": 0}
-	var m: Dictionary = p["machines"][machine_id]
-	var key := str(bet)
-	var state := VoltMath.sanitize_state(m["bets"].get(key))
-	if int(state["free_spins"]) == 0 and int(p["coins"]) < bet:
-		return _error("not_enough_coins")
-
-	var r := VoltMath.spin(bet, state, rng, forced_grid)
+	var r: Dictionary
+	if machine_id == MagmaMath.MACHINE_ID:
+		if typeof(p["machines"].get(machine_id)) != TYPE_DICTIONARY:
+			p["machines"][machine_id] = {"spins": 0, "seed": 0}
+		var mm: Dictionary = p["machines"][machine_id]
+		if int(p["coins"]) < bet:
+			return _error("not_enough_coins")
+		var seed := forced_seed if forced_seed > 0 else rng.randi_range(1, 2147483646)
+		r = MagmaMath.spin(bet, seed)
+		mm["seed"] = seed
+		mm["spins"] = int(mm.get("spins", 0)) + 1
+	else:
+		if typeof(p["machines"].get(machine_id)) != TYPE_DICTIONARY:
+			p["machines"][machine_id] = {"bets": {}, "grid": [], "spins": 0}
+		var m: Dictionary = p["machines"][machine_id]
+		var key := str(bet)
+		var state := VoltMath.sanitize_state(m["bets"].get(key))
+		if int(state["free_spins"]) == 0 and int(p["coins"]) < bet:
+			return _error("not_enough_coins")
+		r = VoltMath.spin(bet, state, rng, forced_grid)
+		m["bets"][key] = r["state"]
+		m["grid"] = r["grid"]
+		m["spins"] = int(m.get("spins", 0)) + 1
 	var total: int = r["total_win"]
-	m["bets"][key] = r["state"]
-	m["grid"] = r["grid"]
-	m["spins"] = int(m.get("spins", 0)) + 1
 	p["coins"] = int(p["coins"]) - int(r["cost"]) + total
 
 	var res := _result()
@@ -781,7 +808,8 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 	var has_wild := false
 	var max_size := 0
 	var max_mult := 0
-	for cl in r["clusters"]:
+	var clusters: Array = r.get("clusters", [])
+	for cl in clusters:
 		max_size = maxi(max_size, cl["cells"].size())
 		max_mult = maxi(max_mult, int(cl["multiplier"]))
 		for i in cl["cells"]:
@@ -801,15 +829,15 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 			"wins":
 				gain = 1 if total > 0 else 0
 			"cluster":
-				for cl in r["clusters"]:
+				for cl in clusters:
 					if cl["cells"].size() >= param:
 						gain += 1
 			"multiplier":
-				for cl in r["clusters"]:
+				for cl in clusters:
 					if int(cl["multiplier"]) >= param:
 						gain += 1
 			"cores":
-				gain = int(r["wilds"])
+				gain = int(r.get("wilds", 0))
 			"wild":
 				gain = 1 if has_wild else 0
 			"bigwin":
@@ -828,7 +856,7 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 	if max_mult >= 10:
 		_grant(p, "mult10", res)
 	if r["triggered"]:
-		_grant(p, "overload", res)
+		_grant(p, "vaultlock" if machine_id == MagmaMath.MACHINE_ID else "overload", res)
 	if total >= bet * 50:
 		_grant(p, "win50x", res)
 	if int(stats["spins"]) >= 500:
@@ -848,7 +876,9 @@ static func handle(action: String, p: Dictionary, args: Dictionary, uid: String,
 			var forced: Array = args.get("forced_grid", []) if allow_forced_grid else []
 			var bi: Variant = args.get("bet_index")
 			var bet_index := int(bi) if typeof(bi) == TYPE_INT or typeof(bi) == TYPE_FLOAT else -1
-			return spin(p, String(args.get("machine", "")), bet_index, rng, forced, now)
+			var fs: Variant = args.get("forced_seed")
+			var forced_seed := int(fs) if allow_forced_grid and (typeof(fs) == TYPE_INT or typeof(fs) == TYPE_FLOAT) else 0
+			return spin(p, String(args.get("machine", "")), bet_index, rng, forced, now, forced_seed)
 		"claim_daily":
 			return claim_daily(p, now)
 		"claim_mission":

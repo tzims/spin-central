@@ -43,7 +43,10 @@ static func _row(c: Dictionary, list: VBoxContainer, machine_id: String, on_chan
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
-	v.add_child(UIKit.label(String(c["name"]), 28, UIKit.TEXT if not locked else UIKit.TEXT_DIM, 900))
+	var name := String(c["name"])
+	if id == "teal" and machine_id == MagmaMath.MACHINE_ID:
+		name = "Molten (original)"
+	v.add_child(UIKit.label(name, 28, UIKit.TEXT if not locked else UIKit.TEXT_DIM, 900))
 	var sub := ""
 	if using:
 		sub = "In use"

@@ -92,16 +92,20 @@ test('leaderboard: players and rivals ranked together, ties share a rank, rivals
 });
 
 test('only two boards a week', () => {
-  economy.PLAYABLE.push('test_a', 'test_b');
+  economy.PLAYABLE.push('test_b');
+  economy.MACHINE_LEVEL.test_b = 1;
   try {
     const p = economy.newProfile('x', 0);
+    assert.equal(economy.joinBoard(p, 'magma_vaults').error, 'machine_locked'); // opens at level 5
+    p.level = 5;
     assert.equal(economy.joinBoard(p, 'volt_grid').ok, true);
-    assert.equal(economy.joinBoard(p, 'test_a').ok, true);
+    assert.equal(economy.joinBoard(p, 'magma_vaults').ok, true);
     assert.equal(economy.joinBoard(p, 'volt_grid').ok, true); // already in: fine
     assert.equal(economy.joinBoard(p, 'test_b').error, 'board_limit');
     assert.equal(economy.joinBoard(p, 'nope').error, 'unknown_machine');
   } finally {
-    economy.PLAYABLE.splice(1, 2);
+    economy.PLAYABLE.splice(economy.PLAYABLE.indexOf('test_b'), 1);
+    delete economy.MACHINE_LEVEL.test_b;
   }
 });
 

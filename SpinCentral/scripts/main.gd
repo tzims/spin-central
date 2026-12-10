@@ -151,7 +151,7 @@ func _on_signed_in(ok: bool) -> void:
 	_coin_shown = GameState.display_coins
 	_coin_label.text = UIKit.fmt(GameState.display_coins)
 	_on_xp(GameState.level, GameState.xp, Economy.xp_needed(GameState.level))
-	if not (_current is LobbyScreen or _current is VoltGridScreen):
+	if not (_current is LobbyScreen or _current is VoltGridScreen or _current is MagmaScreen):
 		show_lobby(false)
 		_run_debug_args()
 		_maybe_prompt_name()
@@ -278,6 +278,13 @@ func open_machine(id: String, animate: bool = true) -> void:
 			var s := VoltGridScreen.new()
 			s.exit_requested.connect(show_lobby)
 			_swap(s, 1, animate)
+		"magma_vaults":
+			if GameState.level < Economy.machine_level(id):
+				show_toast("Magma Vaults opens at level %d" % Economy.machine_level(id))
+				return
+			var mv := MagmaScreen.new()
+			mv.exit_requested.connect(show_lobby)
+			_swap(mv, 1, animate)
 
 
 func _swap(screen: Control, dir: int, animate: bool) -> void:
@@ -339,6 +346,12 @@ func _on_level_up(level: int) -> void:
 	if not unlocks.is_empty():
 		msg += " · Unlocked: " + ", ".join(unlocks)
 	show_toast(msg)
+	# a machine opening at this level gets its PLAY card straight away
+	if _current is LobbyScreen:
+		for m in Machines.LIST:
+			if m["playable"] and int(m["unlock_level"]) == level:
+				show_lobby(false)
+				break
 
 
 ## Level progress and what the next levels unlock.
@@ -682,9 +695,14 @@ func _run_debug_args() -> void:
 	if args.has("level") and GameState.backend is LocalBackend: # --level=12 --coins=500000
 		(GameState.backend as LocalBackend).debug_set(int(args["level"]), int(args.get("coins", "0")))
 		await GameState._call("profile", {}, true)
+		if _current is LobbyScreen:
+			show_lobby(false)
+			await get_tree().process_frame
 	if args.has("open"):
 		open_machine(args["open"], false)
 		await get_tree().process_frame
+	if args.has("magma") and _current is MagmaScreen: # --magma=lock|erupt|jackpot|big: the first spin shows it
+		(_current as MagmaScreen).debug_seed = _find_magma_seed(args["magma"], (_current as MagmaScreen).current_bet())
 	if args.has("force_grid") and _current is VoltGridScreen:
 		var g := []
 		for s in args["force_grid"].split(","):
@@ -741,13 +759,13 @@ func _run_debug_args() -> void:
 			await get_tree().process_frame
 		match e[1]:
 			"spin":
-				if _current is VoltGridScreen:
-					(_current as VoltGridScreen).spin()
+				if _current.has_method("spin"):
+					_current.spin()
 			"rules":
-				if _current is VoltGridScreen:
+				if _current.has_method("_show_rules"):
 					for m in find_children("*", "Modal", true, false):
 						m.queue_free()
-					(_current as VoltGridScreen)._show_rules(int(e[2]))
+					_current._show_rules(int(e[2]))
 			"settings":
 				_show_settings()
 			"achievements":
@@ -779,9 +797,9 @@ func _run_debug_args() -> void:
 			"leaderboard":
 				LeaderboardView.open(self)
 			"style":
-				StyleShop.open(self, VoltMath.MACHINE_ID, func(id: String) -> void:
-					if _current is VoltGridScreen:
-						(_current as VoltGridScreen).board.theme_id = id)
+				StyleShop.open(self, _current_machine(), func(id: String) -> void:
+					if _current is VoltGridScreen or _current is MagmaScreen:
+						_current.board.theme_id = id)
 			"levels":
 				_show_levels()
 			"name":
@@ -789,9 +807,9 @@ func _run_debug_args() -> void:
 			"claim_week":
 				LeaderboardView.open_claim(self)
 			"join_board":
-				await GameState.join_board(VoltMath.MACHINE_ID)
-				if _current is VoltGridScreen:
-					(_current as VoltGridScreen)._update_board_bar(true)
+				await GameState.join_board(_current_machine())
+				if _current.has_method("_update_board_bar"):
+					_current._update_board_bar(true)
 			"scroll":
 				var sc := _current.find_children("*", "ScrollContainer", true, false)
 				if not sc.is_empty():
@@ -808,3 +826,40 @@ func _run_debug_args() -> void:
 				print("screenshot: ", e[2])
 	if args.has("quit"):
 		get_tree().quit()
+
+
+func _current_machine() -> String:
+	return MagmaMath.MACHINE_ID if _current is MagmaScreen else VoltMath.MACHINE_ID
+
+
+## Debug: a Magma Vaults seed that shows the asked-for feature at this bet.
+func _find_magma_seed(kind: String, bet: int) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for k in 400000:
+		var sd := rng.randi_range(1, 2147483646)
+		var r := MagmaMath.spin(bet, sd)
+		match kind:
+			"lock":
+				if r["triggered"] and (r["lock"]["frames"] as Array).size() >= 4:
+					return sd
+			"fuse":
+				if r["triggered"]:
+					var fused := false
+					for fr in r["lock"]["frames"]:
+						fused = fused or not (fr["fusions"] as Array).is_empty()
+					if fused:
+						return sd
+			"erupt":
+				if r["erupted"] and not (r["eruption"]["upgraded"] as Array).is_empty():
+					return sd
+			"jackpot":
+				if r["triggered"] and not (r["lock"]["jackpots"] as Array).is_empty():
+					return sd
+			"big":
+				if int(r["total_win"]) >= bet * 40:
+					return sd
+			"ways":
+				if not r["triggered"] and not r["erupted"] and int(r["ways_win"]) >= bet * 3:
+					return sd
+	return 0

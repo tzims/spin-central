@@ -151,6 +151,36 @@ func _init() -> void:
 	# Purchase account token matches the server (values from server/functions/test/tokens.json).
 	check(Economy.account_token("abc") == "2a0782bf-4a72-43c8-a457-cbc1aa0930f1" and Economy.account_token("player-1") == "29f44565-f918-4a78-a4e7-d9f199936a9a", "account token matches server")
 
+	# Magma Vaults: opens at level 5, the same seed always gives the same spin, results stay in bounds.
+	var mp := Economy.new_profile("magma", T0)
+	mp["coins"] = 1000000
+	check(Economy.spin(mp, "magma_vaults", 0, rng, [], T0).get("error") == "machine_locked", "magma locked below level 5")
+	check(Economy.join_board(mp, "magma_vaults").get("error") == "machine_locked", "magma board locked below level 5")
+	mp["level"] = 5
+	var ms := Economy.spin(mp, "magma_vaults", 1, rng, [], T0 + 10)
+	check(ms["ok"] and int(mp["machines"]["magma_vaults"]["spins"]) == 1 and int(mp["machines"]["magma_vaults"]["seed"]) > 0, "magma spin stores spins and seed")
+	check(MagmaMath.spin(250, 12345) == MagmaMath.spin(250, 12345), "magma spins deterministic")
+	var seen_lock := false
+	var seen_erupt := false
+	var bounded := true
+	for k in 6000:
+		var mr := MagmaMath.spin(100, 1 + k * 7919)
+		bounded = bounded and int(mr["total_win"]) <= 100 * MagmaMath.MAX_WIN_X and int(mr["total_win"]) == int(mr["ways_win"]) + int(mr["feature_win"])
+		if mr["triggered"]:
+			seen_lock = true
+			var L: Dictionary = mr["lock"]
+			var filled := 0
+			for t in L["tiers"]:
+				filled += 1 if int(t) > 0 else 0
+			var frames: Array = L["frames"]
+			bounded = bounded and (L["grand"] == (filled == MagmaMath.CELLS)) and (L["grand"] or (not frames.is_empty() and int(frames[-1]["respins"]) == 0))
+		if mr["erupted"]:
+			seen_erupt = true
+	check(bounded, "magma wins add up, stay under the cap, and Grand means a full board")
+	check(seen_lock and seen_erupt, "magma features occur")
+	var jr: Variant = MagmaMath.normalize_result(JSON.parse_string(JSON.stringify(MagmaMath.spin(100, 777))))
+	check(jr == MagmaMath.spin(100, 777), "magma result survives JSON")
+
 	# 18+ date-of-birth check.
 	var today := {"year": 2026, "month": 12, "day": 9}
 	check(AgeCheck.check(2008, 12, 9, today) == "ok", "18 today is allowed")

@@ -1,7 +1,8 @@
 class_name Machines
 extends RefCounted
-## Machine catalogue. Only Volt Grid is playable in the first release; the others are
-## shown locked so players can see what they're levelling towards.
+## Machine catalogue. Volt Grid is open from the start and Magma Vaults at level 5 (the levels
+## are enforced by Economy.MACHINE_LEVEL); the rest are shown locked so players can see what
+## they're levelling towards.
 
 const LIST := [
 	{
@@ -11,14 +12,16 @@ const LIST := [
 		"unlock_level": 1,
 		"playable": true,
 		"color": Color("2ee6cf"),
+		"chips": [["Cluster wins", Color("2ee6cf")], ["Charged cells", Color("9a7cff")], ["Overload bonus", Color("ff4fa3")]],
 	},
 	{
-		"id": "orbit",
-		"name": "ORBIT",
-		"tagline": "Three spinning rings. Line up the spokes.",
+		"id": "magma_vaults",
+		"name": "MAGMA VAULTS",
+		"tagline": "Crack open Vaults of coins. 6 Vaults lock them in for respins.",
 		"unlock_level": 5,
-		"playable": false,
-		"color": Color("7c9cff"),
+		"playable": true,
+		"color": Color("ff7a1a"),
+		"chips": [["1,024 ways", Color("ffc44d")], ["Eruptions", Color("ff7a1a")], ["Vault Lock", Color("ff4d6a")]],
 	},
 	{
 		"id": "prism_split",

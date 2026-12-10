@@ -122,12 +122,18 @@ func _read_config() -> Dictionary:
 # ---------------------------------------------------------------- actions
 
 ## Spends `cost` on the counter right away so the spin feels instant; the backend confirms.
-func spin(machine_id: String, bet_index: int, shown_cost: int, forced_grid: Array = []) -> Dictionary:
+func spin(machine_id: String, bet_index: int, shown_cost: int, forced_grid: Array = [], forced_seed: int = 0) -> Dictionary:
 	display_coins -= shown_cost
 	display_coins_changed.emit(display_coins)
-	var res := await _call("spin", {"machine": machine_id, "bet_index": bet_index, "forced_grid": forced_grid}, false)
+	var args := {"machine": machine_id, "bet_index": bet_index, "forced_grid": forced_grid}
+	if forced_seed > 0:
+		args["forced_seed"] = forced_seed
+	var res := await _call("spin", args, false)
 	if res.get("ok", false):
-		res["spin"] = VoltMath.normalize_result(res["spin"])
+		if machine_id == MagmaMath.MACHINE_ID:
+			res["spin"] = MagmaMath.normalize_result(res["spin"])
+		else:
+			res["spin"] = VoltMath.normalize_result(res["spin"])
 	else:
 		reveal_coins()
 	return res

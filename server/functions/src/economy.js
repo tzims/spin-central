@@ -3,6 +3,7 @@
 // test/parity.test.js replays scenarios recorded from the Godot version and expects identical profiles.
 
 const volt = require('./volt');
+const magma = require('./magma');
 const { toInt, isObj, clamp } = volt;
 
 const VERSION = 3;
@@ -48,6 +49,7 @@ const ACHIEVEMENTS = [
   { id: 'cluster8', reward: 3000 },
   { id: 'mult10', reward: 4000 },
   { id: 'overload', reward: 5000 },
+  { id: 'vaultlock', reward: 5000 },
   { id: 'win50x', reward: 7500 },
   { id: 'spins500', reward: 5000 },
   { id: 'level10', reward: 10000 },
@@ -57,7 +59,9 @@ const ACHIEVEMENTS = [
 // Weekly leaderboards: see economy.gd for the rules in words.
 const MAX_BOARDS = 2;
 const POINTS_PER_TIER = 10;
-const PLAYABLE = ['volt_grid'];
+const PLAYABLE = ['volt_grid', 'magma_vaults'];
+const MACHINE_LEVEL = { volt_grid: 1, magma_vaults: 5 };
+const machineLevel = (id) => (Object.prototype.hasOwnProperty.call(MACHINE_LEVEL, id) ? MACHINE_LEVEL[id] : 999);
 const BOARD_REWARDS = [
   { id: 'first', text: '#1', coins: 250000, xp: 10000 },
   { id: 'top5', text: '#2 to #5', coins: 100000, xp: 5000 },
@@ -306,6 +310,10 @@ function sanitizeProfile(d, uid, now) {
     }
     p.machines[volt.MACHINE_ID] = m;
   }
+  if (isObj(d.machines) && isObj(d.machines[magma.MACHINE_ID])) {
+    const msrc = d.machines[magma.MACHINE_ID];
+    p.machines[magma.MACHINE_ID] = { spins: Math.max(0, toInt(msrc.spins ?? 0)), seed: clamp(toInt(msrc.seed ?? 0), 0, 2147483646) };
+  }
   if (isObj(d.stats)) for (const k of Object.keys(p.stats)) p.stats[k] = Math.max(0, toInt(d.stats[k] ?? 0));
   if (isObj(d.weekly)) p.weekly = { week: toInt(d.weekly.week ?? 0), boards: sanitizeBoards(d.weekly.boards) };
   if (isObj(d.last_week)) p.last_week = { week: toInt(d.last_week.week ?? -1), boards: sanitizeBoards(d.last_week.boards), claimed: Boolean(d.last_week.claimed ?? true) };
@@ -401,6 +409,7 @@ function addXp(p, amount, res) {
 
 function joinBoard(p, machineId) {
   if (!PLAYABLE.includes(machineId)) return error('unknown_machine');
+  if (p.level < machineLevel(machineId)) return error('machine_locked');
   const boards = p.weekly.boards;
   if (!Object.prototype.hasOwnProperty.call(boards, machineId)) {
     if (Object.keys(boards).length >= MAX_BOARDS) return error('board_limit');
@@ -557,22 +566,34 @@ function grantPurchase(p, productId) {
 
 // ---------------------------------------------------------------- spin
 
-function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
-  if (machineId !== volt.MACHINE_ID) return error('unknown_machine');
+// forcedGrid (Volt Grid) and forcedSeed (Magma Vaults) are only for tests: the server never passes them.
+function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0) {
+  if (!PLAYABLE.includes(machineId)) return error('unknown_machine');
+  if (p.level < machineLevel(machineId)) return error('machine_locked');
   if (!Number.isInteger(betIndex) || betIndex < 0 || betIndex >= volt.BETS.length) return error('bad_bet');
   if (betIndex > unlockedBetIndex(p.level, masteryLevel(machineSpins(p, machineId)))) return error('bet_locked');
   const bet = volt.BETS[betIndex];
-  if (!isObj(p.machines[machineId])) p.machines[machineId] = { bets: {}, grid: [], spins: 0 };
-  const m = p.machines[machineId];
-  const key = String(bet);
-  const state = volt.sanitizeState(m.bets[key]);
-  if (state.free_spins === 0 && p.coins < bet) return error('not_enough_coins');
-
-  const r = volt.spin(bet, state, randInt, forcedGrid);
+  let r;
+  if (machineId === magma.MACHINE_ID) {
+    if (!isObj(p.machines[machineId])) p.machines[machineId] = { spins: 0, seed: 0 };
+    const mm = p.machines[machineId];
+    if (p.coins < bet) return error('not_enough_coins');
+    const seed = forcedSeed > 0 ? forcedSeed : randInt(2147483646) + 1;
+    r = magma.spin(bet, seed);
+    mm.seed = seed;
+    mm.spins = toInt(mm.spins ?? 0) + 1;
+  } else {
+    if (!isObj(p.machines[machineId])) p.machines[machineId] = { bets: {}, grid: [], spins: 0 };
+    const m = p.machines[machineId];
+    const key = String(bet);
+    const state = volt.sanitizeState(m.bets[key]);
+    if (state.free_spins === 0 && p.coins < bet) return error('not_enough_coins');
+    r = volt.spin(bet, state, randInt, forcedGrid);
+    m.bets[key] = r.state;
+    m.grid = r.grid;
+    m.spins = toInt(m.spins ?? 0) + 1;
+  }
   const total = r.total_win;
-  m.bets[key] = r.state;
-  m.grid = r.grid;
-  m.spins = toInt(m.spins ?? 0) + 1;
   p.coins = p.coins - r.cost + total;
 
   const res = result();
@@ -596,7 +617,8 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
   let hasWild = false;
   let maxSize = 0;
   let maxMult = 0;
-  for (const cl of r.clusters) {
+  const clusters = r.clusters || [];
+  for (const cl of clusters) {
     maxSize = Math.max(maxSize, cl.cells.length);
     maxMult = Math.max(maxMult, cl.multiplier);
     for (const i of cl.cells) {
@@ -613,9 +635,9 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
     switch (t.kind) {
       case 'spins': gain = 1; break;
       case 'wins': gain = total > 0 ? 1 : 0; break;
-      case 'cluster': for (const cl of r.clusters) if (cl.cells.length >= param) gain += 1; break;
-      case 'multiplier': for (const cl of r.clusters) if (cl.multiplier >= param) gain += 1; break;
-      case 'cores': gain = toInt(r.wilds); break;
+      case 'cluster': for (const cl of clusters) if (cl.cells.length >= param) gain += 1; break;
+      case 'multiplier': for (const cl of clusters) if (cl.multiplier >= param) gain += 1; break;
+      case 'cores': gain = toInt(r.wilds ?? 0); break;
       case 'wild': gain = hasWild ? 1 : 0; break;
       case 'bigwin': gain = total >= bet * param ? 1 : 0; break;
       case 'overload': gain = r.triggered ? 1 : 0; break;
@@ -629,7 +651,7 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
   if (total > 0) grant(p, 'first_win', res);
   if (maxSize >= 8) grant(p, 'cluster8', res);
   if (maxMult >= 10) grant(p, 'mult10', res);
-  if (r.triggered) grant(p, 'overload', res);
+  if (r.triggered) grant(p, machineId === magma.MACHINE_ID ? 'vaultlock' : 'overload', res);
   if (total >= bet * 50) grant(p, 'win50x', res);
   if (stats.spins >= 500) grant(p, 'spins500', res);
   if (p.level >= 10) grant(p, 'level10', res);
@@ -645,7 +667,8 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
     case 'spin': {
       const forced = allowForcedGrid && Array.isArray(args.forced_grid) ? volt.sanitizeGrid(args.forced_grid) : [];
       const betIndex = typeof args.bet_index === 'number' ? toInt(args.bet_index) : -1;
-      return spin(p, String(args.machine ?? ''), betIndex, randInt, forced, now);
+      const forcedSeed = allowForcedGrid && typeof args.forced_seed === 'number' ? toInt(args.forced_seed) : 0;
+      return spin(p, String(args.machine ?? ''), betIndex, randInt, forced, now, forcedSeed);
     }
     case 'claim_daily':
       return claimDaily(p, now);
@@ -665,7 +688,7 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
 }
 
 module.exports = {
-  MAX_BOARDS, POINTS_PER_TIER, PLAYABLE, BOARD_REWARDS, RIVALS_MAX, REAL_PLAYERS_TARGET, COSMETICS, MASTERY_SPINS,
+  MAX_BOARDS, POINTS_PER_TIER, PLAYABLE, MACHINE_LEVEL, machineLevel, BOARD_REWARDS, RIVALS_MAX, REAL_PLAYERS_TARGET, COSMETICS, MASTERY_SPINS,
   ukOffset, weekStartsAt, weekEndsAt, masteryLevel, machineSpins, pointsForBet, rewardTier, checkName, nameKey,
   rivalCount, rivals, rivalPoints, joinBoard, claimWeek, buyCosmetic, equipCosmetic, setName, NAME_COOLDOWN_SEC,
   REFERRAL_BONUS, REFERRAL_CAP, REFERRAL_WINDOW_DAYS, REF_CODE_LEN, REF_CODE_CHARS, isRefCode,

@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const volt = require('../src/volt');
+const magma = require('../src/magma');
 const economy = require('../src/economy');
 
 const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, 'vectors.json'), 'utf8'));
@@ -22,6 +23,19 @@ test('Volt Grid spins match the game', () => {
   }
 });
 
+test('Magma Vaults spins match the game, features included', () => {
+  assert.ok(vectors.magma.length > 400);
+  let locks = 0;
+  let erupts = 0;
+  for (const [i, v] of vectors.magma.entries()) {
+    const out = magma.spin(v.bet, v.seed);
+    assert.deepEqual(norm(out), norm(v.output), `magma case ${i} (seed ${v.seed})`);
+    if (out.triggered) locks += 1;
+    if (out.erupted) erupts += 1;
+  }
+  assert.ok(locks >= 150 && erupts >= 150);
+});
+
 test('economy scenarios match the game step by step', () => {
   for (const sc of vectors.economy) {
     let p = economy.sanitizeProfile(null, sc.uid, sc.start);
@@ -29,6 +43,9 @@ test('economy scenarios match the game step by step', () => {
       let res;
       if (step.action === 'set_coins') {
         p.coins = step.args.coins;
+        res = { ok: true };
+      } else if (step.action === 'set_level') {
+        p.level = step.args.level;
         res = { ok: true };
       } else if (step.action === 'ad') {
         res = economy.grantAdReward(p, step.now);
