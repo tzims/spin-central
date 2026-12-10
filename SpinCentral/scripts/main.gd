@@ -87,6 +87,12 @@ func _ready() -> void:
 	get_tree().create_timer(0.25).timeout.connect(func() -> void: SymbolBake.bake(self))
 	if OS.is_debug_build() and OS.get_cmdline_user_args().has("--no_pace"):
 		_pace = false
+	if OS.is_debug_build():
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--loading_shot="): # test builds: a picture of the loading screen
+				get_tree().create_timer(1.4).timeout.connect(func() -> void:
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png(a.substr(15)))
 	theme = UIKit.make_theme()
 	_bg = ColorRect.new()
 	_bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -138,22 +144,30 @@ func _ready() -> void:
 		GameState.signed_in.connect(_on_signed_in)
 
 
+## The loading screen: logo, progress and tips while the game signs in and gets ready.
 func _show_connecting(failed: bool = false) -> void:
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 20)
-	box.add_child(UIKit.glow(UIKit.label("SPIN CENTRAL", 64, UIKit.TEXT, 900, HORIZONTAL_ALIGNMENT_CENTER), UIKit.PURPLE, 22))
+	var loading := _current as LoadingScreen
+	if loading == null:
+		loading = LoadingScreen.new()
+		_top_bar.visible = false
+		var args := OS.get_cmdline_user_args() if OS.is_debug_build() else PackedStringArray()
+		for a in args:
+			if a.begins_with("--profile=") and not args.has("--slow_load"):
+				loading.min_time = 0.5 # test runs don't wait to read the tips
+		loading.signed_in = GameState.is_ready
+		loading.done.connect(_enter_home)
+		_swap(loading, 1, false)
 	if failed:
-		box.add_child(UIKit.label("Can't connect right now.", 28, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER))
-		var retry := UIKit.button("Try again", 30, true, UIKit.PINK)
-		retry.size_flags_horizontal = SIZE_SHRINK_CENTER
-		retry.pressed.connect(func() -> void:
-			_show_connecting()
-			GameState.start())
-		box.add_child(retry)
-	else:
-		box.add_child(UIKit.label("Connecting…", 28, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER))
-	_swap(box, 1, false)
+		loading.show_failed(func() -> void: GameState.start())
+
+
+func _enter_home() -> void:
+	_top_bar.visible = true
+	_top_bar.modulate.a = 0.0
+	create_tween().tween_property(_top_bar, "modulate:a", 1.0, 0.35)
+	show_lobby(true)
+	_run_debug_args()
+	_maybe_prompt_name()
 
 
 ## First launch (online only): offer the phone link for friend bonuses and the offers opt-in.
@@ -190,10 +204,10 @@ func _on_signed_in(ok: bool) -> void:
 	_coin_shown = GameState.display_coins
 	_coin_label.text = UIKit.fmt(GameState.display_coins)
 	_on_xp(GameState.level, GameState.xp, Economy.xp_needed(GameState.level))
-	if not (_current is LobbyScreen or _current is VoltGridScreen or _current is MagmaScreen):
-		show_lobby(false)
-		_run_debug_args()
-		_maybe_prompt_name()
+	if _current is LoadingScreen:
+		(_current as LoadingScreen).signed_in = true # it moves on to the home screen when it's ready
+	elif not (_current is HomeScreen or _current is VoltGridScreen or _current is MagmaScreen):
+		_enter_home()
 
 
 ## First launch: choose a username for the leaderboards (can't be skipped), then the phone offer.
@@ -304,12 +318,17 @@ func _build_top_bar() -> Control:
 
 # ---------------------------------------------------------------- navigation
 
+## The home screen (five swipeable pages). Coming back from a machine returns to the page the
+## player left from.
 func show_lobby(animate: bool = true) -> void:
 	set_parallax(0.0)
-	var lobby := LobbyScreen.new()
-	lobby.machine_selected.connect(open_machine)
 	Sfx.music("lobby")
-	_swap(lobby, -1, animate)
+	_swap(HomeScreen.new(), -1, animate)
+
+
+## Bottom inset (home indicator) in viewport pixels, for bars that reach the screen's edge.
+func safe_bottom() -> float:
+	return _safe_area_margins().y
 
 
 func open_machine(id: String, animate: bool = true) -> void:
@@ -329,23 +348,25 @@ func open_machine(id: String, animate: bool = true) -> void:
 			_swap(mv, 1, animate)
 
 
-## Profile, Friends and Club pages (back returns to the lobby).
+## Opens one of the home screen's pages (or a section of one): profile/customise, achievements,
+## friends, club, rewards, library, play.
 func open_page(name: String, animate: bool = true) -> void:
 	if not GameState.is_ready:
 		return
-	var page: Page
-	match name:
-		"profile":
-			page = ProfilePage.new()
-		"friends":
-			page = FriendsPage.new()
-		"club":
-			page = ClubPage.new()
-		_:
-			return
-	page.back_requested.connect(show_lobby)
-	Sfx.music("lobby")
-	_swap(page, 1, animate)
+	if not _current is HomeScreen:
+		show_lobby(animate)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	(_current as HomeScreen).open_section(name)
+
+
+## Test builds: hear every sound's styles and pick one for each.
+func open_sound_lab(animate: bool = true) -> void:
+	var lab := SoundLab.new()
+	lab.back_requested.connect(func() -> void:
+		Sfx.stop_preview()
+		show_lobby())
+	_swap(lab, 1, animate)
 
 
 func _swap(screen: Control, dir: int, animate: bool) -> void:
@@ -407,11 +428,9 @@ func _on_level_up(level: int) -> void:
 	b.tween_property(_level_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	LevelUpFx.show_level(self, level, level_unlocks(level))
 	# a machine opening at this level gets its PLAY card straight away
-	if _current is LobbyScreen:
-		for m in Machines.LIST:
-			if m["playable"] and int(m["unlock_level"]) == level:
-				show_lobby(false)
-				break
+	if _current is HomeScreen:
+		for id in ["play", "library", "customise"]:
+			(_current as HomeScreen).refresh(id)
 
 
 ## Level progress and what the next levels unlock.
@@ -621,6 +640,12 @@ func _show_settings() -> void:
 		m.close()
 		_show_achievements())
 	m.content.add_child(ach)
+	if OS.is_debug_build():
+		var lab := UIKit.button("Sound Lab (test builds)", 24, false, UIKit.CYAN)
+		lab.pressed.connect(func() -> void:
+			m.close()
+			open_sound_lab())
+		m.content.add_child(lab)
 	m.content.add_child(_toggle_row("Music", "music"))
 	m.content.add_child(_toggle_row("Sound effects", "sound"))
 	m.content.add_child(_toggle_row("Haptics", "haptics"))
@@ -641,7 +666,7 @@ func _x100(v: int) -> String:
 
 
 func _show_achievements() -> void:
-	open_page("profile")
+	open_page("achievements")
 
 
 func _confirm_delete() -> void:
@@ -730,16 +755,24 @@ func _debug_ui(what: String) -> void:
 			_on_level_up(int(parts[1]) if parts.size() > 1 else GameState.level + 1)
 		"page":
 			open_page(parts[1], false)
+		"home":
+			if _current is HomeScreen:
+				(_current as HomeScreen).go_tab(int(parts[1]) if parts[1].is_valid_int() else parts[1], false)
 		"tab":
-			if _current is Page:
-				(_current as Page)._tab_buttons[int(parts[1])].pressed.emit()
+			var tp := _debug_page()
+			if tp:
+				tp._tab_buttons[int(parts[1])].pressed.emit()
 		"banner":
 			BannerEditor.open(self)
+		"soundlab":
+			SoundLab.index = int(parts[1]) if parts.size() > 1 else 0
+			open_sound_lab(false)
 		"badge":
 			ProfilePage.show_badge(self, parts[1])
 		"scroll":
-			if _current is Page:
-				(_current as Page)._scroll.scroll_vertical = int(parts[1])
+			var sp := _debug_page()
+			if sp:
+				sp._scroll.scroll_vertical = int(parts[1])
 		"give", "spins", "tokens", "lastspinoff":
 			# offline test profiles only: give badges / machine spins / tokens so screens have content
 			if GameState.online or not "_profile" in GameState.backend:
@@ -804,7 +837,7 @@ func _run_debug_args() -> void:
 	if args.has("level") and GameState.backend is LocalBackend: # --level=12 --coins=500000
 		(GameState.backend as LocalBackend).debug_set(int(args["level"]), int(args.get("coins", "0")))
 		await GameState._call("profile", {}, true)
-		if _current is LobbyScreen:
+		if _current is HomeScreen:
 			show_lobby(false)
 			await get_tree().process_frame
 	if args.has("open"):
@@ -1006,6 +1039,19 @@ func _measure_frames(from_s: float, to_s: float, label: String, t0: int) -> void
 		avg += v / n
 	print("FRAMES %s: n=%d avg=%.2fms p95=%.2fms max=%.2fms | render cpu=%.2fms gpu=%.2fms scripts~%.2fms draw_calls=%d objects=%d" % [label, ms.size(), avg, ms[int(ms.size() * 0.95)], ms[-1], cpu / n, gpu / n, proc / n,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_COUNT)])
+
+
+## Debug: the Page in view (a home screen page, or a full-screen one).
+func _debug_page() -> Page:
+	if _current is Page:
+		return _current as Page
+	if _current is HomeScreen:
+		var hp := (_current as HomeScreen).page((_current as HomeScreen).pager.index)
+		if hp is Page:
+			return hp as Page
+		if hp is SocialTab:
+			return (hp as SocialTab)._page
+	return null
 
 
 func _current_machine() -> String:

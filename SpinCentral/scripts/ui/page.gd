@@ -1,12 +1,15 @@
 class_name Page
 extends Control
-## A full screen opened from the lobby (Profile, Friends, Club): a header with a back button,
-## optional tabs, and a scrolling body. Subclasses fill `body` in build().
+## A full screen: a header (with a back button unless it's one of the home screen's pages),
+## an optional `top` area, optional tabs, and a scrolling body. Subclasses fill `body` in build().
 
 signal back_requested
 
 var title := ""
+var embedded := false ## a home screen page: no back button
+var title_control: Control ## shown instead of the title text when set
 var body: VBoxContainer
+var top: VBoxContainer
 var header_right: HBoxContainer
 var _scroll: ScrollContainer
 var _tabs: HBoxContainer
@@ -21,15 +24,23 @@ func _ready() -> void:
 	add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
-	var back := IconButton.new("back", 64)
-	back.pressed.connect(func() -> void: back_requested.emit())
-	head.add_child(back)
-	head.add_child(UIKit.label(title, 40, UIKit.TEXT, 900))
+	if not embedded:
+		var back := IconButton.new("back", 64)
+		back.pressed.connect(func() -> void: back_requested.emit())
+		head.add_child(back)
+	if title_control:
+		head.add_child(title_control)
+	else:
+		head.add_child(UIKit.glow(UIKit.label(title, 40, UIKit.TEXT, 900), UIKit.CYAN, 6) if embedded else UIKit.label(title, 40, UIKit.TEXT, 900))
 	head.add_child(UIKit.spacer())
 	header_right = HBoxContainer.new()
 	header_right.add_theme_constant_override("separation", 10)
 	head.add_child(header_right)
+	head.custom_minimum_size.y = 64
 	v.add_child(head)
+	top = VBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	v.add_child(top)
 	_tabs = HBoxContainer.new()
 	_tabs.add_theme_constant_override("separation", 8)
 	_tabs.visible = false
@@ -60,9 +71,18 @@ func set_tabs(names: Array, on_select: Callable, start: int = 0) -> void:
 	_tab_buttons.clear()
 	_tabs.visible = true
 	for i in names.size():
-		var b := UIKit.button(String(names[i]), 22, false, UIKit.CYAN)
+		var many := names.size() >= 5 # five tabs only fit with smaller text
+		var b := UIKit.button(String(names[i]), 18 if many else 22, false, UIKit.CYAN)
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 62
+		b.clip_text = many
+		if many:
+			b.add_theme_constant_override("h_separation", 0)
+			for s in ["normal", "hover", "pressed", "disabled", "focus"]:
+				var sb := b.get_theme_stylebox(s).duplicate() as StyleBox
+				sb.content_margin_left = 4
+				sb.content_margin_right = 4
+				b.add_theme_stylebox_override(s, sb)
 		b.pressed.connect(func() -> void:
 			if tab != i:
 				_select(i, on_select))
@@ -77,7 +97,11 @@ func _select(i: int, on_select: Callable) -> void:
 		var on := k == i
 		var fresh := UIKit.button(_tab_buttons[k].text, 22, on, UIKit.CYAN)
 		for s in ["normal", "hover", "pressed"]:
-			_tab_buttons[k].add_theme_stylebox_override(s, fresh.get_theme_stylebox(s))
+			var sb := fresh.get_theme_stylebox(s).duplicate() as StyleBox
+			if _tab_buttons[k].clip_text:
+				sb.content_margin_left = 4
+				sb.content_margin_right = 4
+			_tab_buttons[k].add_theme_stylebox_override(s, sb)
 		_tab_buttons[k].add_theme_color_override("font_color", UIKit.BG_DEEP if on else UIKit.TEXT)
 		_tab_buttons[k].add_theme_color_override("font_hover_color", UIKit.BG_DEEP if on else UIKit.TEXT)
 		fresh.free()
@@ -151,13 +175,27 @@ static func small_button(text: String, col: Color, primary: bool = true, width: 
 	return b
 
 
-## Makes any control tappable (with the lift effect).
+## Makes any control tappable (with the lift effect). The tap counts when the finger lifts
+## without having moved, so scrolling or swiping across it never opens it by accident.
 static func tappable(c: Control, on_tap: Callable) -> void:
 	UIKit.lift(c)
+	var st := {"down": false, "at": Vector2.ZERO}
 	c.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			Sfx.play("click")
-			on_tap.call())
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				st["down"] = true
+				st["at"] = e.global_position
+			elif st["down"]:
+				st["down"] = false
+				if e.global_position.distance_to(st["at"]) < TAP_SLOP and c.get_global_rect().has_point(e.global_position):
+					Sfx.play("click")
+					on_tap.call()
+		elif e is InputEventMouseMotion and st["down"]:
+			if e.global_position.distance_to(st["at"]) > TAP_SLOP:
+				st["down"] = false)
+
+
+const TAP_SLOP := 24.0
 
 
 static func time_ago(t: int) -> String:

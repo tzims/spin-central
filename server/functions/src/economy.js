@@ -111,7 +111,25 @@ const BANNERS = [
   { id: 'legend', level: 1, club_rank: 6 },
 ];
 const BANNER_BADGES = 3;
-
+// Avatar frames and titles on the banner: same unlock rules as backgrounds, plus mastery [machine, level].
+const FRAMES = [
+  { id: 'basic', level: 1 }, { id: 'neon', level: 4 }, { id: 'gold', level: 10 }, { id: 'frost', level: 18 },
+  { id: 'volt', level: 1, mastery: ['volt_grid', 5] }, { id: 'flame', level: 1, mastery: ['magma_vaults', 5] },
+  { id: 'crown', level: 1, achievement: 'level25' }, { id: 'diamond', level: 1, achievement: 'win250x' },
+  { id: 'club', level: 1, club_rank: 3 }, { id: 'halo', level: 1, club_rank: 6 },
+];
+const TITLES = [
+  { id: 'newcomer', level: 1 }, { id: 'spinner', level: 3 }, { id: 'regular', level: 8 }, { id: 'high_roller', level: 15 },
+  { id: 'veteran', level: 30 }, { id: 'living_legend', level: 50 },
+  { id: 'lucky', level: 1, achievement: 'first_win' }, { id: 'sparky', level: 1, achievement: 'overload' },
+  { id: 'safecracker', level: 1, achievement: 'vaultlock' }, { id: 'jackpot', level: 1, achievement: 'win250x' },
+  { id: 'big_shot', level: 1, achievement: 'win1000x' }, { id: 'millionaire', level: 1, achievement: 'won1m' },
+  { id: 'tycoon', level: 1, achievement: 'won25m' }, { id: 'devoted', level: 1, achievement: 'streak30' },
+  { id: 'collector', level: 1, achievement: 'styles5' }, { id: 'generous', level: 1, achievement: 'gift100' },
+  { id: 'team_player', level: 1, achievement: 'club_join' }, { id: 'champion', level: 1, achievement: 'spinoff1' },
+  { id: 'dynasty', level: 1, achievement: 'spinoff10' },
+  { id: 'volt_master', level: 1, mastery: ['volt_grid', 10] }, { id: 'vault_master', level: 1, mastery: ['magma_vaults', 10] },
+];
 const MASTERY_REWARDS = [
   { coins: 0, tokens: 0 }, { coins: 5000, tokens: 0 }, { coins: 10000, tokens: 5 }, { coins: 20000, tokens: 0 },
   { coins: 35000, tokens: 10 }, { coins: 50000, tokens: 0 }, { coins: 75000, tokens: 15 }, { coins: 110000, tokens: 0 },
@@ -135,7 +153,9 @@ const FRIENDS_MAX = 50;
 // Clubs and the weekly Club Spinoff (see economy.gd).
 const CLUB_MAX = 20;
 const CLUB_CREATE_COST = 50000;
-const CLUB_CREATE_LEVEL = 5;
+// Clubs open at this level, for joining and for starting one.
+const CLUB_LEVEL = 10;
+const CLUB_CREATE_LEVEL = CLUB_LEVEL;
 const CLUB_REJOIN_SEC = 86400;
 const SPINOFF_DAILY_CAP = 400;
 const SPINOFF_WIN = { coins: 30000, xp: 1500 };
@@ -358,9 +378,16 @@ function rollWeekly(uid, week, inClub) {
 const banner = (id) => BANNERS.find((b) => b.id === id) || null;
 
 function bannerUnlocked(p, id) {
-  const b = banner(id);
-  if (!b || p.level < b.level) return false;
+  return lookUnlocked(p, banner(id));
+}
+
+const findLook = (list, id) => list.find((x) => x.id === id) || null;
+
+// Whether a banner background, frame or title is open to this player.
+function lookUnlocked(p, b) {
+  if (!b || p.level < (b.level ?? 1)) return false;
   if (b.achievement && !p.achievements.includes(b.achievement)) return false;
+  if (b.mastery && masteryLevel(machineSpins(p, b.mastery[0])) < b.mastery[1]) return false;
   return (b.club_rank ?? 0) <= p.club.best_rank;
 }
 
@@ -413,7 +440,7 @@ function newProfile(uid, now) {
     ads: { day: -1, count: 0 },
     purchases: { count: 0, coins: 0 },
     social: newSocial(),
-    banner: { bg: 'night', badges: [] },
+    banner: { bg: 'night', badges: [], frame: 'basic', title: 'newcomer' },
     mastery: {},
     tokens: {},
     weekly_missions: { week: -1, list: [] },
@@ -532,6 +559,10 @@ function sanitizeProfile(d, uid, now) {
         if (typeof a === 'string' && p.achievements.includes(a) && !p.banner.badges.includes(a) && p.banner.badges.length < BANNER_BADGES) p.banner.badges.push(a);
       }
     }
+    const fr = str(d.banner.frame, 24);
+    if (findLook(FRAMES, fr)) p.banner.frame = fr;
+    const ti = str(d.banner.title, 24);
+    if (findLook(TITLES, ti)) p.banner.title = ti;
   }
   if (isObj(d.mastery)) {
     for (const mid of PLAYABLE) {
@@ -691,7 +722,8 @@ function buyCosmetic(p, id) {
   return res;
 }
 
-function setBanner(p, bg, badges) {
+// frame / title: '' keeps the current one.
+function setBanner(p, bg, badges, frame = '', title = '') {
   if (!banner(bg)) return error('unknown_banner');
   if (!bannerUnlocked(p, bg)) return error('banner_locked');
   if (!Array.isArray(badges) || badges.length > BANNER_BADGES) return error('bad_badges');
@@ -700,7 +732,17 @@ function setBanner(p, bg, badges) {
     if (typeof a !== 'string' || !p.achievements.includes(a) || list.includes(a)) return error('bad_badges');
     list.push(a);
   }
-  p.banner = { bg, badges: list };
+  const curFrame = p.banner.frame ?? 'basic';
+  const curTitle = p.banner.title ?? 'newcomer';
+  if (frame === '') frame = curFrame;
+  if (title === '') title = curTitle;
+  const fr = findLook(FRAMES, frame);
+  if (!fr) return error('unknown_frame');
+  if (frame !== curFrame && !lookUnlocked(p, fr)) return error('frame_locked');
+  const ti = findLook(TITLES, title);
+  if (!ti) return error('unknown_title');
+  if (title !== curTitle && !lookUnlocked(p, ti)) return error('title_locked');
+  p.banner = { bg, badges: list, frame, title };
   return result();
 }
 
@@ -1081,7 +1123,7 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
     case 'equip_cosmetic':
       return equipCosmetic(p, String(args.machine ?? ''), String(args.id ?? ''));
     case 'set_banner':
-      return setBanner(p, String(args.bg ?? ''), args.badges);
+      return setBanner(p, String(args.bg ?? ''), args.badges, str(args.frame, 24), str(args.title, 24));
     case 'claim_mastery':
       return claimMastery(p, String(args.machine ?? ''), isNum(args.level) ? toInt(args.level) : 0, String(args.challenge ?? ''));
     default:
@@ -1096,7 +1138,7 @@ module.exports = {
   STARTING_COINS, DAY_SEC, DAILY_REWARDS, stableHash, dayOf, weekOf, xpNeeded, unlockedBetIndex, guestName,
   rollMissions, newProfile, sanitizeProfile, refresh, dailyStatus, claimDaily, claimMission, claimTopup,
   topupSecondsLeft, spin, handle, AD_REWARD, AD_DAILY_CAP, PRODUCTS, product, adsLeft, grantAdReward, grantPurchase,
-  ACHIEVEMENTS, BANNERS, CLUB_RANKS, CLUB_MAX, CLUB_CREATE_COST, CLUB_CREATE_LEVEL, CLUB_REJOIN_SEC, CLUB_XP_WIN, CLUB_XP_TAKE_PART,
+  ACHIEVEMENTS, BANNERS, FRAMES, TITLES, CLUB_RANKS, CLUB_MAX, CLUB_CREATE_COST, CLUB_CREATE_LEVEL, CLUB_LEVEL, CLUB_REJOIN_SEC, CLUB_XP_WIN, CLUB_XP_TAKE_PART,
   SPINOFF_DAILY_CAP, GIFT_AMOUNT, GIFT_SEND_CAP, GIFT_OPEN_CAP, FRIENDS_MAX, BLOCKED_WORDS, isClubId, newClubInfo, clubRank,
   grant, checkAchievements, bumpMissions, giftCheck, sendGift, openGifts, claimSpinoff, rollWeekly, bannerUnlocked, achievement,
 };

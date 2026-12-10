@@ -131,6 +131,43 @@ const BANNERS := [
 	{"id": "legend", "name": "Legend", "level": 1, "club_rank": 6},
 ]
 const BANNER_BADGES := 3
+## Avatar frames and titles on the banner. They open the same ways as backgrounds: a level, an
+## achievement, a club rank, or mastery on a machine ("mastery": [machine, level]).
+const FRAMES := [
+	{"id": "basic", "name": "Level Ring", "level": 1},
+	{"id": "neon", "name": "Neon", "level": 4},
+	{"id": "gold", "name": "Gold Leaf", "level": 10},
+	{"id": "frost", "name": "Frostbite", "level": 18},
+	{"id": "volt", "name": "Live Wire", "level": 1, "mastery": ["volt_grid", 5]},
+	{"id": "flame", "name": "Eruption", "level": 1, "mastery": ["magma_vaults", 5]},
+	{"id": "crown", "name": "Crowned", "level": 1, "achievement": "level25"},
+	{"id": "diamond", "name": "Diamond", "level": 1, "achievement": "win250x"},
+	{"id": "club", "name": "Club Shield", "level": 1, "club_rank": 3},
+	{"id": "halo", "name": "Legend Halo", "level": 1, "club_rank": 6},
+]
+const TITLES := [
+	{"id": "newcomer", "name": "Newcomer", "level": 1},
+	{"id": "spinner", "name": "Spinner", "level": 3},
+	{"id": "regular", "name": "Regular", "level": 8},
+	{"id": "high_roller", "name": "High Roller", "level": 15},
+	{"id": "veteran", "name": "Veteran", "level": 30},
+	{"id": "living_legend", "name": "Living Legend", "level": 50},
+	{"id": "lucky", "name": "Lucky Charm", "level": 1, "achievement": "first_win"},
+	{"id": "sparky", "name": "Overloaded", "level": 1, "achievement": "overload"},
+	{"id": "safecracker", "name": "Safecracker", "level": 1, "achievement": "vaultlock"},
+	{"id": "jackpot", "name": "Jackpot Hunter", "level": 1, "achievement": "win250x"},
+	{"id": "big_shot", "name": "Big Shot", "level": 1, "achievement": "win1000x"},
+	{"id": "millionaire", "name": "Millionaire", "level": 1, "achievement": "won1m"},
+	{"id": "tycoon", "name": "Tycoon", "level": 1, "achievement": "won25m"},
+	{"id": "devoted", "name": "Devoted", "level": 1, "achievement": "streak30"},
+	{"id": "collector", "name": "Collector", "level": 1, "achievement": "styles5"},
+	{"id": "generous", "name": "Big Heart", "level": 1, "achievement": "gift100"},
+	{"id": "team_player", "name": "Team Player", "level": 1, "achievement": "club_join"},
+	{"id": "champion", "name": "Spinoff Champ", "level": 1, "achievement": "spinoff1"},
+	{"id": "dynasty", "name": "Dynasty", "level": 1, "achievement": "spinoff10"},
+	{"id": "volt_master", "name": "Volt Master", "level": 1, "mastery": ["volt_grid", 10]},
+	{"id": "vault_master", "name": "Vault Master", "level": 1, "mastery": ["magma_vaults", 10]},
+]
 
 ## ---- Machine mastery rewards. Each mastery level (spins played on a machine, MASTERY_SPINS) pays
 ## once when claimed; free-spin tokens play one spin on that machine at no cost.
@@ -163,7 +200,9 @@ const FRIENDS_MAX := 50
 ## day, so the club that plays most (not the luckiest or the biggest spender) wins the week.
 const CLUB_MAX := 20
 const CLUB_CREATE_COST := 50000
-const CLUB_CREATE_LEVEL := 5
+## Clubs open at this level, for joining and for starting one.
+const CLUB_LEVEL := 10
+const CLUB_CREATE_LEVEL := CLUB_LEVEL
 const CLUB_REJOIN_SEC := 86400 ## wait after leaving a club before joining another
 const SPINOFF_DAILY_CAP := 400
 const SPINOFF_WIN := {"coins": 30000, "xp": 1500}
@@ -481,10 +520,23 @@ static func banner(id: String) -> Dictionary:
 
 
 static func banner_unlocked(p: Dictionary, id: String) -> bool:
-	var b := banner(id)
-	if b.is_empty() or int(p["level"]) < int(b["level"]):
+	return look_unlocked(p, banner(id))
+
+
+static func find_look(list: Array, id: String) -> Dictionary:
+	for x in list:
+		if x["id"] == id:
+			return x
+	return {}
+
+
+## Whether a banner background, frame or title is open to this player.
+static func look_unlocked(p: Dictionary, b: Dictionary) -> bool:
+	if b.is_empty() or int(p["level"]) < int(b.get("level", 1)):
 		return false
 	if b.has("achievement") and not p["achievements"].has(b["achievement"]):
+		return false
+	if b.has("mastery") and mastery_level(machine_spins(p, String(b["mastery"][0]))) < int(b["mastery"][1]):
 		return false
 	return int(b.get("club_rank", 0)) <= int(p["club"]["best_rank"])
 
@@ -567,7 +619,7 @@ static func new_profile(uid: String, now: int) -> Dictionary:
 		"ads": {"day": -1, "count": 0},
 		"purchases": {"count": 0, "coins": 0},
 		"social": new_social(),
-		"banner": {"bg": "night", "badges": []},
+		"banner": {"bg": "night", "badges": [], "frame": "basic", "title": "newcomer"},
 		"mastery": {},
 		"tokens": {},
 		"weekly_missions": {"week": -1, "list": []},
@@ -713,6 +765,12 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 			for a in bn["badges"]:
 				if typeof(a) == TYPE_STRING and p["achievements"].has(a) and not p["banner"]["badges"].has(a) and p["banner"]["badges"].size() < BANNER_BADGES:
 					p["banner"]["badges"].append(a)
+		var fr := _str(bn.get("frame"), 24)
+		if not find_look(FRAMES, fr).is_empty():
+			p["banner"]["frame"] = fr
+		var ti := _str(bn.get("title"), 24)
+		if not find_look(TITLES, ti).is_empty():
+			p["banner"]["title"] = ti
 	var mr: Variant = d.get("mastery")
 	if typeof(mr) == TYPE_DICTIONARY:
 		for mid in PLAYABLE:
@@ -920,7 +978,8 @@ static func buy_cosmetic(p: Dictionary, id: String) -> Dictionary:
 
 
 ## Sets the banner background and the badges pinned on it (up to BANNER_BADGES earned achievements).
-static func set_banner(p: Dictionary, bg: String, badges: Variant) -> Dictionary:
+## frame / title: "" keeps the current one.
+static func set_banner(p: Dictionary, bg: String, badges: Variant, frame: String = "", title: String = "") -> Dictionary:
 	if banner(bg).is_empty():
 		return _error("unknown_banner")
 	if not banner_unlocked(p, bg):
@@ -932,7 +991,22 @@ static func set_banner(p: Dictionary, bg: String, badges: Variant) -> Dictionary
 		if typeof(a) != TYPE_STRING or not p["achievements"].has(a) or list.has(a):
 			return _error("bad_badges")
 		list.append(a)
-	p["banner"] = {"bg": bg, "badges": list}
+	var cur: Dictionary = p["banner"]
+	if frame == "":
+		frame = String(cur.get("frame", "basic"))
+	if title == "":
+		title = String(cur.get("title", "newcomer"))
+	var fr := find_look(FRAMES, frame)
+	if fr.is_empty():
+		return _error("unknown_frame")
+	if frame != String(cur.get("frame", "basic")) and not look_unlocked(p, fr):
+		return _error("frame_locked")
+	var ti := find_look(TITLES, title)
+	if ti.is_empty():
+		return _error("unknown_title")
+	if title != String(cur.get("title", "newcomer")) and not look_unlocked(p, ti):
+		return _error("title_locked")
+	p["banner"] = {"bg": bg, "badges": list, "frame": frame, "title": title}
 	return _result()
 
 
@@ -1401,7 +1475,7 @@ static func handle(action: String, p: Dictionary, args: Dictionary, uid: String,
 		"equip_cosmetic":
 			return equip_cosmetic(p, String(args.get("machine", "")), String(args.get("id", "")))
 		"set_banner":
-			return set_banner(p, String(args.get("bg", "")), args.get("badges"))
+			return set_banner(p, String(args.get("bg", "")), args.get("badges"), _str(args.get("frame"), 24), _str(args.get("title"), 24))
 		"claim_mastery":
 			var lv: Variant = args.get("level")
 			var level := int(lv) if typeof(lv) == TYPE_INT or typeof(lv) == TYPE_FLOAT else 0

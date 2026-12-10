@@ -48,6 +48,8 @@ func _draw() -> void:
 			for k in 4:
 				var ang := -PI * 0.75 + k * PI * 0.5
 				UIKit.disc(self, c + Vector2(cos(ang), sin(ang)) * s * 0.62, s * 0.34, Color(dots[k], a))
+		"play":
+			UIKit.poly(self, PackedVector2Array([c + Vector2(-s * 0.45, -s * 0.75), c + Vector2(s * 0.8, 0), c + Vector2(-s * 0.45, s * 0.75)]), col)
 		"info":
 			UIKit.disc(self, c + Vector2(0, -s * 0.75), w * 0.75, col)
 			draw_line(c + Vector2(0, -s * 0.15), c + Vector2(0, s), col, w, true)

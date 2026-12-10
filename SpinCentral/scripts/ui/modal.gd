@@ -24,6 +24,7 @@ static func open(host: Node, title: String, width: float = 620.0, p_locked: bool
 
 
 func _ready() -> void:
+	add_to_group("modal_open") # the home screen doesn't swipe pages while a pop-up is open
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
@@ -79,6 +80,7 @@ func close() -> void:
 	if _closing:
 		return
 	_closing = true
+	remove_from_group("modal_open")
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, 0.12)
 	tw.tween_callback(queue_free)

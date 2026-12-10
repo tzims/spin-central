@@ -24,6 +24,12 @@ static func level_unlocks(level: int) -> Array:
 	for m in Machines.LIST:
 		if int(m["unlock_level"]) == level:
 			out.append(("%s machine" % m["name"]) if m["playable"] else "A new machine (coming soon)")
+	if level == Economy.CLUB_LEVEL:
+		out.append("Clubs and the weekly Club Spinoff")
+	for list in [[Economy.BANNERS, "banner"], [Economy.FRAMES, "frame"], [Economy.TITLES, "title"]]:
+		for b in list[0]:
+			if int(b.get("level", 1)) == level and level > 1 and not b.has("achievement") and not b.has("club_rank") and not b.has("mastery"):
+				out.append("%s %s" % [b["name"], list[1]])
 	return out
 
 

@@ -200,6 +200,10 @@ func _init() -> void:
 			for n in rng.randi_range(0, 4):
 				badges.append(ach.pick_random() if not ach.is_empty() and rng.randf() < 0.85 else "fake")
 			args = {"bg": ["night", "volt", "magma", "aurora", "galaxy", "royal", "crest", "legend", "nope"].pick_random(), "badges": badges}
+			if rng.randf() < 0.6:
+				args["frame"] = ["basic", "neon", "gold", "frost", "volt", "flame", "crown", "club", "halo", "nope", ""].pick_random()
+			if rng.randf() < 0.6:
+				args["title"] = ["newcomer", "spinner", "regular", "high_roller", "lucky", "volt_master", "team_player", "nope", ""].pick_random()
 		elif roll < 0.13:
 			action = "claim_mastery"
 			args = {"machine": ["volt_grid", "magma_vaults", "x"].pick_random()}

@@ -95,6 +95,8 @@ func _find_tab() -> void:
 	var v: VBoxContainer = cv[1]
 	v.add_child(UIKit.label("PLAY TOGETHER", 30, UIKit.TEXT, 900))
 	v.add_child(Page.wrap("Join a club of up to %d players. Every week your club faces another in the Club Spinoff: every spin any member plays scores points, and the club that plays most wins. Winning ranks your club up, giving every member bonus XP and club-only banners and machine styles." % Economy.CLUB_MAX, 21))
+	if GameState.level < Economy.CLUB_LEVEL:
+		v.add_child(ClubPage.level_bar())
 	var create := UIKit.button("CREATE A CLUB · %s COINS" % UIKit.fmt_short(Economy.CLUB_CREATE_COST), 25, true, UIKit.BLUE)
 	create.custom_minimum_size.y = 72
 	if GameState.level < Economy.CLUB_CREATE_LEVEL:
@@ -139,6 +141,43 @@ func _root() -> Node:
 	return get_tree().get_first_node_in_group("ui_root")
 
 
+## Progress towards the level clubs open at.
+static func level_bar() -> Control:
+	var p := MilestoneCard.xp_towards(GameState.level, GameState.xp, Economy.CLUB_LEVEL)
+	return MilestoneCard.mini_bar(p[0], p[1], "Clubs open at level %d · %s XP to go" % [Economy.CLUB_LEVEL, UIKit.fmt(int(p[1]) - int(p[0]))], UIKit.CYAN)
+
+
+## The suggestion shown on the Club page to players who aren't in a club yet: join one or start
+## one. Both stay locked until level CLUB_LEVEL.
+static func show_prompt(host: Node, on_join: Callable, on_create: Callable) -> Modal:
+	var m := Modal.open(host, "Join the club!", 640)
+	var art := ClubEmblem.new(3, 1, 3, 170.0)
+	art.size_flags_horizontal = SIZE_SHRINK_CENTER
+	m.content.add_child(art)
+	m.add_text("Team up with up to %d players. Every spin you play scores points for your club in the weekly Club Spinoff, and the club that plays most wins coins, XP and a higher club rank." % (Economy.CLUB_MAX - 1), 23, UIKit.TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var locked := GameState.level < Economy.CLUB_LEVEL
+	if locked:
+		m.content.add_child(level_bar())
+	var join := UIKit.button("JOIN A CLUB" if not locked else "JOIN A CLUB · LV %d" % Economy.CLUB_LEVEL, 28, true, UIKit.MINT)
+	join.add_theme_color_override("font_color", UIKit.BG_DEEP)
+	join.custom_minimum_size.y = 84
+	join.disabled = locked
+	join.pressed.connect(func() -> void:
+		m.close()
+		on_join.call())
+	m.content.add_child(join)
+	var make := UIKit.button("CREATE A CLUB · %s" % UIKit.fmt_short(Economy.CLUB_CREATE_COST) if not locked else "CREATE A CLUB · LV %d" % Economy.CLUB_LEVEL, 26, false, UIKit.BLUE)
+	make.custom_minimum_size.y = 78
+	make.disabled = locked
+	make.pressed.connect(func() -> void:
+		m.close()
+		on_create.call())
+	m.content.add_child(make)
+	if locked:
+		m.add_text("Keep spinning: you can browse clubs now and join one the moment you reach level %d." % Economy.CLUB_LEVEL, 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return m
+
+
 func _club_row(c: Dictionary) -> Control:
 	var col: Color = ClubRules.PALETTE[int(c["color"]) % ClubRules.PALETTE.size()]
 	var p := UIKit.panel(UIKit.PANEL, 24, Color(col, 0.45), 16.0)
@@ -165,8 +204,9 @@ func _club_row(c: Dictionary) -> Control:
 	v.add_child(d)
 	h.add_child(v)
 	var label: String = {"open": "JOIN", "request": "ASK", "invite": "INVITE"}.get(c["join"], "JOIN")
-	var b := Page.small_button(label, UIKit.MINT if c["join"] == "open" else UIKit.CYAN, c["join"] != "invite", 116)
-	b.disabled = c["join"] == "invite" or int(c["members"]) >= Economy.CLUB_MAX or GameState.level < int(c["min_level"])
+	var locked := GameState.level < Economy.CLUB_LEVEL
+	var b := Page.small_button("LV %d" % Economy.CLUB_LEVEL if locked else label, UIKit.MINT if c["join"] == "open" else UIKit.CYAN, c["join"] != "invite" and not locked, 116)
+	b.disabled = locked or c["join"] == "invite" or int(c["members"]) >= Economy.CLUB_MAX or GameState.level < int(c["min_level"])
 	b.pressed.connect(_join.bind(String(c["id"]), b))
 	h.add_child(b)
 	Page.tappable(v, func() -> void: _preview(c))
@@ -269,7 +309,8 @@ func _invites_tab() -> void:
 		v.add_child(UIKit.label("%s [%s]" % [inv["name"], inv["tag"]], 24, UIKit.TEXT, 900))
 		v.add_child(UIKit.label("Invited by %s" % inv["from"], 19, UIKit.TEXT_DIM, 700))
 		h.add_child(v)
-		var b := Page.small_button("JOIN", UIKit.MINT)
+		var b := Page.small_button("JOIN" if GameState.level >= Economy.CLUB_LEVEL else "LV %d" % Economy.CLUB_LEVEL, UIKit.MINT)
+		b.disabled = GameState.level < Economy.CLUB_LEVEL
 		b.pressed.connect(_join.bind(String(inv["cid"]), b))
 		h.add_child(b)
 		p.add_child(h)

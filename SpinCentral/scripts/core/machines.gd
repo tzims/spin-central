@@ -13,6 +13,8 @@ const LIST := [
 		"playable": true,
 		"color": Color("2ee6cf"),
 		"chips": [["Cluster wins", Color("2ee6cf")], ["Charged cells", Color("9a7cff")], ["Overload bonus", Color("ff4fa3")]],
+		"tags": ["cluster", "free_spins", "original"],
+		"short": "Cluster pays · Free spins",
 	},
 	{
 		"id": "magma_vaults",
@@ -21,7 +23,9 @@ const LIST := [
 		"unlock_level": 5,
 		"playable": true,
 		"color": Color("ff7a1a"),
-		"chips": [["15 lines", Color("ffc44d")], ["Magma Wheel", Color("ff7a1a")], ["Vault Lock", Color("ff4d6a")]],
+		"chips": [["20 lines", Color("ffc44d")], ["Magma Wheel", Color("ff7a1a")], ["Vault Lock", Color("ff4d6a")]],
+		"tags": ["lines", "hold_spin", "wheel", "jackpot", "original"],
+		"short": "20 lines · Hold & spin",
 	},
 	{
 		"id": "prism_split",
@@ -32,6 +36,8 @@ const LIST := [
 		"color": Color("5be0ff"),
 		"mastery": ["magma_vaults", 2],
 		"hints": ["Splitting wins", "Chain reactions", "Rainbow prisms"],
+		"tags": ["cluster", "coming"],
+		"short": "Chain reactions",
 	},
 	{
 		"id": "machine_4",
@@ -42,6 +48,8 @@ const LIST := [
 		"color": Color("2f7bff"),
 		"mastery": ["volt_grid", 4],
 		"hints": ["Orbs that grow", "Sticky multipliers", "A brand-new bonus"],
+		"tags": ["multipliers", "coming"],
+		"short": "Sticky multipliers",
 	},
 	{
 		"id": "machine_5",
@@ -52,8 +60,18 @@ const LIST := [
 		"color": Color("ffcc4d"),
 		"mastery": ["magma_vaults", 4],
 		"hints": ["Star symbols", "Jackpot ladder", "A brand-new bonus"],
+		"tags": ["jackpot", "coming"],
+		"short": "Jackpot ladder",
 	},
 ]
+
+
+## Filters in the game library: [tag, label]. Machines list their tags in LIST.
+const FILTERS := [["all", "ALL"], ["favs", "FAVOURITES"], ["cluster", "CLUSTER"], ["lines", "LINES"], ["hold_spin", "HOLD & SPIN"], ["jackpot", "JACKPOTS"], ["free_spins", "FREE SPINS"], ["coming", "COMING SOON"]]
+
+
+static func is_open(m: Dictionary) -> bool:
+	return bool(m["playable"]) and GameState.level >= int(m["unlock_level"])
 
 
 static func find(id: String) -> Dictionary:

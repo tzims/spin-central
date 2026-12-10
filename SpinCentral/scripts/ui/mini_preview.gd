@@ -10,6 +10,7 @@ var _next := 0.5
 var _clock := 0.0
 var _idle_acc := 0.0
 var _rng := RandomNumberGenerator.new()
+const CALM_STEP := 0.25
 
 
 func _ready() -> void:
@@ -24,13 +25,16 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_next -= delta
 	_arc_t = maxf(0.0, _arc_t - delta)
+	var moving := _arc_t > 0.0
 	for i in VoltMath.CELLS:
 		_pop[i] = maxf(0.0, _pop[i] - delta * 1.8)
+		moving = moving or _pop[i] > 0.0
 	if _next <= 0.0:
-		_next = 1.3
+		_next = 1.8
 		_make_cluster()
+	# redrawing 15 symbols is costly: full rate only while a cluster lights up, slowly otherwise
 	_idle_acc += delta
-	if _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+	if _idle_acc >= (UIKit.IDLE_STEP if moving else CALM_STEP) and UIKit.on_screen(self):
 		_idle_acc = 0.0
 		queue_redraw()
 

@@ -17,7 +17,7 @@ function world() {
     clock += advance;
     return (await processAction({ store, uid, action, args, nowMs: clock, randInt })).body;
   };
-  const player = async (uid, name, level = 9, coins = 2000000) => {
+  const player = async (uid, name, level = 10, coins = 2000000) => {
     await call(uid, 'profile');
     const p = store.docs.get(`players/${uid}`);
     p.level = level;
@@ -51,8 +51,8 @@ test('friends: request, accept, badge, remove', async () => {
 
 test('gifts are paid by the game: the sender keeps their coins; limits apply', async () => {
   const w = world();
-  await w.player('a', 'Giver');
-  await w.player('b', 'Taker', 10, 1000);
+  await w.player('a', 'Giver', 9);
+  await w.player('b', 'Taker', 9, 1000);
   assert.equal((await w.call('a', 'gift_send', { uid: 'b' })).error, 'not_friends');
   await w.call('a', 'friend_request', { name: 'Taker' });
   await w.call('b', 'friend_respond', { uid: 'a', accept: true });
@@ -74,6 +74,7 @@ test('clubs: create, join, roles, chat filter, kick, size limit', async () => {
   await w.player('own', 'Owner1');
   await w.player('low', 'Lowbie', 3, 999999);
   assert.equal((await w.call('low', 'club_create', { name: 'Low Club', tag: 'LOW' })).error, 'level_locked');
+  await w.player('nine', 'Ninelvl', 9);
   assert.equal((await w.call('own', 'club_create', { name: 'Bad Shit', tag: 'BAD' })).error, 'club_name_blocked');
   assert.equal((await w.call('own', 'club_create', { name: 'Neon Crew', tag: 'neon!' })).error, 'club_tag');
   const made = await w.call('own', 'club_create', { name: 'Neon Crew', tag: 'NEON', desc: 'Friendly spinners', join: 'open', emblem: 3, color: 2 });
@@ -83,6 +84,7 @@ test('clubs: create, join, roles, chat filter, kick, size limit', async () => {
   const cid = made.club_id;
   await w.player('m1', 'Member1');
   await w.player('m2', 'Member2');
+  assert.equal((await w.call('nine', 'club_join', { cid })).error, 'level_locked', 'clubs open at level 10');
   assert.equal((await w.call('m1', 'club_join', { cid })).joined, cid);
   assert.equal((await w.call('m2', 'club_join', { cid })).joined, cid);
   assert.equal((await w.call('m1', 'club_member', { uid: 'm2', op: 'kick' })).error, 'not_allowed');

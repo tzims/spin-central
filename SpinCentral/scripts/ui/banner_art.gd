@@ -12,16 +12,22 @@ var _idle := 0.0
 var _badges: HBoxContainer
 var _name: Label
 var _sub: Label
+var _title: Label
+var _av: Control
 
 
 ## The player's own banner (or a preview of a different background / badges).
-static func mine(bg: String = "", badges: Variant = null) -> Dictionary:
+static func mine(bg: String = "", badges: Variant = null, frame: String = "", title: String = "") -> Dictionary:
 	var p := GameState.profile
 	var b: Dictionary = p.get("banner", {"bg": "night", "badges": []}).duplicate(true)
 	if bg != "":
 		b["bg"] = bg
 	if badges != null:
 		b["badges"] = badges
+	if frame != "":
+		b["frame"] = frame
+	if title != "":
+		b["title"] = title
 	var cl := GameState.club()
 	return {"name": p.get("name", "Player"), "level": GameState.level, "banner": b, "club": {"tag": cl["tag"], "name": cl["name"]} if cl["id"] != "" else null}
 
@@ -53,6 +59,7 @@ func _ready() -> void:
 	av.mouse_filter = MOUSE_FILTER_IGNORE
 	av.draw.connect(_draw_avatar.bind(av))
 	h.add_child(av)
+	_av = av
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -65,6 +72,11 @@ func _ready() -> void:
 	_name.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
 	_name.add_theme_constant_override("shadow_offset_y", 2)
 	v.add_child(_name)
+	_title = UIKit.label("", 20 if compact else 26, UIKit.GOLD, 900)
+	_title.visible = not swatch
+	_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	_title.add_theme_constant_override("shadow_offset_y", 2)
+	v.add_child(_title)
 	if swatch:
 		_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub = UIKit.label("", 19 if compact else 24, Color(1, 1, 1, 0.85), 800)
@@ -91,6 +103,11 @@ func refresh(p_data: Dictionary) -> void:
 	if typeof(club) == TYPE_DICTIONARY and String(club.get("tag", "")) != "":
 		sub += "  ·  [%s]" % club["tag"]
 	_sub.text = sub
+	var tid := String(data.get("banner", {}).get("title", "newcomer"))
+	_title.text = String(Economy.find_look(Economy.TITLES, tid).get("name", "")).to_upper()
+	_title.add_theme_color_override("font_color", Looks.rarity_color("title", tid).lightened(0.3))
+	if _av:
+		_av.queue_redraw()
 	for ch in _badges.get_children():
 		ch.queue_free()
 	var badges: Array = data.get("banner", {}).get("badges", [])
@@ -106,6 +123,8 @@ func _process(delta: float) -> void:
 	if _idle >= UIKit.IDLE_STEP and UIKit.on_screen(self):
 		_idle = 0.0
 		queue_redraw()
+		if _av:
+			_av.queue_redraw()
 
 
 # ---------------------------------------------------------------- drawing
@@ -131,6 +150,8 @@ func _draw() -> void:
 	var look: Array = LOOKS.get(bg, LOOKS["night"])
 	var r := Rect2(Vector2.ZERO, size)
 	var rad := 22.0 if compact else 30.0
+	if size.x < rad * 2.0 + 2.0 or size.y < rad * 2.0 + 2.0:
+		return # not laid out yet
 	var pts := _rounded(r, rad)
 	var cols := PackedColorArray()
 	var ca: Color = look[0]
@@ -231,12 +252,80 @@ func _draw_avatar(av: Control) -> void:
 	var look: Array = LOOKS.get(bg, LOOKS["night"])
 	UIKit.disc(av, c, rr, Color(0, 0, 0, 0.45))
 	UIKit.disc(av, c, rr * 0.84, Color(look[0]).lightened(0.15))
-	# level ring: how far through the current level (only for the player's own banner)
-	av.draw_arc(c, rr * 0.92, 0, TAU, 48, Color(1, 1, 1, 0.18), rr * 0.1, true)
-	av.draw_arc(c, rr * 0.92, -PI / 2.0, -PI / 2.0 + TAU * clampf(float(data.get("ring", 1.0)), 0.0, 1.0), 48, Color(look[2]), rr * 0.1, true)
+	var fid := String(data.get("banner", {}).get("frame", "basic"))
+	draw_frame(av, fid, c, rr, _t, Color(look[2]), clampf(float(data.get("ring", 1.0)), 0.0, 1.0))
 	var n := String(data.get("name", "?"))
 	UIKit.draw_text_centered(av, n.left(1).to_upper(), c, int(rr * 0.95), Color.WHITE)
 	# level chip
 	var chip := Rect2(c + Vector2(-rr * 0.62, rr * 0.58), Vector2(rr * 1.24, rr * 0.48))
 	av.draw_style_box(UIKit.box(UIKit.BG_DEEP, 999, Color(look[2]), 2), chip)
 	UIKit.draw_text_centered(av, str(int(data.get("level", 1))), chip.get_center(), int(rr * 0.32), Color.WHITE)
+
+
+## An avatar frame around a circle of radius rr (also drawn on the frame swatches in Customise).
+## `ring` is how far through the current level the player is (the basic frame shows it).
+static func draw_frame(ci: CanvasItem, id: String, c: Vector2, rr: float, t: float, edge: Color, ring: float = 1.0) -> void:
+	var w := rr * 0.1
+	match id:
+		"neon":
+			var pulse := 0.6 + 0.4 * sin(t * 3.0)
+			ci.draw_arc(c, rr * 0.95, 0, TAU, 56, Color("ff4fd8", 0.25 * pulse), w * 2.6, true)
+			ci.draw_arc(c, rr * 0.95, 0, TAU, 56, Color("ff4fd8"), w * 0.7, true)
+			ci.draw_arc(c, rr * 0.82, 0, TAU, 56, Color("2ee6ff"), w * 0.5, true)
+		"gold":
+			ci.draw_arc(c, rr * 0.93, 0, TAU, 56, Color("6b4a12"), w * 1.6, true)
+			ci.draw_arc(c, rr * 0.93, 0, TAU, 56, Color("ffcf4d"), w * 1.0, true)
+			for k in 12:
+				var a := k * TAU / 12.0
+				UIKit.disc(ci, c + Vector2(cos(a), sin(a)) * rr * 0.93, w * 0.55, Color("fff1b8"))
+		"frost":
+			ci.draw_arc(c, rr * 0.92, 0, TAU, 56, Color("bfefff"), w * 0.9, true)
+			for k in 10:
+				var a := k * TAU / 10.0 + t * 0.15
+				var d := Vector2(cos(a), sin(a))
+				var p := Vector2(-d.y, d.x)
+				var tip := c + d * rr * (1.12 + 0.05 * (k % 2))
+				UIKit.poly(ci, PackedVector2Array([c + d * rr * 0.88 + p * w * 0.7, tip, c + d * rr * 0.88 - p * w * 0.7]), Color("e8fbff", 0.9))
+		"volt":
+			ci.draw_arc(c, rr * 0.93, 0, TAU, 56, Color("2ee6cf", 0.3), w * 2.2, true)
+			ci.draw_arc(c, rr * 0.93, 0, TAU, 56, Color("2ee6cf"), w * 0.8, true)
+			for k in 4:
+				var a := k * TAU / 4.0 + PI / 4.0 + sin(t * 2.0 + k) * 0.05
+				UIKit.poly(ci, SymbolArt.bolt_points(rr * 0.42, c + Vector2(cos(a), sin(a)) * rr * 0.98), Color("e9fffb"))
+		"flame":
+			for k in 14:
+				var a := k * TAU / 14.0
+				var d := Vector2(cos(a), sin(a))
+				var p := Vector2(-d.y, d.x)
+				var h := rr * (1.1 + 0.1 * sin(t * 6.0 + k * 1.9))
+				UIKit.poly(ci, PackedVector2Array([c + d * rr * 0.86 + p * w * 1.6, c + d * h, c + d * rr * 0.86 - p * w * 1.6]), Color("ff7a1a", 0.9))
+			ci.draw_arc(c, rr * 0.9, 0, TAU, 56, Color("ffcc4d"), w * 0.8, true)
+		"crown":
+			ci.draw_arc(c, rr * 0.93, 0, TAU, 56, Color("ffcf4d"), w * 1.1, true)
+			BadgeArt.draw_icon(ci, "crown", c + Vector2(0, -rr * 1.02), rr * 0.5, Color("ffd75e"))
+		"diamond":
+			ci.draw_arc(c, rr * 0.93, 0, TAU, 56, Color("c9f3ff"), w * 1.0, true)
+			for k in 4:
+				var a := k * TAU / 4.0 - PI / 2.0
+				var q := c + Vector2(cos(a), sin(a)) * rr * 0.95
+				var s := rr * 0.2 * (1.0 + 0.08 * sin(t * 4.0 + k))
+				UIKit.poly(ci, PackedVector2Array([q + Vector2(0, -s), q + Vector2(s * 0.75, 0), q + Vector2(0, s), q + Vector2(-s * 0.75, 0)]), Color("9be7ff"))
+				UIKit.poly(ci, PackedVector2Array([q + Vector2(0, -s), q + Vector2(s * 0.75, 0), q]), Color("ffffff", 0.8))
+		"club":
+			ci.draw_arc(c, rr * 0.93, 0, TAU, 56, UIKit.BLUE, w * 1.1, true)
+			for side in [-1.0, 1.0]:
+				BadgeArt.draw_icon(ci, "shield", c + Vector2(side * rr * 0.98, 0), rr * 0.36, Color("7fd2ff"))
+		"halo":
+			ci.draw_arc(c, rr * 0.94, 0, TAU, 64, Color(Color.from_hsv(fposmod(t * 0.12, 1.0), 0.55, 1.0), 0.3), w * 2.4, true)
+			for k in 24:
+				var a := k * TAU / 24.0
+				ci.draw_arc(c, rr * 0.94, a, a + TAU / 24.0 + 0.02, 4, Color.from_hsv(fposmod(t * 0.12 + k / 24.0, 1.0), 0.6, 1.0), w * 0.9, true)
+			var hp := PackedVector2Array()
+			for k in 33:
+				var a := k * TAU / 32.0
+				hp.append(c + Vector2(cos(a) * rr * 0.55, -rr * 1.12 + sin(a) * rr * 0.14))
+			ci.draw_polyline(hp, Color("fff3b0"), w * 0.7, true)
+		_:
+			# the level ring: how far through the current level
+			ci.draw_arc(c, rr * 0.92, 0, TAU, 48, Color(1, 1, 1, 0.18), w, true)
+			ci.draw_arc(c, rr * 0.92, -PI / 2.0, -PI / 2.0 + TAU * ring, 48, edge, w, true)

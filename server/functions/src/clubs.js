@@ -442,7 +442,7 @@ async function processClubs({ store, uid, action, args, nowMs, randInt }) {
       economy.refresh(p, uid, now);
       if (p.club.id) return fail('in_club');
       if (now - p.club.left_at < economy.CLUB_REJOIN_SEC) return fail('rejoin_wait');
-      if (p.level < toInt(c.min_level)) return fail('level_locked');
+      if (p.level < Math.max(economy.CLUB_LEVEL, toInt(c.min_level))) return fail('level_locked');
       if (Object.keys(c.members).length >= economy.CLUB_MAX) return fail('club_full');
       const invited = Boolean((c.invites || {})[uid]);
       if (c.join === 'invite' && !invited) return fail('invite_only');
@@ -621,6 +621,10 @@ async function processClubs({ store, uid, action, args, nowMs, randInt }) {
           return fail('in_club');
         }
         if (Object.keys(c.members).length >= economy.CLUB_MAX) return fail('club_full');
+        if (q.level < economy.CLUB_LEVEL) {
+          tx.set(`clubs/${cid}`, c);
+          return fail('level_locked');
+        }
         addMember(tx, cid, c, target, q, rawT, now, nowMs, mine);
         economy.grant(q, 'club_join', { achievements: [], extra: 0 });
         saveP(tx, target, q, rawT);

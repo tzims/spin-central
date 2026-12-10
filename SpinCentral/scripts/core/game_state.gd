@@ -160,8 +160,14 @@ func claim_weekly(id: String) -> Dictionary:
 	return await _call("claim_weekly", {"id": id}, true)
 
 
-func set_banner(bg: String, badges: Array) -> Dictionary:
-	return await _call("set_banner", {"bg": bg, "badges": badges}, true)
+## Background, pinned badges, and optionally the avatar frame and title ("" keeps the current one).
+func set_banner(bg: String, badges: Array, frame: String = "", title: String = "") -> Dictionary:
+	var args := {"bg": bg, "badges": badges}
+	if frame != "":
+		args["frame"] = frame
+	if title != "":
+		args["title"] = title
+	return await _call("set_banner", args, true)
 
 
 ## Claims a mastery level's reward (level >= 2) or a finished challenge (challenge id).

@@ -54,13 +54,16 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_next -= delta
 	_lava_t = maxf(0.0, _lava_t - delta)
+	var moving := _lava_t > 0.0
 	for i in MagmaMath.CELLS:
 		_pop[i] = maxf(0.0, _pop[i] - delta * 1.5)
+		moving = moving or _pop[i] > 0.0
 	if _next <= 0.0:
-		_next = 2.0
+		_next = 2.4
 		_roll()
+	# full rate only while Vaults pop or lava runs, a slow glow otherwise
 	_idle_acc += delta
-	if _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+	if _idle_acc >= (UIKit.IDLE_STEP if moving else 0.25) and UIKit.on_screen(self):
 		_idle_acc = 0.0
 		queue_redraw()
 

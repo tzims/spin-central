@@ -2,7 +2,25 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: 60fps pass, slot polish, profiles, friends, clubs and the Club Spinoff (£0 spent)
+## Latest: clearer home screen, loading screen, customisation, Sound Lab (£0 spent)
+
+Testers found the old home screen overwhelming and the goal unclear. It's now five pages.
+
+| Change | Status |
+|---|---|
+| **Loading screen:** logo with spinning reels, a progress bar (signing in, sounds, reels) and tips that explain the goal: spin for XP, level up to unlock machines, clubs at level 10, badges on your banner | Done |
+| **Five swipeable pages** with a bar along the bottom: Library, Customise, **Play** (opens here, in the middle), Club, Rewards. Red dots show rewards to collect, new looks and Spinoff results. Coins/shop and the settings menu stay in the top bar | Done |
+| **Play:** your club at the top (or a JOIN A CLUB strip, or a locked bar under level 10), a swipeable slider of machine cards, one big PLAY button and the next level milestone | Done |
+| **Library:** a thumbnail for every game, search, filters (favourites, cluster, lines, hold and spin, jackpot, free spins, coming soon) and a heart to favourite. Built for many games | Done |
+| **Customise:** live banner, collection progress, and tabs for banners, avatar frames (10), titles (21), badges (pin to banner) and machine styles. Every look has a rarity (common to legendary); locked ones show what earns them and how close you are; new unlocks get a reveal with light rays and EQUIP NOW | Done |
+| **Clubs open at level 10** (joining and starting one, checked by the server). The Club page suggests joining or starting a club the first time you visit, with both locked and an XP bar below level 10 | Done |
+| **Rewards:** daily reward, daily and weekly missions, Spinoff, leaderboards and machine mastery in one place | Done |
+| **Sounds:** 23 sounds, each with 2 to 4 styles made in code (bells, marimba, plucks, brass fanfares, soft pops). **Sound Lab** (Settings, test builds) goes through them one at a time: play each style, see its waveform, USE THIS. Downloaded files in `audio/sfx_library/<sound>/` show up as extra styles. Free sources: `SpinCentral/audio/SOUND_SOURCES.md` | Done, waiting on your picks |
+| Play page frame time (uncapped, this PC): 7.0 → 3.6 ms average after the machine previews stopped redrawing when nothing moves | Done |
+
+Tests: 110 economy, 28 Volt Grid, 37 social (offline), 34 server.
+
+## Earlier: 60fps pass, slot polish, profiles, friends, clubs and the Club Spinoff (£0 spent)
 
 | Change | Status |
 |---|---|

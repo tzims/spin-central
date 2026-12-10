@@ -24,10 +24,7 @@ func _draw() -> void:
 			draw_arc(c, r * 0.72, 0, TAU, 32, accent.lightened(0.3), 1.5, true)
 			UIKit.poly(self, SymbolArt.bolt_points(r * 0.5, c), accent.lightened(0.45))
 		"lock":
-			var body := Rect2(c.x - r * 0.62, c.y - r * 0.1, r * 1.24, r * 0.95)
-			draw_arc(c + Vector2(0, -r * 0.12), r * 0.4, PI, TAU, 20, accent, r * 0.16, true)
-			draw_style_box(UIKit.box(accent, int(r * 0.2)), body)
-			UIKit.disc(self, body.get_center(), r * 0.14, UIKit.BG_DEEP)
+			Glyph.draw_lock(self, c, r, accent)
 		"bolt":
 			UIKit.poly(self, SymbolArt.bolt_points(r * 0.95, c), accent)
 		"trophy":
@@ -39,3 +36,11 @@ func _draw() -> void:
 			draw_rect(Rect2(c.x - r * 0.1, c.y + r * 0.1, r * 0.2, r * 0.42), accent)
 			draw_style_box(UIKit.box(accent, int(r * 0.1)), Rect2(c.x - r * 0.5, c.y + r * 0.5, r, r * 0.28))
 			UIKit.poly(self, PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.72), c + Vector2(-r * 0.2, -r * 0.72), c + Vector2(-r * 0.3, -r * 0.2)]), accent.lightened(0.5))
+
+
+## A padlock centred on c (r = half its height), for any canvas item.
+static func draw_lock(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var body := Rect2(c.x - r * 0.62, c.y - r * 0.1, r * 1.24, r * 0.95)
+	ci.draw_arc(c + Vector2(0, -r * 0.12), r * 0.4, PI, TAU, 20, col, r * 0.16, true)
+	ci.draw_style_box(UIKit.box(col, int(r * 0.2)), body)
+	UIKit.disc(ci, body.get_center(), r * 0.14, UIKit.BG_DEEP)

@@ -360,7 +360,7 @@ func _handle(action: String, args: Dictionary, p: Dictionary, now: int) -> Dicti
 				return {"ok": false, "error": "in_club"}
 			if now - int(p["club"]["left_at"]) < Economy.CLUB_REJOIN_SEC:
 				return {"ok": false, "error": "rejoin_wait"}
-			if int(p["level"]) < int(c["min_level"]):
+			if int(p["level"]) < maxi(Economy.CLUB_LEVEL, int(c["min_level"])):
 				return {"ok": false, "error": "level_locked"}
 			if c["members"].size() >= Economy.CLUB_MAX:
 				return {"ok": false, "error": "club_full"}
