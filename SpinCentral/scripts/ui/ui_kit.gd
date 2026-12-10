@@ -20,7 +20,7 @@ const PINK := Color("2f7bff")
 const GOLD := Color("ffcc4d")
 const MINT := Color("3ee59f")
 const TEXT := Color("f1f4f9")
-const TEXT_DIM := Color("98a2b3")
+const TEXT_DIM := Color("b6c0cf") ## secondary text: bright enough to read at small sizes
 
 const GLASS_SHADER := """
 shader_type canvas_item;
@@ -247,6 +247,11 @@ static func make_theme() -> Theme:
 static func label(text: String, size: int, color: Color = TEXT, weight: int = 700, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text
+	# Small print needs weight to stay sharp on a phone: thin strokes turn grey and fuzzy.
+	if size <= 19:
+		weight = maxi(weight, 800)
+	elif size <= 23:
+		weight = maxi(weight, 700)
 	l.add_theme_font_override("font", font(weight))
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
@@ -258,10 +263,11 @@ static func label(text: String, size: int, color: Color = TEXT, weight: int = 70
 
 ## Soft neon glow behind a label's text.
 static func glow(l: Label, color: Color, strength: int = 14) -> Label:
-	l.add_theme_color_override("font_shadow_color", Color(color, 0.55))
+	# kept tight so the letters stay sharp: a wide halo makes headings look out of focus
+	l.add_theme_color_override("font_shadow_color", Color(color, 0.4))
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 0)
-	l.add_theme_constant_override("shadow_outline_size", strength)
+	l.add_theme_constant_override("shadow_outline_size", mini(strength, 8))
 	return l
 
 
@@ -316,11 +322,24 @@ static func button(text: String, font_size: int = 28, primary: bool = false, acc
 	b.add_theme_font_override("font", font(800))
 	b.add_theme_font_size_override("font_size", font_size)
 	var pad := Vector2(28, 14)
-	var bg := accent if primary else PANEL
-	var normal := box(bg, 999, Color(accent, 0.9), 0 if primary else 2, Color(accent, 0.45 if primary else 0.0), 16 if primary else 0)
-	var hover := box(bg.lightened(0.08), 999, accent, 0 if primary else 2, Color(accent, 0.6), 20)
-	var pressed := box(bg.darkened(0.15), 999, accent, 0 if primary else 2, Color(accent, 0.3), 10)
-	var disabled := box(Color(PANEL, 0.6), 999, Color(TEXT_DIM, 0.25), 2)
+	# Crisp edges, no soft glows: a primary button is a solid pill with a darker lip along the
+	# bottom so it reads as raised; a secondary one is a near-solid dark pill with a sharp outline.
+	var normal: StyleBoxFlat
+	var hover: StyleBoxFlat
+	var pressed: StyleBoxFlat
+	if primary:
+		normal = box(accent, 999, accent.darkened(0.42), 0)
+		normal.border_width_bottom = 5
+		hover = box(accent.lightened(0.08), 999, accent.darkened(0.42), 0)
+		hover.border_width_bottom = 5
+		pressed = box(accent.darkened(0.08), 999, accent.darkened(0.42), 0)
+		pressed.border_width_bottom = 1
+	else:
+		var solid := Color(0.11, 0.125, 0.16, 0.94)
+		normal = box(solid, 999, Color(accent, 0.95), 2)
+		hover = box(solid.lightened(0.06), 999, accent, 2)
+		pressed = box(solid.darkened(0.2), 999, accent, 2)
+	var disabled := box(Color(0.12, 0.13, 0.16, 0.9), 999, Color(TEXT_DIM, 0.3), 2)
 	for s in [normal, hover, pressed, disabled]:
 		s.content_margin_left = pad.x
 		s.content_margin_right = pad.x
@@ -334,9 +353,11 @@ static func button(text: String, font_size: int = 28, primary: bool = false, acc
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("disabled", disabled)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_color_override("font_color", TEXT)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	# dark words on bright fills (gold, mint, ice), white on the rest, so labels always stand out
+	var ink := BG_DEEP if primary and accent.get_luminance() > 0.5 else TEXT
+	b.add_theme_color_override("font_color", ink)
+	b.add_theme_color_override("font_hover_color", ink if ink == BG_DEEP else Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", ink if ink == BG_DEEP else Color.WHITE)
 	b.add_theme_color_override("font_disabled_color", Color(TEXT_DIM, 0.5))
 	press_feedback(b)
 	return b

@@ -213,12 +213,10 @@ static func show_teaser(host: Node, m: Dictionary) -> void:
 			chips.add_child(Page.chip(h, col, 19))
 		md.content.add_child(chips)
 	md.content.add_child(UIKit.label("TO UNLOCK", 20, UIKit.TEXT_DIM, 900))
-	var all_done := true
 	for r in Machines.requirements(m):
-		all_done = all_done and bool(r["done"])
 		if r["done"]:
 			md.content.add_child(UIKit.label("✓  " + String(r["text"]), 22, UIKit.CYAN, 800))
 		else:
 			md.content.add_child(MilestoneCard.mini_bar(int(r["have"]), int(r["need"]), "%s  ·  %s / %s" % [r["text"], UIKit.fmt(int(r["have"])), UIKit.fmt(int(r["need"]))], col))
 	if not m["playable"]:
-		md.add_text("Arriving in a future update. Meet the requirements now and it opens for you the day it lands." if all_done else "Arriving in a future update.", 21)
+		md.add_text("Coming in a future update.", 21)

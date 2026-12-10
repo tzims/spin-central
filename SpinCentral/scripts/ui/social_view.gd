@@ -81,7 +81,7 @@ static func open_invite(host: Node) -> void:
 		open_phone(host, func() -> void: open_invite(host), "Link your phone to get your invite code.")
 		return
 	var m := Modal.open(host, "Invite friends", 640)
-	m.add_text("Share your code. When a new player enters it in their first 7 days, you both get %s coins. Up to %d friends." % [UIKit.fmt(Economy.REFERRAL_BONUS), Economy.REFERRAL_CAP], 24)
+	m.add_text("When a new player enters your code, you both get %s coins. Up to %d friends." % [UIKit.fmt(Economy.REFERRAL_BONUS), Economy.REFERRAL_CAP], 24)
 	var code_box := PanelContainer.new()
 	code_box.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.PINK, 0.14), 22, Color(UIKit.CYAN, 0.6), 2, Color.TRANSPARENT, 0, 18.0))
 	var code := UIKit.glow(UIKit.label("······", 72, UIKit.TEXT, 800, HORIZONTAL_ALIGNMENT_CENTER), UIKit.CYAN, 14)
@@ -170,7 +170,7 @@ static func open_phone(host: Node, on_done: Callable = Callable(), why: String =
 	var m := Modal.open(host, "Link your phone", 640)
 	if why != "":
 		m.add_text(why, 25, UIKit.TEXT)
-	m.add_text("You and each friend you invite get %s coins. One number per player, so everyone gets a fair bonus. We'll text you a 6-digit code." % UIKit.fmt(Economy.REFERRAL_BONUS), 23)
+	m.add_text("You and each friend you invite get %s coins. We'll text you a 6-digit code." % UIKit.fmt(Economy.REFERRAL_BONUS), 23)
 	var phone := LineEdit.new()
 	phone.placeholder_text = "Mobile number"
 	phone.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_PHONE

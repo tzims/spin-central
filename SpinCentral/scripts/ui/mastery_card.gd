@@ -78,7 +78,7 @@ func _fill() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		row.add_child(BadgeArt.new(legend, 64.0, done_all))
-		row.add_child(Page.wrap("Finish all three for the %s badge (+%s coins)." % [Economy.achievement(legend)["name"], UIKit.fmt_short(int(Economy.achievement(legend)["reward"]))] if not done_all else "%s badge earned!" % Economy.achievement(legend)["name"], 20, UIKit.GOLD if done_all else UIKit.TEXT_DIM, 700))
+		row.add_child(Page.wrap("Finish all three: %s badge, +%s coins" % [Economy.achievement(legend)["name"], UIKit.fmt_short(int(Economy.achievement(legend)["reward"]))] if not done_all else "%s badge earned!" % Economy.achievement(legend)["name"], 20, UIKit.GOLD if done_all else UIKit.TEXT_DIM, 700))
 		_v.add_child(row)
 
 

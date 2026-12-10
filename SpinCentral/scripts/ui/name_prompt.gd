@@ -19,7 +19,7 @@ static func suggestion() -> String:
 
 static func open(host: Node, first_time: bool, on_done: Callable = Callable()) -> void:
 	var m := Modal.open(host, "Choose your username" if first_time else "Change username", 640, first_time)
-	m.add_text("This is how other players see you on the weekly leaderboards.", 24, UIKit.TEXT)
+	m.add_text("Shown to other players on leaderboards.", 24, UIKit.TEXT)
 	var edit := LineEdit.new()
 	edit.placeholder_text = "e.g. " + suggestion()
 	edit.max_length = Economy.NAME_MAX

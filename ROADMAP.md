@@ -2,7 +2,13 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: clearer home screen, loading screen, customisation, Sound Lab (£0 spent)
+## Latest: themed machine styles, new badges, sharper look (£0 spent)
+
+- **Machine styles are full themes now**, not colour swaps. Each one changes the frame (metal bezel, corner ornaments, a crest, a pattern in the cabinet), the marquee bulbs, the spin button and the whole scene behind the machine: Ruby Lounge (velvet curtains and gold glints), Jungle Temple (vines and falling leaves), Synthwave (retro sun and neon grid), Gilded Palace (art-deco rays and theatre bulbs), Sakura (blossom branches and petals), Frostbite (snow, icicles and frost), Dragonforge (lava cracks and embers), Cosmic Prism (nebula and shooting stars), plus the club-only Ember, Aurora and Legend Crests. Prices and levels are unchanged. Customise and the in-machine style shop show live previews.
+- **New club and mastery badges.** Mastery badges are hexagon gems in a laurel wreath with a rank ribbon; legends wear their machine's colours. Club badges are heraldic shields with a ribbon and stars. Club crests have a metal rim, a split field and rank stars.
+- **Sharper and easier to read.** Buttons and progress bars have crisp edges instead of soft glows; small text is brighter and heavier; bright buttons get dark text.
+- **Less to read.** Long explanations on Customise, Rewards, Club, Friends and the leaderboards were cut to one short line or removed.
+## Earlier: clearer home screen, loading screen, customisation, Sound Lab (£0 spent)
 
 Testers found the old home screen overwhelming and the goal unclear. It's now five pages.
 

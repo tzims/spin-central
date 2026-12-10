@@ -34,7 +34,6 @@ func build() -> void:
 	body.add_child(row)
 	body.add_child(_stats())
 	body.add_child(UIKit.label("MACHINE MASTERY", 30, UIKit.TEXT, 900))
-	body.add_child(Page.wrap("Every spin on a machine counts towards its mastery. Each level pays coins and free-spin tokens, and the three long challenges on each machine take weeks to finish.", 21))
 	for mid in Economy.PLAYABLE:
 		body.add_child(MasteryCard.new(mid))
 	_achievements()
@@ -76,7 +75,6 @@ func _stats() -> Control:
 func _achievements() -> void:
 	var owned: Array = GameState.profile.get("achievements", [])
 	body.add_child(Page.heading("ACHIEVEMENTS", "%d / %d" % [owned.size(), Economy.ACHIEVEMENTS.size()], UIKit.GOLD))
-	body.add_child(Page.wrap("Earn badges for everything you do, then pin your favourite three to your banner.", 21))
 	for cat in CATS:
 		var col: Color = CAT_COLORS[cat]
 		var list := []

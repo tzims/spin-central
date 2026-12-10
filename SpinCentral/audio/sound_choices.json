@@ -1,10 +1,17 @@
 {
-	"click": "pop",
-	"deny": "bonk",
-	"stop": "thunk",
-	"win": "bells",
-	"levelup": "fanfare",
 	"bigwin": "fanfare",
+	"click": "pop",
+	"deny": "buzz",
+	"lava": "sizzle",
+	"levelup": "fanfare",
 	"megawin": "fanfare",
-	"reward": "chest"
+	"overload": "power",
+	"reward": "chime",
+	"stop": "thunk",
+	"swipe": "flick",
+	"tab": "bubble",
+	"tease": "heartbeat",
+	"thud": "deep",
+	"win": "classic",
+	"zap": "laser"
 }

@@ -247,20 +247,20 @@ const RIVALS_MAX := 30
 const REAL_PLAYERS_TARGET := 1000
 const RIVAL_TOP := 26000 ## the best rival's final weekly score: roughly 200 spins a day at a 250 bet
 
-## ---- Machine styles (bought with coins, unlocked by level). Colours live in the app (MachineThemes).
+## ---- Machine styles (bought with coins, unlocked by level). The look of each theme lives in the app (MachineThemes).
 const COSMETICS := [
 	{"id": "teal", "name": "Volt Teal", "level": 1, "price": 0},
-	{"id": "crimson", "name": "Crimson", "level": 2, "price": 25000},
-	{"id": "emerald", "name": "Emerald", "level": 4, "price": 40000},
-	{"id": "violet", "name": "Violet", "level": 6, "price": 60000},
-	{"id": "gold", "name": "Royal Gold", "level": 8, "price": 100000},
-	{"id": "rose", "name": "Rose Quartz", "level": 10, "price": 150000},
-	{"id": "arctic", "name": "Arctic", "level": 12, "price": 200000},
-	{"id": "obsidian", "name": "Obsidian", "level": 15, "price": 300000},
-	{"id": "prismatic", "name": "Prismatic", "level": 20, "price": 500000},
-	{"id": "club_ember", "name": "Club Ember", "level": 1, "price": 0, "club_rank": 3},
-	{"id": "club_frost", "name": "Club Frost", "level": 1, "price": 0, "club_rank": 5},
-	{"id": "club_legend", "name": "Club Legend", "level": 1, "price": 0, "club_rank": 6},
+	{"id": "crimson", "name": "Ruby Lounge", "level": 2, "price": 25000},
+	{"id": "emerald", "name": "Jungle Temple", "level": 4, "price": 40000},
+	{"id": "violet", "name": "Synthwave", "level": 6, "price": 60000},
+	{"id": "gold", "name": "Gilded Palace", "level": 8, "price": 100000},
+	{"id": "rose", "name": "Sakura", "level": 10, "price": 150000},
+	{"id": "arctic", "name": "Frostbite", "level": 12, "price": 200000},
+	{"id": "obsidian", "name": "Dragonforge", "level": 15, "price": 300000},
+	{"id": "prismatic", "name": "Cosmic Prism", "level": 20, "price": 500000},
+	{"id": "club_ember", "name": "Ember Crest", "level": 1, "price": 0, "club_rank": 3},
+	{"id": "club_frost", "name": "Aurora Crest", "level": 1, "price": 0, "club_rank": 5},
+	{"id": "club_legend", "name": "Legend Crest", "level": 1, "price": 0, "club_rank": 6},
 ]
 
 ## ---- Machine mastery: spins played on a machine. Bigger bets need both player level and mastery.

@@ -139,6 +139,10 @@ func _build() -> void:
 	board = VoltBoard.new()
 	board.theme_id = GameState.equipped(MACHINE_ID)
 	bc.add_child(board)
+	# a bought style also fills the screen behind the machine with its own scene
+	var amb := MachineThemes.Ambience.new()
+	amb.source = board
+	add_child(amb)
 	v.add_child(bc)
 
 	var win_holder := Control.new() # fixed height so the layout never jumps when a win shows

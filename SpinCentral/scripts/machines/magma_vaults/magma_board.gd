@@ -220,15 +220,20 @@ func _draw() -> void:
 	elif lock_mode:
 		edge = MagmaArt.LAVA_HOT
 		glow = Color(MagmaArt.LAVA, 0.45 + 0.25 * sin(_t * 4.0))
-	draw_style_box(UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30), Rect2(Vector2.ZERO, size))
-	draw_style_box(UIKit.box(th["body"], 30, edge, 3), Rect2(Vector2.ZERO, size))
-	# glowing cracks in the volcanic glass frame
-	for k in 6:
-		var x := size.x * (0.1 + 0.16 * k)
-		var a := 0.25 + 0.2 * sin(_t * 1.7 + k * 1.3)
-		draw_polyline(PackedVector2Array([Vector2(x, 2), Vector2(x + 6, 7), Vector2(x - 3, 11)]), Color(MagmaArt.LAVA, a), 2.0, true)
-		draw_polyline(PackedVector2Array([Vector2(x + 20, size.y - 2), Vector2(x + 14, size.y - 8), Vector2(x + 22, size.y - 12)]), Color(MagmaArt.LAVA, a), 2.0, true)
-	var slot := UIKit.box(th["slot"], 16, Color(th["edge"], 0.1), 1)
+	var styled := MachineThemes.themed(theme_id)
+	if styled:
+		# a bought style brings its own bezel, cabinet pattern and ornaments
+		MachineThemes.draw_board(self, size, theme_id, _t, edge, glow)
+	else:
+		draw_style_box(UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30), Rect2(Vector2.ZERO, size))
+		draw_style_box(UIKit.box(th["body"], 30, edge, 3), Rect2(Vector2.ZERO, size))
+		# glowing cracks in the volcanic glass frame
+		for k in 6:
+			var x := size.x * (0.1 + 0.16 * k)
+			var a := 0.25 + 0.2 * sin(_t * 1.7 + k * 1.3)
+			draw_polyline(PackedVector2Array([Vector2(x, 2), Vector2(x + 6, 7), Vector2(x - 3, 11)]), Color(MagmaArt.LAVA, a), 2.0, true)
+			draw_polyline(PackedVector2Array([Vector2(x + 20, size.y - 2), Vector2(x + 14, size.y - 8), Vector2(x + 22, size.y - 12)]), Color(MagmaArt.LAVA, a), 2.0, true)
+	var slot := MachineThemes.slot_box(theme_id, _t) if styled else UIKit.box(th["slot"], 16, Color(th["edge"], 0.1), 1)
 	for i in MagmaMath.CELLS:
 		var r := cell_rect(i)
 		draw_style_box(slot, r)
@@ -242,6 +247,9 @@ func _draw() -> void:
 			var tc := MagmaArt.LAVA if _tease == "wild" else MagmaArt.LAVA_HOT
 			draw_style_box(UIKit.box(Color(tc, 0.08 * a), 20, Color(tc, a), 4, Color(MagmaArt.LAVA, 0.5 * a), 22), col_rect)
 	# marquee embers running round the frame
+	if styled:
+		MachineThemes.draw_marquee(self, size, theme_id, _t, MagmaArt.LAVA_HOT if (_tease != "" or lock_mode) else Color.TRANSPARENT)
+		return
 	var per := 2.0 * (size.x + size.y)
 	for k in 14:
 		var d := fposmod(_t * 150.0 + k * per / 14.0, per)

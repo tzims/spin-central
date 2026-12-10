@@ -24,7 +24,7 @@ static func create(host: Node, on_done: Callable) -> void:
 	go.custom_minimum_size.y = 80
 	go.disabled = not GameState.can_afford(Economy.CLUB_CREATE_COST)
 	m.content.add_child(go)
-	m.add_text("You'll lead the club: invite, accept and remove members, and choose officers to help.", 19)
+	m.add_text("You'll lead the club and can pick officers.", 21)
 	go.pressed.connect(func() -> void:
 		var e := ClubRules.check_club_name(name.text)
 		if e == "":
@@ -179,7 +179,7 @@ static func _join_picker(m: Modal, st: Dictionary) -> void:
 ## Every club rank, the club XP it needs and what it gives every member.
 static func ranks(host: Node, current: int) -> void:
 	var m := Modal.open(host, "Club ranks", 640)
-	m.add_text("Clubs earn XP from the weekly Spinoff: %s for a win, %s for taking part. Every rank gives all members bonus XP on every spin, and some unlock club-only banners and machine styles." % [UIKit.fmt(Economy.CLUB_XP_WIN), UIKit.fmt(Economy.CLUB_XP_TAKE_PART)], 21)
+	m.add_text("Spinoff win: +%s club XP · Taking part: +%s. Higher ranks give everyone bonus XP and club-only looks." % [UIKit.fmt(Economy.CLUB_XP_WIN), UIKit.fmt(Economy.CLUB_XP_TAKE_PART)], 21)
 	for i in Economy.CLUB_RANKS.size():
 		var r: Dictionary = Economy.CLUB_RANKS[i]
 		var on := i == current

@@ -140,10 +140,15 @@ func _draw() -> void:
 	elif free_mode:
 		edge = UIKit.BLUE
 		glow = Color(UIKit.PINK, 0.4 + 0.25 * sin(_t * 5.0))
-	var halo := UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30)
-	draw_style_box(halo, Rect2(Vector2.ZERO, size))
-	draw_style_box(UIKit.box(th["body"], 30, edge, 3), Rect2(Vector2.ZERO, size))
-	var slot := UIKit.box(th["slot"], 18, Color(th["edge"], 0.08), 1)
+	var styled := MachineThemes.themed(theme_id)
+	if styled:
+		# a bought style brings its own bezel, cabinet pattern and ornaments
+		MachineThemes.draw_board(self, size, theme_id, _t, edge, glow)
+	else:
+		var halo := UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30)
+		draw_style_box(halo, Rect2(Vector2.ZERO, size))
+		draw_style_box(UIKit.box(th["body"], 30, edge, 3), Rect2(Vector2.ZERO, size))
+	var slot := MachineThemes.slot_box(theme_id, _t) if styled else UIKit.box(th["slot"], 18, Color(th["edge"], 0.08), 1)
 	for i in VoltMath.CELLS:
 		draw_style_box(slot, cell_rect(i))
 	# Reels still spinning during a tease get a pulsing gold frame.
@@ -159,6 +164,9 @@ func _draw() -> void:
 			var na := 0.4 + 0.3 * sin(_t * 9.0 + c)
 			draw_style_box(UIKit.box(Color(UIKit.CYAN, 0.05 * na), 20, Color(UIKit.CYAN, na), 3, Color(UIKit.CYAN, 0.35 * na), 16), nr)
 	# Marquee lights running around the frame.
+	if styled:
+		MachineThemes.draw_marquee(self, size, theme_id, _t, UIKit.GOLD if (_tease or free_mode) else Color.TRANSPARENT)
+		return
 	var per := 2.0 * (size.x + size.y)
 	for k in 14:
 		var d := fposmod(_t * 160.0 + k * per / 14.0, per)

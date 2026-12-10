@@ -101,6 +101,7 @@ func _ready() -> void:
 	mat.shader = Shader.new()
 	mat.shader.code = BG_SHADER
 	_bg.material = mat
+	_bg.z_index = -10 # under everything, including a machine style's backdrop (z -1)
 	add_child(_bg)
 	resized.connect(func() -> void: mat.set_shader_parameter("px_size", size))
 

@@ -66,7 +66,7 @@ static func _fill_card(lines: VBoxContainer, ends: Label) -> void:
 		_clear(lines)
 		if res0.get("ok", false):
 			ends.text = "Resets in " + UIKit.fmt_duration(maxi(0, int(res0["ends_at"]) - GameState.now()))
-		var l := UIKit.label("Enter up to %d machine boards a week. Every spin earns points, and the top players win up to %s coins." % [Economy.MAX_BOARDS, UIKit.fmt_short(int(Economy.BOARD_REWARDS[0]["coins"]))], 24, UIKit.TEXT_DIM, 600)
+		var l := UIKit.label("Enter up to %d boards a week. Top players win up to %s coins." % [Economy.MAX_BOARDS, UIKit.fmt_short(int(Economy.BOARD_REWARDS[0]["coins"]))], 24, UIKit.TEXT_DIM, 600)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lines.add_child(l)
 		return
@@ -138,7 +138,7 @@ static func _fill_board(m: Modal, body: VBoxContainer, machine_id: String) -> vo
 	else:
 		var used: int = res["boards"].size()
 		if used >= int(res["max_boards"]):
-			body.add_child(_wrap(UIKit.label("You've entered %d boards this week, the most allowed. You can still play %s; it just won't score here until Monday." % [used, machine_name(machine_id)], 22, UIKit.TEXT_DIM, 600)))
+			body.add_child(_wrap(UIKit.label("You've used all %d boards this week. %s scores here again from Monday." % [used, machine_name(machine_id)], 22, UIKit.TEXT_DIM, 600)))
 		else:
 			var join := UIKit.button("ENTER THIS BOARD  ·  %d of %d left" % [int(res["max_boards"]) - used, int(res["max_boards"])], 26, true, UIKit.GOLD)
 			join.custom_minimum_size.y = 76
@@ -156,7 +156,7 @@ static func _fill_board(m: Modal, body: VBoxContainer, machine_id: String) -> vo
 					else:
 						join.text = "Couldn't enter: " + err)
 			body.add_child(join)
-			body.add_child(_wrap(UIKit.label("Points only count after you enter. You can enter %d boards a week." % int(res["max_boards"]), 20, UIKit.TEXT_DIM, 600)))
+			body.add_child(_wrap(UIKit.label("Enter to start scoring. %d boards a week." % int(res["max_boards"]), 20, UIKit.TEXT_DIM, 600)))
 	var top: Array = res["top"]
 	if top.is_empty():
 		body.add_child(UIKit.label("Nobody has scored yet this week. Be the first!", 24, UIKit.TEXT, 700))
@@ -251,7 +251,7 @@ static func open_claim(host: Node) -> void:
 		return
 	var rewards: Array = res.get("rewards", [])
 	if rewards.is_empty():
-		m.add_text("You didn't score on a board last week, so there's no reward this time. Enter a board and spin to climb this week!", 24, UIKit.TEXT)
+		m.add_text("No score last week. Enter a board and climb this week!", 24, UIKit.TEXT)
 		return
 	for r in rewards:
 		var box := UIKit.panel(Color(1, 1, 1, 0.05), 20, Color(UIKit.GOLD, 0.4), 16.0)
@@ -267,4 +267,4 @@ static func open_claim(host: Node) -> void:
 		m.content.add_child(box)
 	Sfx.play("coin_pile")
 	Sfx.play("bigwin")
-	m.add_text("Total: %s coins and %s XP. A new week has started: enter a board and go again!" % [UIKit.fmt(int(res["reward"])), UIKit.fmt(int(res["xp"]))], 22, UIKit.TEXT)
+	m.add_text("Total: %s coins and %s XP." % [UIKit.fmt(int(res["reward"])), UIKit.fmt(int(res["xp"]))], 22, UIKit.TEXT)

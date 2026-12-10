@@ -64,7 +64,6 @@ func _show(i: int) -> void:
 			body.add_child(_missions_card(true))
 			body.add_child(LeaderboardView.lobby_card(self))
 		2:
-			body.add_child(Page.wrap("Every spin on a machine counts towards its mastery. Each level pays coins and free-spin tokens; the three long challenges on each machine take weeks to finish.", 21))
 			for mid in Economy.PLAYABLE:
 				if GameState.level >= int(Economy.MACHINE_LEVEL.get(mid, 1)):
 					body.add_child(MasteryCard.new(mid))

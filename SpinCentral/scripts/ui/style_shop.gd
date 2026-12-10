@@ -6,7 +6,6 @@ extends RefCounted
 
 static func open(host: Node, machine_id: String, on_change: Callable) -> void:
 	var m := Modal.open(host, "Machine styles", 660)
-	m.add_text("Change how %s looks. Styles are bought once with coins and unlock as you level up." % LeaderboardView.machine_name(machine_id), 22)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(600, 900)
@@ -37,7 +36,7 @@ static func _row(c: Dictionary, list: VBoxContainer, machine_id: String, on_chan
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	p.add_child(h)
-	var sw := MachineThemes.swatch(id, 92)
+	var sw := MachineThemes.swatch(id, 124)
 	if locked:
 		sw.modulate = Color(1, 1, 1, 0.35)
 	h.add_child(sw)
@@ -45,10 +44,7 @@ static func _row(c: Dictionary, list: VBoxContainer, machine_id: String, on_chan
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
-	var name := String(c["name"])
-	if id == "teal" and machine_id == MagmaMath.MACHINE_ID:
-		name = "Molten (original)"
-	v.add_child(UIKit.label(name, 28, UIKit.TEXT if not locked else UIKit.TEXT_DIM, 900))
+	v.add_child(UIKit.label(MachineThemes.title(id, machine_id), 28, UIKit.TEXT if not locked else UIKit.TEXT_DIM, 900))
 	var sub := ""
 	if using:
 		sub = "In use"

@@ -94,7 +94,7 @@ func _find_tab() -> void:
 	var cv: Array = Page.card(UIKit.BLUE, true)
 	var v: VBoxContainer = cv[1]
 	v.add_child(UIKit.label("PLAY TOGETHER", 30, UIKit.TEXT, 900))
-	v.add_child(Page.wrap("Join a club of up to %d players. Every week your club faces another in the Club Spinoff: every spin any member plays scores points, and the club that plays most wins. Winning ranks your club up, giving every member bonus XP and club-only banners and machine styles." % Economy.CLUB_MAX, 21))
+	v.add_child(Page.wrap("Up to %d players. Beat another club in the weekly Spinoff to rank up." % Economy.CLUB_MAX, 22))
 	if GameState.level < Economy.CLUB_LEVEL:
 		v.add_child(ClubPage.level_bar())
 	var create := UIKit.button("CREATE A CLUB · %s COINS" % UIKit.fmt_short(Economy.CLUB_CREATE_COST), 25, true, UIKit.BLUE)
@@ -154,7 +154,7 @@ static func show_prompt(host: Node, on_join: Callable, on_create: Callable) -> M
 	var art := ClubEmblem.new(3, 1, 3, 170.0)
 	art.size_flags_horizontal = SIZE_SHRINK_CENTER
 	m.content.add_child(art)
-	m.add_text("Team up with up to %d players. Every spin you play scores points for your club in the weekly Club Spinoff, and the club that plays most wins coins, XP and a higher club rank." % (Economy.CLUB_MAX - 1), 23, UIKit.TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.add_text("Team up with up to %d players and win the weekly Club Spinoff together." % (Economy.CLUB_MAX - 1), 24, UIKit.TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var locked := GameState.level < Economy.CLUB_LEVEL
 	if locked:
 		m.content.add_child(level_bar())
@@ -174,7 +174,7 @@ static func show_prompt(host: Node, on_join: Callable, on_create: Callable) -> M
 		on_create.call())
 	m.content.add_child(make)
 	if locked:
-		m.add_text("Keep spinning: you can browse clubs now and join one the moment you reach level %d." % Economy.CLUB_LEVEL, 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		m.add_text("Browse now, join at level %d." % Economy.CLUB_LEVEL, 22).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return m
 
 
@@ -254,7 +254,6 @@ func _preview(c: Dictionary) -> void:
 
 
 func _top_tab() -> void:
-	_content.add_child(Page.wrap("Clubs ranked by Spinoff wins. Points come from how much members play, never from luck, so any active club can climb.", 21))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 8)
 	_content.add_child(list)
@@ -419,7 +418,7 @@ func _spinoff_tab() -> void:
 	var how: Array = Page.card(UIKit.CYAN)
 	var hv: VBoxContainer = how[1]
 	hv.add_child(UIKit.label("HOW SCORING WORKS", 24, UIKit.TEXT, 900))
-	hv.add_child(Page.wrap("• Every spin earns points: 1 at the lowest bet, +1 for each higher bet tier.\n• Wins never add points, so luck doesn't decide it.\n• Each player can add up to %d points a day, so the club where more people play wins, not one big spender.\n• Clubs with no opponent face a computer club sized to match." % cap, 21, UIKit.TEXT_DIM, 600))
+	hv.add_child(Page.wrap("• Every spin scores points. Bigger bets score more.\n• Up to %d points per player a day." % cap, 22, UIKit.TEXT_DIM, 600))
 	hv.add_child(UIKit.label("REWARDS FOR EVERYONE WHO PLAYED", 20, UIKit.TEXT_DIM, 900))
 	hv.add_child(Page.wrap("Win: %s coins + %s XP each, +%s club XP\nTake part: %s coins + %s XP each, +%s club XP" % [UIKit.fmt(Economy.SPINOFF_WIN["coins"]), UIKit.fmt(Economy.SPINOFF_WIN["xp"]), UIKit.fmt(Economy.CLUB_XP_WIN), UIKit.fmt(Economy.SPINOFF_TAKE_PART["coins"]), UIKit.fmt(Economy.SPINOFF_TAKE_PART["xp"]), UIKit.fmt(Economy.CLUB_XP_TAKE_PART)], 21, UIKit.TEXT, 700))
 	_content.add_child(how[0])
@@ -535,7 +534,7 @@ func _chat_tab() -> void:
 			err.text = ClubRules.error_text(String(res.get("error", "")))
 	send.pressed.connect(do_send)
 	edit.text_submitted.connect(func(_t: String) -> void: do_send.call())
-	_content.add_child(Page.wrap("Be kind. Tap a message to report it. Chat shows your club's big wins, badges and level-ups too.", 18, Color(UIKit.TEXT_DIM, 0.7)))
+	_content.add_child(Page.wrap("Tap a message to report it.", 18, UIKit.TEXT_DIM))
 	_last_chat = ""
 	_refresh_chat()
 	_chat_timer.start()

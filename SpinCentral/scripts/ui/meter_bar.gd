@@ -33,26 +33,30 @@ func set_value(v: float, animate: bool = true, duration: float = 0.5) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_idle_acc += delta
-	if (pulse_full or value > 0.0) and _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+	if pulse_full and _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
 		_idle_acc = 0.0
 		queue_redraw()
 
 
+## Sharp-edged: a solid dark track with a crisp outline and a solid fill with a light top band.
+## No soft glows, which read as blur at phone sizes.
 func _draw() -> void:
 	var h := size.y
 	var rad := int(h / 2.0)
-	draw_style_box(UIKit.box(UIKit.SLOT, rad, Color(UIKit.PURPLE, 0.4), 2), Rect2(Vector2.ZERO, size))
+	draw_style_box(UIKit.box(Color(0.03, 0.035, 0.05, 0.92), rad, Color(1, 1, 1, 0.16), 1), Rect2(Vector2.ZERO, size))
 	var ratio := 1.0 if pulse_full else clampf(value / maxf(max_value, 0.001), 0.0, 1.0)
 	if ratio <= 0.0:
 		return
-	var inset := 3.0
-	var w := maxf(h - inset * 2.0, (size.x - inset * 2.0) * ratio)
-	var fill := Rect2(Vector2(inset, inset), Vector2(w, h - inset * 2.0))
-	var col := color_a.lerp(color_b, ratio)
+	var inset := 2.0 if h < 16.0 else 3.0
+	var fh := h - inset * 2.0
+	var w := maxf(fh, (size.x - inset * 2.0) * ratio)
+	var fill := Rect2(Vector2(inset, inset), Vector2(w, fh))
+	var col := Color(color_a.lerp(color_b, ratio), 1.0)
 	if pulse_full:
-		col = color_b.lerp(Color.WHITE, 0.25 + 0.25 * sin(_t * 6.0))
-	draw_style_box(UIKit.box(col, rad, Color.TRANSPARENT, 0, Color(col, 0.6), 10), fill)
-	draw_line(fill.position + Vector2(rad, 3), Vector2(fill.end.x - rad, fill.position.y + 3), Color(1, 1, 1, 0.35), 2.0, true)
-	var tip := Vector2(fill.end.x - fill.size.y / 2.0, fill.get_center().y)
-	UIKit.disc(self, tip, h * 0.55 + sin(_t * 8.0) * 1.5, Color(1, 1, 1, 0.18))
-	UIKit.disc(self, tip, h * 0.22, Color(1, 1, 1, 0.9))
+		col = Color(color_b, 1.0).lerp(Color.WHITE, 0.2 + 0.2 * sin(_t * 6.0))
+	var frad := int(fh / 2.0)
+	draw_style_box(UIKit.box(col, frad), fill)
+	if fh >= 8.0 and fill.size.x > fh:
+		var y0 := fill.position.y
+		draw_line(Vector2(fill.position.x + frad, y0 + fh * 0.8), Vector2(fill.end.x - frad, y0 + fh * 0.8), Color(0, 0, 0, 0.22), fh * 0.3)
+		draw_line(Vector2(fill.position.x + frad, y0 + fh * 0.24), Vector2(fill.end.x - frad, y0 + fh * 0.24), Color(1, 1, 1, 0.42), maxf(1.5, fh * 0.16))

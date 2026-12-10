@@ -96,7 +96,7 @@ func _friends_tab() -> void:
 	add.pressed.connect(send)
 	edit.text_submitted.connect(func(_t: String) -> void: send.call())
 	var left := int(_friends.get("gifts_left", 0))
-	v.add_child(Page.wrap("Send each friend a free gift of %s coins every day (%d left today). Gifts are on us: sending one never costs you coins, and you earn %d XP." % [UIKit.fmt(Economy.GIFT_AMOUNT), left, Economy.GIFT_XP], 20))
+	v.add_child(Page.wrap("Send each friend %s free coins a day · %d left · +%d XP each" % [UIKit.fmt(Economy.GIFT_AMOUNT), left, Economy.GIFT_XP], 20))
 	_content.add_child(cv[0])
 
 	var list: Array = _friends["friends"]
@@ -202,7 +202,7 @@ func _gifts_tab() -> void:
 	var cv: Array = Page.card(UIKit.GOLD, not inbox.is_empty())
 	var v: VBoxContainer = cv[1]
 	v.add_child(Page.heading("GIFT INBOX", "%d waiting" % inbox.size(), UIKit.GOLD))
-	v.add_child(Page.wrap("Each gift is %s coins from Spin Central, sent by a friend or club mate. You can open %d more today." % [UIKit.fmt(int(_gifts.get("amount", Economy.GIFT_AMOUNT))), maxi(0, can_open)], 21))
+	v.add_child(Page.wrap("%s coins each · %d more to open today" % [UIKit.fmt(int(_gifts.get("amount", Economy.GIFT_AMOUNT))), maxi(0, can_open)], 21))
 	if not inbox.is_empty():
 		var n := mini(inbox.size(), maxi(0, can_open))
 		var b := UIKit.button("OPEN %d GIFT%s · +%s" % [n, "" if n == 1 else "S", UIKit.fmt(n * Economy.GIFT_AMOUNT)], 28, true, UIKit.GOLD)

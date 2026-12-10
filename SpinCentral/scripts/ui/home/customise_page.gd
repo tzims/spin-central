@@ -86,15 +86,7 @@ func _show_tab(i: int) -> void:
 
 # ---------------------------------------------------------------- banners, frames, titles
 
-const BLURB := {
-	"banner": "The background behind your name. Friends, club mates and leaderboards all see it.",
-	"frame": "The ring around your picture. The rarest come from mastering machines and club ranks.",
-	"title": "Shown under your name. Earn titles by levelling up and collecting badges.",
-}
-
-
 func _looks(kind: String) -> void:
-	body.add_child(Page.wrap(BLURB[kind], 21))
 	var items: Array = Looks.list(kind).duplicate()
 	# owned first (newest unlocks on top), then locked from closest to furthest
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -367,7 +359,6 @@ func _reveal_next() -> void:
 func _badges() -> void:
 	var owned: Array = GameState.profile.get("achievements", [])
 	var pinned: Array = GameState.profile.get("banner", {}).get("badges", [])
-	body.add_child(Page.wrap("Earn badges for everything you do. Tap one you've earned to pin it to your banner (up to %d)." % Economy.BANNER_BADGES, 21))
 	body.add_child(_stats(owned))
 	var cv: Array = Page.card(UIKit.PINK)
 	(cv[1] as VBoxContainer).add_child(Page.heading("ON YOUR BANNER", "%d / %d" % [pinned.size(), Economy.BANNER_BADGES], UIKit.PINK))
@@ -451,7 +442,6 @@ func _stats(owned: Array) -> Control:
 # ---------------------------------------------------------------- machine styles
 
 func _styles() -> void:
-	body.add_child(Page.wrap("Colour schemes for your machines. Buy a style once with coins, then wear it on any machine you like.", 21))
 	var sw := HBoxContainer.new()
 	sw.add_theme_constant_override("separation", 10)
 	for mid in Economy.PLAYABLE:
@@ -470,7 +460,7 @@ func _styles() -> void:
 		sw.add_child(b)
 	body.add_child(sw)
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	for c in Economy.COSMETICS:
@@ -491,15 +481,12 @@ func _style_tile(item: Dictionary) -> Control:
 	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = MOUSE_FILTER_IGNORE
 	p.add_child(v)
-	var art := look_art("style", id, 110.0)
+	var art := look_art("style", id, 270.0)
 	art.mouse_filter = MOUSE_FILTER_IGNORE
 	if not owned and not buyable:
 		art.modulate = Color(1, 1, 1, 0.4)
 	v.add_child(art)
-	var name := String(item["name"])
-	if id == "teal" and _style_machine == MagmaMath.MACHINE_ID:
-		name = "Molten"
-	var n := UIKit.label(name, 21, UIKit.TEXT if owned or buyable else UIKit.TEXT_DIM, 900, HORIZONTAL_ALIGNMENT_CENTER)
+	var n := UIKit.label(MachineThemes.title(id, _style_machine), 23, UIKit.TEXT if owned or buyable else UIKit.TEXT_DIM, 900, HORIZONTAL_ALIGNMENT_CENTER)
 	n.clip_text = true
 	v.add_child(n)
 	var sub := "IN USE" if using else ("OWNED" if owned else _short_req("style", item))
@@ -511,9 +498,10 @@ func _style_tile(item: Dictionary) -> Control:
 func _open_style(item: Dictionary) -> void:
 	var id := String(item["id"])
 	var host := get_tree().get_first_node_in_group("ui_root")
-	var m := Modal.open(host, String(item["name"]), 600)
-	var art := look_art("style", id, 220.0)
+	var m := Modal.open(host, MachineThemes.title(id, _style_machine), 620)
+	var art := look_art("style", id, 420.0)
 	m.content.add_child(art)
+	m.add_text(MachineThemes.tagline(id), 22, UIKit.TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var r: Dictionary = Looks.RARITY[Looks.rarity("style", id)]
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -550,7 +538,7 @@ func _open_style(item: Dictionary) -> void:
 		var r2 := await GameState.equip_cosmetic(_style_machine, id)
 		if r2.get("ok", false):
 			Sfx.play("reward")
-			toast("%s now wears %s" % [mname, String(item["name"])])
+			toast("%s now wears %s" % [mname, MachineThemes.title(id, _style_machine)])
 		m.close()
 		_show_tab(tab))
 	m.content.add_child(b)

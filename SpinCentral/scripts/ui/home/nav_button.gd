@@ -51,7 +51,7 @@ func _draw() -> void:
 		var w := size.x - 10.0
 		var h := size.y - 6.0
 		var rect := Rect2(Vector2(5.0, size.y - h * on), Vector2(w, h * on + 12.0))
-		var sb := UIKit.box(Color(col.darkened(0.55), 0.9 * on), 26, Color(col, 0.75 * on), 2, Color(col, 0.3 * on), 14)
+		var sb := UIKit.box(Color(col.darkened(0.55), 0.95 * on), 26, Color(col, 0.9 * on), 2)
 		draw_style_box(sb, rect)
 		draw_rect(Rect2(rect.position + Vector2(18, 4), Vector2(rect.size.x - 36, 3)), Color(1, 1, 1, 0.18 * on))
 	var icon_c := c + Vector2(0, lerpf(-4.0, -16.0, on))
