@@ -1,7 +1,7 @@
 class_name MagmaScreen
 extends Control
 ## Magma Vaults machine screen. Each spin is settled in one go on the server (features
-## included); this screen plays it back: reels, way wins, then an Eruption or Vault Lock.
+## included); this screen plays it back: reels, payline wins, the Magma Wheel, then Vault Lock.
 
 signal exit_requested
 
@@ -14,12 +14,15 @@ const WIN_TIERS := [[15.0, "BIG WIN"], [40.0, "SUPER WIN"], [100.0, "MEGA WIN"],
 var bet_index := 1
 var busy := false
 var auto_left := 0
-## Debug only: the next spin uses this seed (see main.gd --magma=lock / --magma=erupt).
+## Debug only: the next spin uses this seed (see main.gd --magma=lock / --magma=wheel).
 var debug_seed := 0
+## Debug only: the Magma Wheel spins by itself straight away.
+var debug_auto_wheel := false
 
 var board: MagmaBoard
 var feature_bar: PanelContainer
 var feature_left: Label
+var feature_title: Label
 var feature_won: Label
 var board_bar: PanelContainer
 var board_rank: Label
@@ -45,7 +48,7 @@ var _exit_after_spin := false
 var _spins_since_rank := 0
 var _lock_total := 0
 
-const HINT := "Land 6 Vaults to lock them in"
+const HINT := "6 Vaults lock them in · 3 Wilds spin the wheel"
 
 
 func _ready() -> void:
@@ -113,7 +116,8 @@ func _build() -> void:
 	feature_bar.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var fb := HBoxContainer.new()
 	fb.add_theme_constant_override("separation", 10)
-	fb.add_child(UIKit.label("VAULT LOCK", 26, UIKit.TEXT, 900))
+	feature_title = UIKit.label("VAULT LOCK", 26, UIKit.TEXT, 900)
+	fb.add_child(feature_title)
 	feature_left = UIKit.label("", 24, MagmaArt.LAVA_HOT, 800)
 	fb.add_child(feature_left)
 	fb.add_child(UIKit.spacer())
@@ -475,22 +479,23 @@ func spin() -> void:
 		_refresh()
 		if auto_left > 0:
 			# a feature pauses autoplay for a moment so it can sink in
-			_next_timer.start(1.2 if (r["triggered"] or r["erupted"]) else 0.35)
+			_next_timer.start(1.2 if (r["triggered"] or not r["wheel"].is_empty()) else 0.35)
 
 
 func _present(r: Dictionary, bet: int) -> void:
-	var ways: Array = r["ways"]
+	var lines: Array = r["lines"]
 	var total: int = int(r["total_win"])
-	var feature: bool = r["triggered"] or r["erupted"]
-	if not ways.is_empty():
-		board.show_ways(ways)
+	var has_wheel: bool = not r["wheel"].is_empty()
+	var feature: bool = r["triggered"] or has_wheel
+	if not lines.is_empty():
+		board.show_lines(lines)
 		Sfx.play("zap", 0.8)
 		GameState.haptic(30, 0.7)
 		if feature:
-			win_label.set_text("WIN " + UIKit.fmt(int(r["ways_win"])), true)
-			await _wait(0.9)
-	if r["erupted"]:
-		await _eruption(r["eruption"], bet)
+			win_label.set_text("WIN " + UIKit.fmt(int(r["line_win"])), true)
+			await _wait(1.0)
+	if has_wheel:
+		await _magma_wheel(r, bet)
 	if r["triggered"]:
 		await _vault_lock(r, bet)
 	if total <= 0:
@@ -505,40 +510,45 @@ func _present(r: Dictionary, bet: int) -> void:
 	hint_label.text = HINT
 
 
-# ---------------------------------------------------------------- Eruption
+# ---------------------------------------------------------------- Magma Wheel
 
-func _eruption(e: Dictionary, bet: int) -> void:
+## 3+ Lava Wilds: the wilds flare, lava pours down from the top of the screen over their reels,
+## then the wheel spins to the prize the server picked.
+func _magma_wheel(r: Dictionary, bet: int) -> void:
 	board.clear_wins()
-	hint_label.text = "ERUPTION!"
-	Sfx.play("overload", 0.85)
-	_shake(18.0)
-	GameState.haptic(120, 1.0)
-	await _banner("ERUPTION!", MagmaArt.LAVA_HOT, 0.8)
-	for c in e["reels"]:
-		board.pour_lava(int(c))
-		Sfx.play("charge", 0.7, -2.0)
-		_shake(8.0)
-		await _wait(0.28)
-	await _wait(0.35)
-	var grid: Array = e["grid"]
-	var tiers: Array = e["tiers"]
-	var values: Array = e["values"]
-	for i in e["upgraded"]:
-		board.set_cell(int(i), MagmaMath.VAULT, int(tiers[i]), int(values[i]), true)
-		board.add_float(MagmaMath.TIER_NAMES[int(tiers[i])].to_upper() + "!", board.cell_rect(int(i)).get_center() + Vector2(0, -40), MagmaArt.tier_color(int(tiers[i])), 22)
-		Sfx.play("retrigger", 1.1, -4.0)
-		await _wait(0.2)
-	for i in e["created"]:
-		board.set_cell(int(i), MagmaMath.VAULT, int(tiers[i]), int(values[i]), true)
-		Sfx.play("wild_land", 0.9 + randf() * 0.2)
-		await _wait(0.14)
-	await _wait(0.4)
-	board.clear_floats()
-	await _crack_vaults(grid, tiers, values, bet, "ERUPTION")
+	var cols := []
+	for i in MagmaMath.CELLS:
+		if int(r["grid"][i]) == MagmaMath.WILD:
+			board.view(i).celebrate()
+			if not cols.has(MagmaMath.col_of(i)):
+				cols.append(MagmaMath.col_of(i))
+	hint_label.text = "%d LAVA WILDS!" % int(r["wild_count"])
+	Sfx.play("charge", 0.7)
+	await _wait(0.6)
+	board.pour_lava(cols)
+	Sfx.play("lava")
+	_shake(14.0)
+	GameState.haptic(160, 1.0)
+	await _wait(MagmaBoard.LAVA_FILL + 0.2)
+	_shake(20.0)
+	await _banner("MAGMA WHEEL!", MagmaArt.LAVA_HOT, 0.6)
+	var wheel := MagmaWheel.new()
+	get_tree().root.add_child(wheel)
+	board.cool_lava()
+	await wheel.run(int(r["wheel"]["segment"]), bet, auto_left > 0 or debug_auto_wheel)
+	var kind := String(r["wheel"]["kind"])
+	if kind == "coins" or kind == "jackpot":
+		Sfx.play("coins")
+		win_label.set_text("WHEEL " + UIKit.fmt(int(r["wheel_win"])), true)
+		win_label.punch(1.15)
+		await _wait(0.8)
+	hint_label.text = HINT
 
+
+# ---------------------------------------------------------------- Vault Lock
 
 ## Every Vault pays, one after another, counting up.
-func _crack_vaults(_grid: Array, tiers: Array, values: Array, bet: int, what: String) -> void:
+func _crack_vaults(tiers: Array, values: Array, bet: int, what: String) -> void:
 	var sum := 0
 	var n := 0
 	for i in MagmaMath.CELLS:
@@ -564,10 +574,10 @@ func _crack_vaults(_grid: Array, tiers: Array, values: Array, bet: int, what: St
 	await _wait(0.6)
 
 
-# ---------------------------------------------------------------- Vault Lock
-
 func _vault_lock(r: Dictionary, bet: int) -> void:
 	var L: Dictionary = r["lock"]
+	var gold: bool = L["gold"]
+	var name := "GOLD VAULTS" if gold else "VAULT LOCK"
 	board.clear_wins()
 	Sfx.play("overload")
 	_shake(22.0)
@@ -580,18 +590,36 @@ func _vault_lock(r: Dictionary, bet: int) -> void:
 	var o := WinOverlay.new()
 	get_tree().root.add_child.call_deferred(o)
 	await o.ready
-	await o.run("VAULT LOCK!", -1, "Your Vaults lock in place for %d respins.\nEvery new Vault resets them.\nThree of a tier in a line fuse into a bigger one." % MagmaMath.RESPINS, MagmaArt.LAVA_HOT)
-	_set_lock_mode(true)
+	var how := "Your Vaults lock in place for %d respins.\nEvery new Vault resets them.\nThree of a tier in a line fuse into a bigger one." % MagmaMath.RESPINS
+	if gold:
+		how = "Every Vault is Gold!\n%d respins, and each new Vault resets them.\nThree Golds in a line fuse into a Crown and a jackpot." % MagmaMath.RESPINS
+	await o.run(name + "!", -1, how, UIKit.GOLD if gold else MagmaArt.LAVA_HOT)
+	_set_lock_mode(true, name)
 	board.set_screen(_vault_grid(r["grid"], r["tiers"]), r["tiers"], r["values"])
-	_lock_total = 0
 	_set_respins(MagmaMath.RESPINS)
-	await _wait(0.5)
+	await _wait(0.4)
+	# Gold Vaults: the Vaults already showing turn Gold
+	if gold and not (L["goldened"] as Array).is_empty():
+		hint_label.text = "Every Vault turns Gold"
+		for g in L["goldened"]:
+			board.set_cell(int(g[0]), MagmaMath.VAULT, MagmaMath.T_GOLD, int(g[1]), true)
+			Sfx.play("retrigger", 1.2, -4.0)
+			await _wait(0.16)
+	# a wheel Vault Lock drops Vaults in until there are six
+	if not (L["added"] as Array).is_empty():
+		hint_label.text = "Vaults drop in"
+		for l in L["added"]:
+			await board.drop_vault(int(l[0]), int(l[1]), int(l[2]))
+			await _wait(0.12)
+	hint_label.text = "New Vaults reset the respins"
 	for f in L["start_fusions"]:
 		await _fusion(f, bet)
+	board.set_screen(_vault_grid(r["grid"], L["start_tiers"]), L["start_tiers"], L["start_values"])
+	_update_lock_total(L["start_values"], bet)
 	var last_tiers: Array = L["start_tiers"]
 	var shown := MagmaMath.RESPINS
 	for fr in L["frames"]:
-		# a respin is used up; empty spaces flicker like spinning reels, then new Vaults drop in
+		# a respin is used up; empty spaces flicker like spinning reels, then new Vaults slam in
 		shown -= 1
 		_set_respins(shown)
 		board.flicker_empty(0.7)
@@ -599,17 +627,12 @@ func _vault_lock(r: Dictionary, bet: int) -> void:
 		await _wait(0.75)
 		var landed: Array = fr["landed"]
 		for l in landed:
-			board.set_cell(int(l[0]), MagmaMath.VAULT, int(l[1]), int(l[2]), true)
-			Sfx.play("wild_land", 0.85 + randf() * 0.3)
-			GameState.haptic(20, 0.6)
-			_shake(4.0)
-			await _wait(0.18)
+			await board.drop_vault(int(l[0]), int(l[1]), int(l[2]))
+			await _wait(0.06)
 		if not landed.is_empty():
 			Sfx.play("retrigger", 1.0, -6.0)
 		shown = int(fr["respins"])
 		_set_respins(shown)
-		if int(fr["surge"]) >= 0:
-			await _surge(int(fr["surge"]), fr, bet)
 		for f in fr["fusions"]:
 			await _fusion(f, bet)
 		# settle on exactly the frame's state
@@ -622,17 +645,19 @@ func _vault_lock(r: Dictionary, bet: int) -> void:
 		_shake(30.0)
 		await _banner("GRAND!  %s" % UIKit.fmt(MagmaMath.GRAND_X * bet), UIKit.GOLD, 1.6)
 	hint_label.text = "Every Vault pays"
-	await _crack_vaults(r["grid"], L["tiers"], L["values"], bet, "VAULT LOCK")
+	await _crack_vaults(L["tiers"], L["values"], bet, name)
 	if L["grand"]:
-		win_label.set_text("VAULT LOCK " + UIKit.fmt(int(r["feature_win"])), true)
+		win_label.set_text(name + " " + UIKit.fmt(int(L["win_x"]) * bet), true)
 	_set_lock_mode(false)
-	board.set_screen(_mixed_grid(r["grid"], last_tiers), L["tiers"], L["values"])
+	board.set_screen(_vault_grid(r["grid"], last_tiers), L["tiers"], L["values"])
 
 
-func _set_lock_mode(on: bool) -> void:
+
+func _set_lock_mode(on: bool, name: String = "VAULT LOCK") -> void:
 	board.lock_mode = on
-	title_label.text = "VAULT LOCK" if on else "MAGMA VAULTS"
+	title_label.text = name if on else "MAGMA VAULTS"
 	if on:
+		feature_title.text = name
 		feature_bar.visible = true
 		feature_bar.modulate.a = 0.0
 		create_tween().tween_property(feature_bar, "modulate:a", 1.0, 0.25)
@@ -656,16 +681,12 @@ func _update_lock_total(values: Array, bet: int) -> void:
 	feature_won.text = UIKit.fmt(s * bet)
 
 
+## Vaults where they are, the spin's symbols everywhere else.
 func _vault_grid(grid: Array, tiers: Array) -> Array:
 	var g := []
 	for i in MagmaMath.CELLS:
 		g.append(MagmaMath.VAULT if int(tiers[i]) > 0 else int(grid[i]))
 	return g
-
-
-## After the feature: the Vaults where they ended, the original symbols everywhere else.
-func _mixed_grid(grid: Array, tiers: Array) -> Array:
-	return _vault_grid(grid, tiers)
 
 
 func _fusion(f: Dictionary, bet: int) -> void:
@@ -685,30 +706,9 @@ func _fusion(f: Dictionary, bet: int) -> void:
 	board.clear_floats()
 
 
-func _surge(col: int, fr: Dictionary, bet: int) -> void:
-	hint_label.text = "MAGMA SURGE!"
-	board.pour_lava(col)
-	Sfx.play("overload", 1.2, -4.0)
-	_shake(12.0)
-	await _wait(0.45)
-	var tiers: Array = fr["tiers"]
-	var values: Array = fr["values"]
-	for r in MagmaMath.ROWS:
-		var i := MagmaMath.idx(col, r)
-		var v: MagmaCell = board.view(i)
-		if is_instance_valid(v) and v.symbol == MagmaMath.VAULT and v.tier < MagmaMath.T_GOLD:
-			# show the upgrade before any fusion uses it (fusions may change it again)
-			var t := v.tier + 1
-			board.set_cell(i, MagmaMath.VAULT, t, maxi(int(values[i]) if int(tiers[i]) == t else 0, 1), true)
-			Sfx.play("retrigger", 1.2, -6.0)
-			await _wait(0.12)
-	await _wait(0.3)
-	hint_label.text = "New Vaults reset the respins"
-
-
 ## A big word across the board for a moment.
 func _banner(text: String, col: Color, hold: float) -> void:
-	var l := UIKit.glow(UIKit.label(text, 72, col, 900, HORIZONTAL_ALIGNMENT_CENTER), col, 26)
+	var l := UIKit.glow(UIKit.label(text, clampi(int(1150.0 / maxf(text.length(), 1.0)), 40, 72), col, 900, HORIZONTAL_ALIGNMENT_CENTER), col, 26)
 	l.add_theme_font_override("font", UIKit.display_font())
 	l.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.01))
 	l.add_theme_constant_override("outline_size", 14)

@@ -26,14 +26,16 @@ test('Volt Grid spins match the game', () => {
 test('Magma Vaults spins match the game, features included', () => {
   assert.ok(vectors.magma.length > 400);
   let locks = 0;
-  let erupts = 0;
+  let wheels = 0;
+  let golds = 0;
   for (const [i, v] of vectors.magma.entries()) {
     const out = magma.spin(v.bet, v.seed);
     assert.deepEqual(norm(out), norm(v.output), `magma case ${i} (seed ${v.seed})`);
     if (out.triggered) locks += 1;
-    if (out.erupted) erupts += 1;
+    if (Object.keys(out.wheel).length > 0) wheels += 1;
+    if (out.triggered && out.lock.gold) golds += 1;
   }
-  assert.ok(locks >= 150 && erupts >= 150);
+  assert.ok(locks >= 150 && wheels >= 150 && golds >= 25);
 });
 
 test('economy scenarios match the game step by step', () => {

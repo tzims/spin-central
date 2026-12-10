@@ -161,11 +161,11 @@ func _init() -> void:
 	check(ms["ok"] and int(mp["machines"]["magma_vaults"]["spins"]) == 1 and int(mp["machines"]["magma_vaults"]["seed"]) > 0, "magma spin stores spins and seed")
 	check(MagmaMath.spin(250, 12345) == MagmaMath.spin(250, 12345), "magma spins deterministic")
 	var seen_lock := false
-	var seen_erupt := false
+	var seen_wheel := false
 	var bounded := true
 	for k in 6000:
 		var mr := MagmaMath.spin(100, 1 + k * 7919)
-		bounded = bounded and int(mr["total_win"]) <= 100 * MagmaMath.MAX_WIN_X and int(mr["total_win"]) == int(mr["ways_win"]) + int(mr["feature_win"])
+		bounded = bounded and int(mr["total_win"]) <= 100 * MagmaMath.MAX_WIN_X and int(mr["total_win"]) == int(mr["line_win"]) + int(mr["feature_win"])
 		if mr["triggered"]:
 			seen_lock = true
 			var L: Dictionary = mr["lock"]
@@ -174,10 +174,10 @@ func _init() -> void:
 				filled += 1 if int(t) > 0 else 0
 			var frames: Array = L["frames"]
 			bounded = bounded and (L["grand"] == (filled == MagmaMath.CELLS)) and (L["grand"] or (not frames.is_empty() and int(frames[-1]["respins"]) == 0))
-		if mr["erupted"]:
-			seen_erupt = true
+		if not mr["wheel"].is_empty():
+			seen_wheel = true
 	check(bounded, "magma wins add up, stay under the cap, and Grand means a full board")
-	check(seen_lock and seen_erupt, "magma features occur")
+	check(seen_lock and seen_wheel, "magma features occur")
 	var jr: Variant = MagmaMath.normalize_result(JSON.parse_string(JSON.stringify(MagmaMath.spin(100, 777))))
 	check(jr == MagmaMath.spin(100, 777), "magma result survives JSON")
 

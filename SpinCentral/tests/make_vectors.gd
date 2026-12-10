@@ -33,23 +33,28 @@ func _init() -> void:
 		var r := VoltMath.spin(bet, st, rng, grid)
 		out["volt"].append({"input": input, "output": r.duplicate(true)})
 
-	# 1b. Magma Vaults spins: plenty of Vault Locks and Eruptions, plus ordinary spins.
+	# 1b. Magma Vaults spins: plenty of Vault Locks, wheel spins and Gold Vaults, plus ordinary spins.
 	var locks := 0
-	var erupts := 0
+	var wheels := 0
+	var golds := 0
 	var plain := 0
 	var sd := 1
-	while locks < 150 or erupts < 150 or plain < 150:
+	while locks < 150 or wheels < 150 or golds < 25 or plain < 150:
 		sd += 7919
 		var mbet: int = VoltMath.BETS[sd % VoltMath.BETS.size()]
 		var mr := MagmaMath.spin(mbet, sd)
 		var keep := false
-		if mr["triggered"] and locks < 150:
+		var has_wheel: bool = not mr["wheel"].is_empty()
+		if mr["triggered"] and mr["lock"]["gold"] and golds < 25:
+			golds += 1
+			keep = true
+		elif has_wheel and wheels < 150:
+			wheels += 1
+			keep = true
+		elif mr["triggered"] and locks < 150:
 			locks += 1
 			keep = true
-		elif mr["erupted"] and erupts < 150:
-			erupts += 1
-			keep = true
-		elif not mr["triggered"] and not mr["erupted"] and plain < 150:
+		elif not mr["triggered"] and not has_wheel and plain < 150:
 			plain += 1
 			keep = true
 		if keep:
@@ -138,7 +143,7 @@ func _init() -> void:
 	while seeds.size() < 12:
 		probe += 104729
 		var rr := MagmaMath.spin(100, probe)
-		if rr["triggered"] or rr["erupted"]:
+		if rr["triggered"] or not rr["wheel"].is_empty():
 			seeds.append(probe)
 	for k in 90:
 		mnow += rng.randi_range(5, 4000)

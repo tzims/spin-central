@@ -14,6 +14,8 @@ var _pulse: Tween
 var _flash := 0.0
 var _t := 0.0
 var _win := 0.0
+var _dust := 0.0 ## a Vault slamming down kicks up grit
+var _dust_seed := 0.0
 
 
 func setup(sym: int, cell: Vector2, is_blurred: bool = false, p_tier: int = 1, p_label: String = "") -> MagmaCell:
@@ -22,7 +24,7 @@ func setup(sym: int, cell: Vector2, is_blurred: bool = false, p_tier: int = 1, p
 	label = p_label
 	blurred = is_blurred
 	size = cell
-	pivot_offset = size / 2.0
+	pivot_offset = Vector2(size.x / 2.0, size.y * 0.85)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_t = randf() * 10.0
 	set_process(not is_blurred)
@@ -40,6 +42,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.2)
+	if _dust > 0.0:
+		_dust = maxf(0.0, _dust - delta * 1.6)
 	queue_redraw()
 
 
@@ -62,6 +66,16 @@ func _draw() -> void:
 			var a0 := _t * 0.9 + TAU * k / 10.0
 			draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a0 - 0.12), sin(a0 - 0.12)) * rr, c + Vector2(cos(a0 + 0.12), sin(a0 + 0.12)) * rr]), Color(col.lightened(0.4), 0.16 * _win))
 	MagmaArt.draw_symbol(self, symbol, c, radius(), highlight, blurred, _t, tier, label)
+	if _dust > 0.0:
+		var k := 1.0 - _dust
+		var floor_y := size.y * 0.92
+		# shockwave along the floor, then grit flying out both ways
+		draw_arc(Vector2(c.x, floor_y), radius() * (0.6 + k * 1.2), PI, TAU, 24, Color(1, 0.85, 0.6, 0.5 * _dust), 3.0 * _dust + 1.0, true)
+		for j in 10:
+			var side := -1.0 if j % 2 == 0 else 1.0
+			var spd := 0.5 + fposmod(_dust_seed * (j + 3) * 7.31, 1.0) * 0.8
+			var p := Vector2(c.x + side * radius() * (0.4 + k * spd * 1.2), floor_y - radius() * spd * 0.9 * (k * 2.0 - k * k * 1.8))
+			draw_circle(p, 2.0 + 3.0 * _dust * spd, Color(Color("a08a70"), 0.8 * _dust))
 
 
 func land() -> void:
@@ -69,6 +83,20 @@ func land() -> void:
 	create_tween().tween_property(self, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if symbol >= MagmaMath.EMBER:
 		flash()
+
+
+## A Vault slamming into place: drops in from above, squashes, kicks up grit.
+func thud() -> void:
+	_dust = 1.0
+	_dust_seed = randf()
+	set_process(true)
+	position.y -= 26.0
+	scale = Vector2(0.94, 1.08)
+	var tw := create_tween()
+	tw.tween_property(self, "position:y", position.y + 26.0, 0.09).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(self, "scale", Vector2(1.16, 0.8), 0.05)
+	tw.tween_property(self, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	flash()
 
 
 func flash() -> void:
@@ -84,6 +112,23 @@ func pop_in() -> void:
 	tw.tween_property(self, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "modulate:a", 1.0, 0.12)
 	flash()
+
+
+## A Vault dropping from above into an empty space and slamming down.
+func drop_in(height: float) -> void:
+	var y := position.y
+	position.y = y - height
+	modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 1.0, 0.06)
+	tw.parallel().tween_property(self, "position:y", y, 0.22).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(func() -> void:
+		_dust = 1.0
+		_dust_seed = randf()
+		set_process(true)
+		flash())
+	tw.tween_property(self, "scale", Vector2(1.18, 0.78), 0.05)
+	tw.tween_property(self, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func celebrate() -> void:

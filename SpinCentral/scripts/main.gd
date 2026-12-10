@@ -701,8 +701,9 @@ func _run_debug_args() -> void:
 	if args.has("open"):
 		open_machine(args["open"], false)
 		await get_tree().process_frame
-	if args.has("magma") and _current is MagmaScreen: # --magma=lock|erupt|jackpot|big: the first spin shows it
+	if args.has("magma") and _current is MagmaScreen: # --magma=lock|fuse|wheel|wheel_lock|gold|jackpot|tease|big|lines: the first spin shows it
 		(_current as MagmaScreen).debug_seed = _find_magma_seed(args["magma"], (_current as MagmaScreen).current_bet())
+		(_current as MagmaScreen).debug_auto_wheel = true
 	if args.has("force_grid") and _current is VoltGridScreen:
 		var g := []
 		for s in args["force_grid"].split(","):
@@ -836,30 +837,37 @@ func _current_machine() -> String:
 func _find_magma_seed(kind: String, bet: int) -> int:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	for k in 400000:
+	for k in 2000000:
 		var sd := rng.randi_range(1, 2147483646)
 		var r := MagmaMath.spin(bet, sd)
+		var wheel: Dictionary = r["wheel"]
+		var wk := String(wheel.get("kind", ""))
+		var ok := false
 		match kind:
-			"lock":
-				if r["triggered"] and (r["lock"]["frames"] as Array).size() >= 4:
-					return sd
+			"lock": # a natural Vault Lock with a few respins
+				ok = r["triggered"] and wheel.is_empty() and (r["lock"]["frames"] as Array).size() >= 4
 			"fuse":
-				if r["triggered"]:
-					var fused := false
+				if r["triggered"] and wheel.is_empty():
 					for fr in r["lock"]["frames"]:
-						fused = fused or not (fr["fusions"] as Array).is_empty()
-					if fused:
-						return sd
-			"erupt":
-				if r["erupted"] and not (r["eruption"]["upgraded"] as Array).is_empty():
-					return sd
+						ok = ok or not (fr["fusions"] as Array).is_empty()
+			"wheel":
+				ok = not wheel.is_empty()
+			"wheel_coins":
+				ok = wk == "coins"
+			"wheel_lock":
+				ok = wk == "lock" and r["triggered"] and not (r["lock"]["added"] as Array).is_empty()
+			"wheel_jackpot":
+				ok = wk == "jackpot"
+			"gold":
+				ok = wk == "gold" and not (r["lock"]["goldened"] as Array).is_empty()
 			"jackpot":
-				if r["triggered"] and not (r["lock"]["jackpots"] as Array).is_empty():
-					return sd
+				ok = r["triggered"] and not (r["lock"]["jackpots"] as Array).is_empty()
+			"tease":
+				ok = MagmaMath.count_vaults(r["tiers"]) == 5
 			"big":
-				if int(r["total_win"]) >= bet * 40:
-					return sd
-			"ways":
-				if not r["triggered"] and not r["erupted"] and int(r["ways_win"]) >= bet * 3:
-					return sd
+				ok = int(r["total_win"]) >= bet * 40
+			"lines":
+				ok = not r["triggered"] and wheel.is_empty() and (r["lines"] as Array).size() >= 2
+		if ok:
+			return sd
 	return 0

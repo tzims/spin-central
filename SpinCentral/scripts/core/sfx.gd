@@ -20,7 +20,7 @@ const PEAK := 0.95
 ## Mix levels relative to full volume: UI ticks stay in the background, wins are the loudest.
 const LEVEL_DB := {
 	"click": -9.0, "deny": -6.0, "coin": -5.0, "coins": -3.0, "coin_pile": -1.0, "spin": -5.0, "stop": -3.0, "charge": -5.0,
-	"zap": -2.0, "win": -2.0, "levelup": -2.0, "tease": -2.0,
+	"zap": -2.0, "win": -2.0, "levelup": -2.0, "tease": -2.0, "tick": -8.0, "lava": -1.0,
 }
 
 
@@ -86,6 +86,14 @@ func _build() -> void:
 	# Near-miss build-up while the last reels spin on.
 	_streams["tease"] = _wav(_mix(_riser(1.1), _tone(1.1, 220.0, 440.0, 0.8, 0.12, 0.4, 9.0), 0.0))
 	_streams["retrigger"] = _wav(_mix(_arp([784.0, 1046.5, 1568.0], 0.07, 0.4, 7.0, 0.22), _boom(0.5), 0.0))
+	# A heavy Vault door slamming down: deep body thump, a dull iron clank, a puff of grit.
+	var thud := _mix(_tone(0.45, 105.0, 38.0, 7.0, 1.0, 0.45), _rumble(0.18, 0.55), 0.0)
+	thud = _mix(thud, _tone(0.22, 520.0, 470.0, 18.0, 0.22, 0.9), 0.004)
+	_streams["thud"] = _wav(_mix(thud, _noise(0.06, 0.18, 60.0), 0.0))
+	# A wheel peg flicking the pointer.
+	_streams["tick"] = _wav(_mix(_tone(0.035, 2300.0, 1600.0, 140.0, 0.35), _noise(0.012, 0.3, 420.0), 0.0))
+	# Lava pouring: a low boom, then a bubbling rumble.
+	_streams["lava"] = _wav(_mix(_boom(1.1), _rumble(1.8, 0.7), 0.05))
 
 
 # ---------------------------------------------------------------- coins
@@ -239,6 +247,20 @@ func _riser(dur: float) -> PackedFloat32Array:
 		phase += lerpf(60.0, 560.0, p * p) / RATE
 		var saw := fposmod(phase, 1.0) * 2.0 - 1.0
 		b[i] = (saw * 0.6 + _rng.randf_range(-1.0, 1.0) * 0.25 * p) * p * 0.35
+	return b
+
+
+## Low, bubbling rumble (filtered noise with a slow wobble).
+func _rumble(dur: float, amp: float) -> PackedFloat32Array:
+	var b := _buf(dur)
+	var y := 0.0
+	var n := b.size()
+	for i in n:
+		var p := float(i) / n
+		var t := float(i) / RATE
+		y += 0.035 * (_rng.randf_range(-1.0, 1.0) - y)
+		var bub := 0.65 + 0.35 * sin(TAU * 6.5 * t + sin(TAU * 1.3 * t) * 3.0)
+		b[i] = y * bub * amp * 7.0 * minf(1.0, t * 25.0) * minf(1.0, (1.0 - p) * 4.0)
 	return b
 
 

@@ -7,51 +7,53 @@ extends RefCounted
 ## the seed), so the game and the server give identical results for the same seed.
 ##
 ## Rules:
-## - 5 reels x 4 rows, 1,024 ways: a symbol pays when it lands on 3+ reels in a row from the
-##   left, anywhere on each reel. Ways = how many of it on each of those reels, multiplied.
-##   The Lava Wild (reels 2-5) stands in for every paying symbol.
+## - 5 reels x 3 rows, 20 fixed paylines. A line pays when the same symbol lands on 3, 4 or 5
+##   reels in a row along it, starting from reel 1. The Lava Wild (reels 2-5) stands in for
+##   every paying symbol.
 ## - Vaults hold a coin prize (a multiple of the bet) in one of three tiers: Stone, Iron, Gold.
-##   On their own they pay nothing; two features open them. Neither has a meter.
-## - ERUPTION (random, on a spin that doesn't start Vault Lock): lava runs down 1-3 reels.
-##   Vaults it touches go up a tier, some other cells in its path turn into Stone Vaults,
-##   then every Vault on screen cracks open and pays.
+##   On their own they pay nothing.
 ## - VAULT LOCK (6+ Vaults on a spin): Vaults lock in place, then 3 respins. Each new Vault
 ##   resets the respins to 3. Three Vaults of the same tier in a line (across or down) fuse into
 ##   one of the next tier holding all three prizes plus half again; three Gold Vaults fuse into a
-##   Crown Vault, which also wins a jackpot. A Magma Surge can upgrade a whole reel. Filling all
-##   20 spaces wins the Grand. When respins run out every Vault pays.
+##   Crown Vault, which also wins a jackpot. Filling all 15 spaces wins the Grand. When the
+##   respins run out every Vault pays.
+## - MAGMA WHEEL (3+ Lava Wilds anywhere): lava pours down the reels and the wheel spins. Each
+##   slice's size is its exact chance. Prizes: coins, the Mini / Minor / Major jackpot,
+##   Vault Lock, or Gold Vaults (Vault Lock where every Vault is Gold). A wheel Vault Lock keeps
+##   the Vaults on screen and drops in new ones until there are 6.
 
 const MACHINE_ID := "magma_vaults"
 const COLS := 5
-const ROWS := 4
+const ROWS := 3
 const CELLS := COLS * ROWS
 
-const FIRE := 0
-const STONE := 1
-const STEAM := 2
-const ASH := 3
-const PICK := 4
-const LANTERN := 5
-const CART := 6
-const EMBER := 7
-const WILD := 8
-const VAULT := 9
-const PAYING := [FIRE, STONE, STEAM, ASH, PICK, LANTERN, CART, EMBER]
-const NAMES := ["Fire Rune", "Stone Rune", "Steam Rune", "Ash Rune", "Pickaxe", "Lantern", "Mine Cart", "Ember", "Lava Wild", "Vault"]
-const WEIGHTS := [20, 20, 19, 19, 13, 12, 10, 8, 5, 13]
-const WEIGHTS_FIRST := [20, 20, 19, 19, 13, 12, 10, 8, 0, 13] ## reel 1: no wild
+const PICK := 0
+const LANTERN := 1
+const ORE := 2
+const CART := 3
+const EMBER := 4
+const WILD := 5
+const VAULT := 6
+const PAYING := [PICK, LANTERN, ORE, CART, EMBER]
+const NAMES := ["Pickaxe", "Lantern", "Gold Ore", "Mine Cart", "Ember", "Lava Wild", "Vault"]
+const WEIGHTS := [54, 50, 42, 32, 22, 9, 26]
+const WEIGHTS_FIRST := [54, 50, 42, 32, 22, 0, 26] ## reel 1: no wild
 
-const MIN_REELS := 3
-## Pays per way, as multiples of the bet, for 3, 4 and 5 reels.
+## 20 paylines: the row (0 top, 1 middle, 2 bottom) on each reel.
+const LINES := [
+	[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2],
+	[0, 0, 1, 2, 2], [2, 2, 1, 0, 0], [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [1, 0, 1, 2, 1],
+	[1, 2, 1, 0, 1], [0, 1, 0, 1, 0], [2, 1, 2, 1, 2], [1, 1, 0, 1, 1], [1, 1, 2, 1, 1],
+	[0, 1, 1, 1, 0], [2, 1, 1, 1, 2], [0, 2, 0, 2, 0], [2, 0, 2, 0, 2], [0, 2, 2, 2, 0],
+]
+const MIN_RUN := 3
+## Pays per line, as multiples of the whole bet, for 3, 4 and 5 in a row.
 const PAYS := [
-	[0.05, 0.15, 0.3],
-	[0.05, 0.15, 0.3],
-	[0.08, 0.2, 0.4],
-	[0.08, 0.2, 0.4],
-	[0.15, 0.3, 0.75],
-	[0.2, 0.4, 1.0],
-	[0.25, 0.5, 1.25],
-	[0.3, 0.75, 2.5],
+	[0.15, 0.5, 2.0],
+	[0.2, 0.75, 2.5],
+	[0.4, 1.25, 4.0],
+	[0.5, 2.0, 6.0],
+	[1.0, 4.0, 12.0],
 ]
 
 ## Vault tiers. 0 = empty.
@@ -66,21 +68,24 @@ const VALUES := [[], [1, 1, 1, 2, 2, 3], [3, 4, 5, 5, 8], [10, 15, 15, 20, 25]]
 const TIER_WEIGHTS := [0, 75, 22, 3] ## Vaults landing on the reels
 const LOCK_TIER_WEIGHTS := [0, 65, 27, 8] ## Vaults landing during Vault Lock
 
-## Eruption: chance per spin (out of 10,000), how many reels the lava runs down, and the chance
-## each cell in its path that isn't a Vault becomes a Stone Vault.
-const ERUPT_CHANCE := 125
-const ERUPT_REEL_WEIGHTS := [0, 55, 30, 15]
-const LAVA_VAULT := 1400
-
 ## Vault Lock.
 const LOCK_TRIGGER := 6
 const RESPINS := 3
-const NEW_VAULT := 450 ## chance (out of 10,000) per empty cell per respin
-const SURGE_CHANCE := 900 ## chance per respin of a Magma Surge
+const NEW_VAULT := 730 ## chance (out of 10,000) per empty cell per respin
 const JACKPOTS := [["MINI", 10], ["MINOR", 25], ["MAJOR", 100]]
-const JACKPOT_WEIGHTS := [70, 25, 5]
+const JACKPOT_WEIGHTS := [70, 25, 5] ## which jackpot a Crown Vault wins
 const GRAND_X := 1000
 const MAX_WIN_X := 5000 ## a single spin pays at most this many times the bet
+
+## Magma Wheel: slices in order round the wheel. Each slice's weight (out of 1,000) is both its
+## chance and its share of the wheel. kind: coins (x bet), jackpot (index), lock, gold.
+const WHEEL_TRIGGER := 3
+const WHEEL := [
+	["coins", 4, 70], ["lock", 0, 90], ["coins", 6, 60], ["jackpot", 0, 55],
+	["coins", 10, 50], ["jackpot", 2, 30], ["coins", 4, 70], ["lock", 0, 90],
+	["coins", 6, 60], ["jackpot", 1, 70], ["coins", 4, 70], ["gold", 0, 30],
+	["coins", 6, 60], ["jackpot", 0, 55], ["coins", 10, 50], ["lock", 0, 90],
+]
 
 ## Same bets and unlocks as every machine.
 const BETS := VoltMath.BETS
@@ -131,6 +136,13 @@ static func _value(s: Array, tier: int) -> int:
 	return vals[_rand(s, vals.size())]
 
 
+static func wheel_weights() -> Array:
+	var w := []
+	for seg in WHEEL:
+		w.append(seg[2])
+	return w
+
+
 # ---------------------------------------------------------------- reels
 
 ## A fresh screen: symbols, plus the tier and prize of every Vault.
@@ -174,46 +186,32 @@ static func normalize_result(v: Variant) -> Variant:
 	return v
 
 
-static func sanitize_grid(g: Variant) -> Array:
-	var out := []
-	if typeof(g) != TYPE_ARRAY or g.size() != CELLS:
-		return out
-	for v in g:
-		out.append(clampi(int(v), 0, VAULT))
-	return out
-
-
-static func pay_for(symbol: int, reels: int) -> float:
-	if reels < MIN_REELS:
+static func pay_for(symbol: int, run: int) -> float:
+	if run < MIN_RUN:
 		return 0.0
-	return PAYS[symbol][mini(reels, COLS) - MIN_REELS]
+	return PAYS[symbol][mini(run, COLS) - MIN_RUN]
 
 
-## Every paying symbol on 3+ reels in a row from the left.
-static func find_ways(grid: Array, bet: int) -> Array:
+## Every paying line. Reel 1 never shows a wild, so the first cell decides the symbol.
+static func find_lines(grid: Array, bet: int) -> Array:
 	var out := []
-	for sym in PAYING:
-		var ways := 1
-		var reels := 0
-		var cells := []
-		for c in COLS:
-			var n := 0
-			for r in ROWS:
-				var v: int = grid[idx(c, r)]
-				if v == sym or (v == WILD and c > 0):
-					n += 1
-					cells.append(idx(c, r))
-			if n == 0:
+	for k in LINES.size():
+		var rows: Array = LINES[k]
+		var sym: int = grid[idx(0, rows[0])]
+		if not PAYING.has(sym):
+			continue
+		var run := 1
+		while run < COLS:
+			var v: int = grid[idx(run, rows[run])]
+			if v != sym and v != WILD:
 				break
-			ways *= n
-			reels += 1
-		if reels >= MIN_REELS:
-			var base := pay_for(sym, reels)
-			var keep := []
-			for i in cells:
-				if col_of(i) < reels:
-					keep.append(i)
-			out.append({"symbol": sym, "reels": reels, "ways": ways, "cells": keep, "base": base, "win": int(round(bet * base * ways))})
+			run += 1
+		if run >= MIN_RUN:
+			var cells := []
+			for c in run:
+				cells.append(idx(c, rows[c]))
+			var base := pay_for(sym, run)
+			out.append({"line": k, "symbol": sym, "count": run, "cells": cells, "base": base, "win": int(round(bet * base))})
 	return out
 
 
@@ -225,6 +223,14 @@ static func count_vaults(tiers: Array) -> int:
 	return n
 
 
+static func count_wilds(grid: Array) -> int:
+	var n := 0
+	for v in grid:
+		if int(v) == WILD:
+			n += 1
+	return n
+
+
 static func _sum(values: Array) -> int:
 	var t := 0
 	for v in values:
@@ -232,49 +238,7 @@ static func _sum(values: Array) -> int:
 	return t
 
 
-## One tier up (Gold stays Gold), keeping the better prize.
-static func _upgrade(s: Array, tiers: Array, values: Array, i: int) -> void:
-	var t: int = tiers[i]
-	if t == NONE or t >= T_GOLD:
-		return
-	tiers[i] = t + 1
-	values[i] = maxi(int(values[i]), _value(s, t + 1))
-
-
 # ---------------------------------------------------------------- features
-
-static func _eruption(s: Array, grid: Array, tiers: Array, values: Array) -> Dictionary:
-	var count := _pick(s, ERUPT_REEL_WEIGHTS)
-	var reels := []
-	while reels.size() < count:
-		var c := _rand(s, COLS)
-		if not reels.has(c):
-			reels.append(c)
-	var g := grid.duplicate()
-	var t := tiers.duplicate()
-	var v := values.duplicate()
-	var created := []
-	var upgraded := []
-	for c in reels:
-		for r in ROWS:
-			var i := idx(c, r)
-			if t[i] != NONE:
-				_upgrade(s, t, v, i)
-				upgraded.append(i)
-			elif _rand(s, 10000) < LAVA_VAULT:
-				g[i] = VAULT
-				t[i] = T_STONE
-				v[i] = _value(s, T_STONE)
-				created.append(i)
-	if count_vaults(t) == 0:
-		# lava always leaves at least one Vault behind
-		var i := idx(reels[0], 0)
-		g[i] = VAULT
-		t[i] = T_STONE
-		v[i] = _value(s, T_STONE)
-		created.append(i)
-	return {"reels": reels, "grid": g, "tiers": t, "values": v, "created": created, "upgraded": upgraded, "win_x": _sum(v)}
-
 
 ## Fuses three same-tier Vaults in a line into one of the next tier, again and again until none
 ## are left. Columns are checked before rows, lower tiers before higher ones.
@@ -317,9 +281,28 @@ static func _find_triple(tiers: Array) -> Array:
 	return []
 
 
-static func _vault_lock(s: Array, tiers0: Array, values0: Array) -> Dictionary:
+## Vault Lock from these Vaults. gold: every Vault is (or becomes) Gold. Wheel locks drop in
+## Vaults until there are LOCK_TRIGGER.
+static func _vault_lock(s: Array, tiers0: Array, values0: Array, gold: bool, from_wheel: bool) -> Dictionary:
 	var tiers := tiers0.duplicate()
 	var values := values0.duplicate()
+	var goldened := []
+	if gold:
+		for i in CELLS:
+			if tiers[i] != NONE and tiers[i] < T_GOLD:
+				tiers[i] = T_GOLD
+				values[i] = maxi(int(values[i]), _value(s, T_GOLD))
+				goldened.append([i, int(values[i])])
+	var added := []
+	if from_wheel:
+		while count_vaults(tiers) < LOCK_TRIGGER:
+			var i := _rand(s, CELLS)
+			if tiers[i] != NONE:
+				continue
+			var t := T_GOLD if gold else _pick(s, LOCK_TIER_WEIGHTS)
+			tiers[i] = t
+			values[i] = _value(s, t)
+			added.append([i, t, int(values[i])])
 	var jackpots := []
 	var start_fusions := _fuse_all(s, tiers, values, jackpots)
 	var start_tiers := tiers.duplicate()
@@ -331,22 +314,17 @@ static func _vault_lock(s: Array, tiers0: Array, values0: Array) -> Dictionary:
 		var landed := []
 		for i in CELLS:
 			if tiers[i] == NONE and _rand(s, 10000) < NEW_VAULT:
-				var t := _pick(s, LOCK_TIER_WEIGHTS)
+				var t := T_GOLD if gold else _pick(s, LOCK_TIER_WEIGHTS)
 				tiers[i] = t
 				values[i] = _value(s, t)
 				landed.append([i, t, int(values[i])])
-		var surge := -1
-		if _rand(s, 10000) < SURGE_CHANCE:
-			surge = _rand(s, COLS)
-			for r in ROWS:
-				_upgrade(s, tiers, values, idx(surge, r))
 		var fusions := _fuse_all(s, tiers, values, jackpots)
 		if not landed.is_empty():
 			respins = RESPINS
-		frames.append({"landed": landed, "surge": surge, "fusions": fusions, "tiers": tiers.duplicate(), "values": values.duplicate(), "respins": respins})
+		frames.append({"landed": landed, "fusions": fusions, "tiers": tiers.duplicate(), "values": values.duplicate(), "respins": respins})
 	var grand := count_vaults(tiers) == CELLS
 	var win_x := _sum(values) + (GRAND_X if grand else 0)
-	return {"start_fusions": start_fusions, "start_tiers": start_tiers, "start_values": start_values, "frames": frames, "tiers": tiers, "values": values, "jackpots": jackpots, "grand": grand, "win_x": win_x}
+	return {"gold": gold, "goldened": goldened, "added": added, "start_fusions": start_fusions, "start_tiers": start_tiers, "start_values": start_values, "frames": frames, "tiers": tiers, "values": values, "jackpots": jackpots, "grand": grand, "win_x": win_x}
 
 
 # ---------------------------------------------------------------- spin
@@ -359,20 +337,36 @@ static func spin(bet: int, seed: int) -> Dictionary:
 	var grid: Array = screen["grid"]
 	var tiers: Array = screen["tiers"]
 	var values: Array = screen["values"]
-	var ways := find_ways(grid, bet)
-	var ways_win := 0
-	for w in ways:
-		ways_win += int(w["win"])
-	var eruption := {}
+	var lines := find_lines(grid, bet)
+	var line_win := 0
+	for l in lines:
+		line_win += int(l["win"])
+	var wilds := count_wilds(grid)
+	var wheel := {}
+	var wheel_x := 0
+	var lock_kind := "vault" if count_vaults(tiers) >= LOCK_TRIGGER else ""
+	var from_wheel := false
+	if wilds >= WHEEL_TRIGGER:
+		var k := _pick(s, wheel_weights())
+		var seg: Array = WHEEL[k]
+		wheel = {"segment": k, "kind": seg[0], "value": seg[1]}
+		match String(seg[0]):
+			"coins":
+				wheel_x = int(seg[1])
+			"jackpot":
+				wheel_x = int(JACKPOTS[seg[1]][1])
+			"lock":
+				if lock_kind == "":
+					lock_kind = "vault"
+					from_wheel = true
+			"gold":
+				from_wheel = lock_kind == ""
+				lock_kind = "gold"
 	var lock := {}
-	var feature_x := 0
-	if count_vaults(tiers) >= LOCK_TRIGGER:
-		lock = _vault_lock(s, tiers, values)
-		feature_x = int(lock["win_x"])
-	elif _rand(s, 10000) < ERUPT_CHANCE:
-		eruption = _eruption(s, grid, tiers, values)
-		feature_x = int(eruption["win_x"])
-	var total := ways_win + bet * feature_x
+	if lock_kind != "":
+		lock = _vault_lock(s, tiers, values, lock_kind == "gold", from_wheel)
+	var feature_x := wheel_x + (int(lock["win_x"]) if not lock.is_empty() else 0)
+	var total := line_win + bet * feature_x
 	if total > bet * MAX_WIN_X:
 		total = bet * MAX_WIN_X
 	return {
@@ -380,10 +374,11 @@ static func spin(bet: int, seed: int) -> Dictionary:
 		"grid": grid,
 		"tiers": tiers,
 		"values": values,
-		"ways": ways,
-		"ways_win": ways_win,
-		"erupted": not eruption.is_empty(),
-		"eruption": eruption,
+		"lines": lines,
+		"line_win": line_win,
+		"wild_count": wilds,
+		"wheel": wheel,
+		"wheel_win": bet * wheel_x,
 		"triggered": not lock.is_empty(),
 		"lock": lock,
 		"feature_win": bet * feature_x,

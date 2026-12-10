@@ -7,24 +7,27 @@ const { toInt, clamp } = require('./volt');
 
 const MACHINE_ID = 'magma_vaults';
 const COLS = 5;
-const ROWS = 4;
+const ROWS = 3;
 const CELLS = COLS * ROWS;
 
-const FIRE = 0, STONE = 1, STEAM = 2, ASH = 3, PICK = 4, LANTERN = 5, CART = 6, EMBER = 7, WILD = 8, VAULT = 9;
-const PAYING = [FIRE, STONE, STEAM, ASH, PICK, LANTERN, CART, EMBER];
-const WEIGHTS = [20, 20, 19, 19, 13, 12, 10, 8, 5, 13];
-const WEIGHTS_FIRST = [20, 20, 19, 19, 13, 12, 10, 8, 0, 13];
+const PICK = 0, LANTERN = 1, ORE = 2, CART = 3, EMBER = 4, WILD = 5, VAULT = 6;
+const PAYING = [PICK, LANTERN, ORE, CART, EMBER];
+const WEIGHTS = [54, 50, 42, 32, 22, 9, 26];
+const WEIGHTS_FIRST = [54, 50, 42, 32, 22, 0, 26];
 
-const MIN_REELS = 3;
+const LINES = [
+  [1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2],
+  [0, 0, 1, 2, 2], [2, 2, 1, 0, 0], [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [1, 0, 1, 2, 1],
+  [1, 2, 1, 0, 1], [0, 1, 0, 1, 0], [2, 1, 2, 1, 2], [1, 1, 0, 1, 1], [1, 1, 2, 1, 1],
+  [0, 1, 1, 1, 0], [2, 1, 1, 1, 2], [0, 2, 0, 2, 0], [2, 0, 2, 0, 2], [0, 2, 2, 2, 0],
+];
+const MIN_RUN = 3;
 const PAYS = [
-  [0.05, 0.15, 0.3],
-  [0.05, 0.15, 0.3],
-  [0.08, 0.2, 0.4],
-  [0.08, 0.2, 0.4],
-  [0.15, 0.3, 0.75],
-  [0.2, 0.4, 1.0],
-  [0.25, 0.5, 1.25],
-  [0.3, 0.75, 2.5],
+  [0.15, 0.5, 2.0],
+  [0.2, 0.75, 2.5],
+  [0.4, 1.25, 4.0],
+  [0.5, 2.0, 6.0],
+  [1.0, 4.0, 12.0],
 ];
 
 const NONE = 0, T_STONE = 1, T_IRON = 2, T_GOLD = 3, T_CROWN = 4;
@@ -32,18 +35,22 @@ const VALUES = [[], [1, 1, 1, 2, 2, 3], [3, 4, 5, 5, 8], [10, 15, 15, 20, 25]];
 const TIER_WEIGHTS = [0, 75, 22, 3];
 const LOCK_TIER_WEIGHTS = [0, 65, 27, 8];
 
-const ERUPT_CHANCE = 125;
-const ERUPT_REEL_WEIGHTS = [0, 55, 30, 15];
-const LAVA_VAULT = 1400;
-
 const LOCK_TRIGGER = 6;
 const RESPINS = 3;
-const NEW_VAULT = 450;
-const SURGE_CHANCE = 900;
+const NEW_VAULT = 730;
 const JACKPOTS = [['MINI', 10], ['MINOR', 25], ['MAJOR', 100]];
 const JACKPOT_WEIGHTS = [70, 25, 5];
 const GRAND_X = 1000;
 const MAX_WIN_X = 5000;
+
+const WHEEL_TRIGGER = 3;
+const WHEEL = [
+  ['coins', 4, 70], ['lock', 0, 90], ['coins', 6, 60], ['jackpot', 0, 55],
+  ['coins', 10, 50], ['jackpot', 2, 30], ['coins', 4, 70], ['lock', 0, 90],
+  ['coins', 6, 60], ['jackpot', 1, 70], ['coins', 4, 70], ['gold', 0, 30],
+  ['coins', 6, 60], ['jackpot', 0, 55], ['coins', 10, 50], ['lock', 0, 90],
+];
+const WHEEL_WEIGHTS = WHEEL.map((seg) => seg[2]);
 
 const idx = (c, r) => c * ROWS + r;
 const colOf = (i) => Math.floor(i / ROWS);
@@ -91,34 +98,28 @@ function rollScreen(s) {
   return { grid, tiers, values };
 }
 
-function payFor(symbol, reels) {
-  if (reels < MIN_REELS) return 0.0;
-  return PAYS[symbol][Math.min(reels, COLS) - MIN_REELS];
+function payFor(symbol, run) {
+  if (run < MIN_RUN) return 0.0;
+  return PAYS[symbol][Math.min(run, COLS) - MIN_RUN];
 }
 
-function findWays(grid, bet) {
+function findLines(grid, bet) {
   const out = [];
-  for (const sym of PAYING) {
-    let ways = 1;
-    let reels = 0;
-    const cells = [];
-    for (let c = 0; c < COLS; c++) {
-      let n = 0;
-      for (let r = 0; r < ROWS; r++) {
-        const v = grid[idx(c, r)];
-        if (v === sym || (v === WILD && c > 0)) {
-          n += 1;
-          cells.push(idx(c, r));
-        }
-      }
-      if (n === 0) break;
-      ways *= n;
-      reels += 1;
+  for (let k = 0; k < LINES.length; k++) {
+    const rows = LINES[k];
+    const sym = grid[idx(0, rows[0])];
+    if (!PAYING.includes(sym)) continue;
+    let run = 1;
+    while (run < COLS) {
+      const v = grid[idx(run, rows[run])];
+      if (v !== sym && v !== WILD) break;
+      run += 1;
     }
-    if (reels >= MIN_REELS) {
-      const base = payFor(sym, reels);
-      const keep = cells.filter((i) => colOf(i) < reels);
-      out.push({ symbol: sym, reels, ways, cells: keep, base, win: Math.round(bet * base * ways) });
+    if (run >= MIN_RUN) {
+      const cells = [];
+      for (let c = 0; c < run; c++) cells.push(idx(c, rows[c]));
+      const base = payFor(sym, run);
+      out.push({ line: k, symbol: sym, count: run, cells, base, win: Math.round(bet * base) });
     }
   }
   return out;
@@ -130,50 +131,13 @@ function countVaults(tiers) {
   return n;
 }
 
+function countWilds(grid) {
+  let n = 0;
+  for (const v of grid) if (v === WILD) n += 1;
+  return n;
+}
+
 const sum = (values) => values.reduce((a, b) => a + b, 0);
-
-function upgrade(s, tiers, values, i) {
-  const t = tiers[i];
-  if (t === NONE || t >= T_GOLD) return;
-  tiers[i] = t + 1;
-  values[i] = Math.max(values[i], value(s, t + 1));
-}
-
-function eruption(s, grid, tiers, values) {
-  const count = pick(s, ERUPT_REEL_WEIGHTS);
-  const reels = [];
-  while (reels.length < count) {
-    const c = rand(s, COLS);
-    if (!reels.includes(c)) reels.push(c);
-  }
-  const g = grid.slice();
-  const t = tiers.slice();
-  const v = values.slice();
-  const created = [];
-  const upgraded = [];
-  for (const c of reels) {
-    for (let r = 0; r < ROWS; r++) {
-      const i = idx(c, r);
-      if (t[i] !== NONE) {
-        upgrade(s, t, v, i);
-        upgraded.push(i);
-      } else if (rand(s, 10000) < LAVA_VAULT) {
-        g[i] = VAULT;
-        t[i] = T_STONE;
-        v[i] = value(s, T_STONE);
-        created.push(i);
-      }
-    }
-  }
-  if (countVaults(t) === 0) {
-    const i = idx(reels[0], 0);
-    g[i] = VAULT;
-    t[i] = T_STONE;
-    v[i] = value(s, T_STONE);
-    created.push(i);
-  }
-  return { reels, grid: g, tiers: t, values: v, created, upgraded, win_x: sum(v) };
-}
 
 function findTriple(tiers) {
   for (const t of [T_STONE, T_IRON, T_GOLD]) {
@@ -219,9 +183,30 @@ function fuseAll(s, tiers, values, jackpots) {
   return out;
 }
 
-function vaultLock(s, tiers0, values0) {
+function vaultLock(s, tiers0, values0, gold, fromWheel) {
   const tiers = tiers0.slice();
   const values = values0.slice();
+  const goldened = [];
+  if (gold) {
+    for (let i = 0; i < CELLS; i++) {
+      if (tiers[i] !== NONE && tiers[i] < T_GOLD) {
+        tiers[i] = T_GOLD;
+        values[i] = Math.max(values[i], value(s, T_GOLD));
+        goldened.push([i, values[i]]);
+      }
+    }
+  }
+  const added = [];
+  if (fromWheel) {
+    while (countVaults(tiers) < LOCK_TRIGGER) {
+      const i = rand(s, CELLS);
+      if (tiers[i] !== NONE) continue;
+      const t = gold ? T_GOLD : pick(s, LOCK_TIER_WEIGHTS);
+      tiers[i] = t;
+      values[i] = value(s, t);
+      added.push([i, t, values[i]]);
+    }
+  }
   const jackpots = [];
   const startFusions = fuseAll(s, tiers, values, jackpots);
   const startTiers = tiers.slice();
@@ -233,54 +218,65 @@ function vaultLock(s, tiers0, values0) {
     const landed = [];
     for (let i = 0; i < CELLS; i++) {
       if (tiers[i] === NONE && rand(s, 10000) < NEW_VAULT) {
-        const t = pick(s, LOCK_TIER_WEIGHTS);
+        const t = gold ? T_GOLD : pick(s, LOCK_TIER_WEIGHTS);
         tiers[i] = t;
         values[i] = value(s, t);
         landed.push([i, t, values[i]]);
       }
     }
-    let surge = -1;
-    if (rand(s, 10000) < SURGE_CHANCE) {
-      surge = rand(s, COLS);
-      for (let r = 0; r < ROWS; r++) upgrade(s, tiers, values, idx(surge, r));
-    }
     const fusions = fuseAll(s, tiers, values, jackpots);
     if (landed.length > 0) respins = RESPINS;
-    frames.push({ landed, surge, fusions, tiers: tiers.slice(), values: values.slice(), respins });
+    frames.push({ landed, fusions, tiers: tiers.slice(), values: values.slice(), respins });
   }
   const grand = countVaults(tiers) === CELLS;
   const winX = sum(values) + (grand ? GRAND_X : 0);
-  return { start_fusions: startFusions, start_tiers: startTiers, start_values: startValues, frames, tiers, values, jackpots, grand, win_x: winX };
+  return { gold, goldened, added, start_fusions: startFusions, start_tiers: startTiers, start_values: startValues, frames, tiers, values, jackpots, grand, win_x: winX };
 }
 
 function spin(bet, seed) {
   const s = seeded(seed);
-  const screen = rollScreen(s);
-  const { grid, tiers, values } = screen;
-  const ways = findWays(grid, bet);
-  let waysWin = 0;
-  for (const w of ways) waysWin += w.win;
-  let erupt = {};
-  let lock = {};
-  let featureX = 0;
-  if (countVaults(tiers) >= LOCK_TRIGGER) {
-    lock = vaultLock(s, tiers, values);
-    featureX = lock.win_x;
-  } else if (rand(s, 10000) < ERUPT_CHANCE) {
-    erupt = eruption(s, grid, tiers, values);
-    featureX = erupt.win_x;
+  const { grid, tiers, values } = rollScreen(s);
+  const lines = findLines(grid, bet);
+  let lineWin = 0;
+  for (const l of lines) lineWin += l.win;
+  const wilds = countWilds(grid);
+  let wheel = {};
+  let wheelX = 0;
+  let lockKind = countVaults(tiers) >= LOCK_TRIGGER ? 'vault' : '';
+  let fromWheel = false;
+  if (wilds >= WHEEL_TRIGGER) {
+    const k = pick(s, WHEEL_WEIGHTS);
+    const seg = WHEEL[k];
+    wheel = { segment: k, kind: seg[0], value: seg[1] };
+    if (seg[0] === 'coins') {
+      wheelX = seg[1];
+    } else if (seg[0] === 'jackpot') {
+      wheelX = JACKPOTS[seg[1]][1];
+    } else if (seg[0] === 'lock') {
+      if (lockKind === '') {
+        lockKind = 'vault';
+        fromWheel = true;
+      }
+    } else if (seg[0] === 'gold') {
+      fromWheel = lockKind === '';
+      lockKind = 'gold';
+    }
   }
-  let total = waysWin + bet * featureX;
+  let lock = {};
+  if (lockKind !== '') lock = vaultLock(s, tiers, values, lockKind === 'gold', fromWheel);
+  const featureX = wheelX + (Object.keys(lock).length > 0 ? lock.win_x : 0);
+  let total = lineWin + bet * featureX;
   if (total > bet * MAX_WIN_X) total = bet * MAX_WIN_X;
   return {
     seed,
     grid,
     tiers,
     values,
-    ways,
-    ways_win: waysWin,
-    erupted: Object.keys(erupt).length > 0,
-    eruption: erupt,
+    lines,
+    line_win: lineWin,
+    wild_count: wilds,
+    wheel,
+    wheel_win: bet * wheelX,
     triggered: Object.keys(lock).length > 0,
     lock,
     feature_win: bet * featureX,
@@ -289,4 +285,4 @@ function spin(bet, seed) {
   };
 }
 
-module.exports = { MACHINE_ID, COLS, ROWS, CELLS, WILD, VAULT, LOCK_TRIGGER, GRAND_X, MAX_WIN_X, rollScreen, findWays, spin };
+module.exports = { MACHINE_ID, COLS, ROWS, CELLS, WILD, VAULT, LOCK_TRIGGER, GRAND_X, MAX_WIN_X, rollScreen, findLines, spin };

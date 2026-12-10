@@ -1,13 +1,13 @@
 class_name MagmaBoard
 extends Control
-## The 5x4 Magma Vaults board: spinning reels, way wins, lava, and Vault Lock.
+## The 5x3 Magma Vaults board: spinning reels, payline wins, the lava pour and Vault Lock.
 ## Spinning works like Volt Grid: start_spin() straight away, await stop_on() once the
 ## server's result is in.
 
 signal all_stopped
 
 const CELL_W := 124.0
-const CELL_H := 150.0
+const CELL_H := 176.0
 const CELL := Vector2(CELL_W, CELL_H)
 const GAP := 8.0
 const PAD := 12.0
@@ -17,6 +17,7 @@ const SPEED := 3600.0
 const TEASE_TIME := 1.3
 const TEASE_SPEED := 650.0
 const ROWS_AHEAD := 4
+const LAVA_FILL := 0.8 ## seconds for lava to pour from the top of the screen to the bottom of the board
 
 ## Colours for the default ("teal") style: this machine's own volcanic look.
 const NATIVE := {"edge": Color("ff7a1a"), "light": Color("ffd04a"), "body": Color(0.13, 0.07, 0.05, 0.86), "slot": Color(0.05, 0.025, 0.02, 0.7)}
@@ -44,13 +45,15 @@ var _values: Array = []
 var _tweens: Array[Tween] = []
 var _pending := 0
 var _hurry := false
-var _tease := false
+var _tease := ""
 var _rng := RandomNumberGenerator.new()
+var _fx: Control
 var _floats: Control
 var _t := 0.0
-## Lava pouring down columns: col -> [start time, colour]
+## Lava pouring down columns: col -> {start, cool (time it began cooling, or -1)}
 var _lava := {}
 var _lit_empty := 0.0 ## empty spaces flicker while Vault Lock respins
+var _paths: Array = [] ## winning paylines: [points, colour]
 
 
 func _init() -> void:
@@ -76,6 +79,11 @@ func _ready() -> void:
 		_mode.append("idle")
 		_speed.append(SPEED)
 		_teased.append(false)
+	_fx = Control.new()
+	_fx.mouse_filter = MOUSE_FILTER_IGNORE
+	_fx.size = custom_minimum_size
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 	_floats = Control.new()
 	_floats.mouse_filter = MOUSE_FILTER_IGNORE
 	_floats.size = custom_minimum_size
@@ -129,7 +137,7 @@ func _fill_column(c: int) -> void:
 		_views[i] = _rows[c][r]
 
 
-## Replaces one cell (Vault Lock and Eruption).
+## Replaces one cell (Vault Lock).
 func set_cell(i: int, sym: int, tier: int, value: int, pop: bool = false) -> void:
 	_grid[i] = sym
 	_tiers[i] = tier
@@ -142,8 +150,29 @@ func set_cell(i: int, sym: int, tier: int, value: int, pop: bool = false) -> voi
 		(_views[i] as MagmaCell).pop_in()
 
 
+## A Vault falling into an empty space and slamming down.
+func drop_vault(i: int, tier: int, value: int) -> void:
+	set_cell(i, MagmaMath.VAULT, tier, value)
+	(_views[i] as MagmaCell).drop_in(STEP * 0.9)
+	await get_tree().create_timer(0.22).timeout
+	Sfx.play("thud", 0.95 + randf() * 0.1)
+	GameState.haptic(35, 0.9)
+	shake(5.0)
+
+
 func view(i: int) -> MagmaCell:
 	return _views[i]
+
+
+func shake(amount: float) -> void:
+	for c in MagmaMath.COLS:
+		var ch: Control = _strips[c].get_parent()
+		var base := Vector2(PAD + c * STEP_X, PAD)
+		var tw := create_tween()
+		for k in 5:
+			var f := amount * (1.0 - k / 5.0)
+			tw.tween_property(ch, "position", base + Vector2(randf_range(-f, f), randf_range(-f, f) * 0.5), 0.03)
+		tw.tween_property(ch, "position", base, 0.04)
 
 
 # ---------------------------------------------------------------- drawing
@@ -152,6 +181,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_lit_empty = maxf(0.0, _lit_empty - delta)
 	queue_redraw()
+	_fx.queue_redraw()
 	for c in MagmaMath.COLS:
 		if _mode[c] == "spinning":
 			_strips[c].position.y += _speed[c] * delta
@@ -162,7 +192,7 @@ func _draw() -> void:
 	var th := _colors()
 	var edge: Color = Color(th["edge"], 0.65)
 	var glow := Color(th["edge"], 0.16 + 0.06 * sin(_t * 2.0))
-	if _tease:
+	if _tease != "":
 		edge = MagmaArt.LAVA_HOT
 		glow = Color(MagmaArt.LAVA_HOT, 0.35 + 0.3 * sin(_t * 14.0))
 	elif lock_mode:
@@ -187,41 +217,138 @@ func _draw() -> void:
 		if _teased[c] and _mode[c] != "idle":
 			var col_rect := Rect2(cell_rect(MagmaMath.idx(c, 0)).position, Vector2(CELL_W, CELL_H * MagmaMath.ROWS + GAP * (MagmaMath.ROWS - 1))).grow(5.0)
 			var a := 0.55 + 0.45 * sin(_t * 12.0)
-			draw_style_box(UIKit.box(Color(MagmaArt.LAVA_HOT, 0.08 * a), 20, Color(MagmaArt.LAVA_HOT, a), 4, Color(MagmaArt.LAVA, 0.5 * a), 22), col_rect)
-	_draw_lava()
+			var tc := MagmaArt.LAVA if _tease == "wild" else MagmaArt.LAVA_HOT
+			draw_style_box(UIKit.box(Color(tc, 0.08 * a), 20, Color(tc, a), 4, Color(MagmaArt.LAVA, 0.5 * a), 22), col_rect)
 	# marquee embers running round the frame
 	var per := 2.0 * (size.x + size.y)
 	for k in 14:
 		var d := fposmod(_t * 150.0 + k * per / 14.0, per)
 		var p := _perimeter_point(d)
-		var lit := Color(MagmaArt.LAVA_HOT if (_tease or lock_mode) else th["light"], 0.8)
+		var lit := Color(MagmaArt.LAVA_HOT if (_tease != "" or lock_mode) else th["light"], 0.8)
 		draw_circle(p, 7.0, Color(lit, 0.18))
 		draw_circle(p, 3.0, lit)
 
 
-## Lava pours down a column, glows, then cools away.
-func _draw_lava() -> void:
+## Drawn over the symbols: winning paylines and the lava pour.
+func _draw_fx() -> void:
+	for path in _paths:
+		var pts: PackedVector2Array = path[0]
+		var col: Color = path[1]
+		var won: PackedVector2Array = pts.slice(0, int(path[2]))
+		var a := 0.75 + 0.25 * sin(_t * 6.0)
+		_fx.draw_polyline(pts, Color(col, 0.25), 3.0, true)
+		_fx.draw_polyline(won, Color(col, 0.22 * a), 22.0, true)
+		_fx.draw_polyline(won, Color(col, 0.9 * a), 8.0, true)
+		_fx.draw_polyline(won, Color(1, 1, 1, 0.85 * a), 2.5, true)
+		_fx.draw_circle(MagmaArt.along(won, fposmod(_t * 0.7, 1.0)), 7.0, Color(1, 1, 1, 0.9))
 	for c in _lava.keys():
-		var age: float = _t - float(_lava[c])
-		if age > 1.6:
+		_draw_lava(c)
+
+
+func _draw_lava(c: int) -> void:
+	var L: Dictionary = _lava[c]
+	var age: float = _t - float(L["start"])
+	var cool := 0.0
+	if float(L["cool"]) >= 0.0:
+		cool = clampf((_t - float(L["cool"])) / 0.9, 0.0, 1.0)
+		if cool >= 1.0:
 			_lava.erase(c)
+			return
+	var fade := 1.0 - cool
+	var top0 := -global_position.y - 40.0 # the top of the screen
+	var bottom := size.y - PAD + 6.0
+	var u := clampf(age / LAVA_FILL, 0.0, 1.0)
+	var front := lerpf(top0, bottom, 1.0 - pow(1.0 - u, 2.2))
+	var cx := PAD + c * STEP_X + CELL_W / 2.0
+	var w := CELL_W / 2.0 + 6.0
+	var crust := Color("2a0d07")
+	var hot := MagmaArt.LAVA_HOT.lerp(crust, cool * 0.9)
+	var mid := MagmaArt.LAVA.lerp(crust, cool * 0.9)
+	var deep := MagmaArt.LAVA_DEEP.lerp(crust, cool)
+	# heat haze around the flow
+	_fx.draw_style_box(UIKit.box(Color(MagmaArt.LAVA, 0.1 * fade), 40, Color.TRANSPARENT, 0, Color(MagmaArt.LAVA, 0.4 * fade), 34), Rect2(cx - w, top0, w * 2.0, front - top0 + 20.0))
+	# the molten body, in strips: wobbling edges, hottest at the front
+	var y := top0
+	while y < front - 0.5:
+		var y1 := minf(y + 16.0, front)
+		var c0 := Color(_lava_col(front - y, hot, mid, deep), fade)
+		var c1 := Color(_lava_col(front - y1, hot, mid, deep), fade)
+		_fx.draw_polygon(PackedVector2Array([Vector2(cx - w + _wobble(y, c, 0.0), y), Vector2(cx + w + _wobble(y, c, 2.0), y), Vector2(cx + w + _wobble(y1, c, 2.0), y1), Vector2(cx - w + _wobble(y1, c, 0.0), y1)]), PackedColorArray([c0, c0, c1, c1]))
+		y = y1
+	# the bulging molten front
+	var bulge := 20.0 + 6.0 * sin(_t * 7.0 + c)
+	var xl := cx - w + _wobble(front, c, 0.0)
+	var xr := cx + w + _wobble(front, c, 2.0)
+	var fp := PackedVector2Array()
+	var fc := PackedColorArray()
+	for k in 13:
+		var v := float(k) / 12.0
+		fp.append(Vector2(lerpf(xl, xr, v), front + bulge * sin(v * PI)))
+		fc.append(Color(hot.lerp(Color.WHITE, 0.25 * sin(v * PI)), fade))
+	_fx.draw_polygon(fp, fc)
+	# bright core stream down the middle
+	var core := PackedVector2Array()
+	y = top0
+	while y < front + bulge * 0.7:
+		core.append(Vector2(cx + sin(y * 0.03 + _t * 4.0 + c) * w * 0.2, y))
+		y += 20.0
+	if core.size() >= 2:
+		_fx.draw_polyline(core, Color(hot, 0.45 * fade), w * 0.5, true)
+		_fx.draw_polyline(core, Color(Color("fff6d0"), 0.35 * fade), w * 0.14, true)
+	# cooling crust plates riding down the flow
+	var span := maxf(front - top0, 1.0)
+	for k in 9:
+		var py := top0 + fposmod(_t * 160.0 + k * 83.0, span)
+		if py > front - 24.0:
 			continue
-		var top := cell_rect(MagmaMath.idx(c, 0)).position - Vector2(4, 4)
-		var full := CELL_H * MagmaMath.ROWS + GAP * (MagmaMath.ROWS - 1) + 8.0
-		var h := full * clampf(age / 0.45, 0.0, 1.0)
-		var fade := 1.0 - clampf((age - 0.9) / 0.7, 0.0, 1.0)
-		var rect := Rect2(top, Vector2(CELL_W + 8, h))
-		draw_style_box(UIKit.box(Color(MagmaArt.LAVA, 0.55 * fade), 18, Color(MagmaArt.LAVA_HOT, 0.9 * fade), 3, Color(MagmaArt.LAVA, 0.6 * fade), 26), rect)
-		# bright molten front and drips
-		draw_rect(Rect2(top + Vector2(0, maxf(0.0, h - 10)), Vector2(CELL_W + 8, 10)), Color(MagmaArt.LAVA_HOT, 0.8 * fade))
+		var px := cx + sin(k * 2.3 + c) * w * 0.5
+		var plate := SymbolArt._poly(7, 13.0 + (k % 3) * 5.0, k * 0.7, Vector2(px, py), Vector2(1.3, 0.7))
+		_fx.draw_colored_polygon(plate, Color(Color("4a1406").lerp(crust, cool), (0.55 + 0.4 * cool) * fade))
+		var rim := plate.duplicate()
+		rim.append(plate[0])
+		_fx.draw_polyline(rim, Color(hot, 0.7 * fade), 2.0, true)
+	# drips falling ahead of the front, sparks rising off the surface
+	if u < 1.0:
 		for k in 4:
-			var x := top.x + 14 + k * 30
-			var y := top.y + fposmod(age * 500.0 + k * 90.0, maxf(h, 1.0))
-			draw_circle(Vector2(x, y), 5.0, Color(MagmaArt.LAVA_HOT, 0.7 * fade))
+			var dy := fposmod(_t * 900.0 + k * 37.0, 90.0)
+			_fx.draw_circle(Vector2(cx + (k - 1.5) * w * 0.4, front + bulge + dy), 6.0 - dy * 0.05, Color(hot, (1.0 - dy / 90.0) * fade))
+	else:
+		# splash at the bottom
+		var sa := clampf((age - LAVA_FILL) / 0.6, 0.0, 1.0)
+		if sa < 1.0:
+			for k in 10:
+				var side := -1.0 if k % 2 == 0 else 1.0
+				var sp := 0.6 + (k % 5) * 0.2
+				var p := Vector2(cx + side * (w * 0.6 + sa * 90.0 * sp), bottom + bulge * 0.4 - 120.0 * sp * (sa * 1.6 - sa * sa * 1.4))
+				_fx.draw_circle(p, 6.0 * (1.0 - sa), Color(hot, (1.0 - sa) * fade))
+	for k in 6:
+		var su := fposmod(_t * 0.8 + k * 0.17, 1.0)
+		var p := Vector2(cx + sin(k * 3.1 + _t * 2.0) * w * 0.9, lerpf(front, front - 240.0, su))
+		if p.y > top0:
+			_fx.draw_circle(p, 3.0 * (1.0 - su), Color(MagmaArt.LAVA_HOT, (1.0 - su) * fade))
 
 
-func pour_lava(c: int) -> void:
-	_lava[c] = _t
+func _wobble(y: float, c: int, phase: float) -> float:
+	return sin(y * 0.045 + _t * 3.0 + c + phase) * 5.0 + sin(y * 0.11 - _t * 5.0 + phase) * 2.5
+
+
+func _lava_col(d: float, hot: Color, mid: Color, deep: Color) -> Color:
+	if d < 90.0:
+		return hot.lerp(mid, d / 90.0)
+	return mid.lerp(deep, clampf((d - 90.0) / 380.0, 0.0, 1.0))
+
+
+## Lava pours from the top of the screen down these reels.
+func pour_lava(cols: Array) -> void:
+	for c in cols:
+		_lava[int(c)] = {"start": _t, "cool": -1.0}
+
+
+## The lava cools to a dark crust and fades.
+func cool_lava() -> void:
+	for c in _lava.keys():
+		if float(_lava[c]["cool"]) < 0.0:
+			_lava[c]["cool"] = _t
 
 
 func flicker_empty(seconds: float) -> void:
@@ -300,8 +427,8 @@ func start_spin() -> void:
 		tw.tween_callback(func() -> void: _mode[c] = "spinning")
 
 
-## Lands the reels on the result, left to right. When 4 or 5 Vaults are already showing and
-## there are reels to come, the rest slow right down, glowing, before they land.
+## Lands the reels on the result, left to right. With 4 or 5 Vaults showing, or 2 Lava Wilds,
+## and reels still to come, the rest slow right down, glowing, before they land.
 func stop_on(grid: Array, tiers: Array, values: Array, quick: bool = false) -> void:
 	_grid = grid.duplicate()
 	_tiers = tiers.duplicate()
@@ -309,12 +436,15 @@ func stop_on(grid: Array, tiers: Array, values: Array, quick: bool = false) -> v
 	_pending = MagmaMath.COLS
 	var stagger := 0.07 if quick else 0.13
 	var vaults := 0
+	var wilds := 0
 	for c in MagmaMath.COLS:
 		if c > 0 and not _hurry:
 			var d := stagger
-			if vaults >= MagmaMath.LOCK_TRIGGER - 2 and vaults < MagmaMath.LOCK_TRIGGER:
-				if not _tease:
-					_tease = true
+			var vault_near := vaults >= MagmaMath.LOCK_TRIGGER - 2 and vaults < MagmaMath.LOCK_TRIGGER and vaults + MagmaMath.ROWS * (MagmaMath.COLS - c) >= MagmaMath.LOCK_TRIGGER
+			var wild_near := wilds == MagmaMath.WHEEL_TRIGGER - 1
+			if vault_near or wild_near:
+				if _tease == "":
+					_tease = "wild" if wild_near and not vault_near else "vault"
 					for k in range(c, MagmaMath.COLS):
 						_teased[k] = true
 						var col_i := k
@@ -325,11 +455,14 @@ func stop_on(grid: Array, tiers: Array, values: Array, quick: bool = false) -> v
 			await get_tree().create_timer(d).timeout
 		_stop_column(c)
 		for r in MagmaMath.ROWS:
-			if int(tiers[MagmaMath.idx(c, r)]) > 0:
+			var i := MagmaMath.idx(c, r)
+			if int(tiers[i]) > 0:
 				vaults += 1
+			if int(grid[i]) == MagmaMath.WILD:
+				wilds += 1
 	if _pending > 0:
 		await all_stopped
-	_tease = false
+	_tease = ""
 	queue_redraw()
 
 
@@ -371,18 +504,38 @@ func hurry() -> void:
 func _on_column_stopped(c: int) -> void:
 	_mode[c] = "idle"
 	_fill_column(c)
+	# Can six Vaults still land? Count them up to this reel, plus every space still to come.
+	var vaults := 0
+	var wilds := 0
+	for i in MagmaMath.idx(c + 1, 0):
+		if int(_tiers[i]) > 0:
+			vaults += 1
+		if int(_grid[i]) == MagmaMath.WILD:
+			wilds += 1
+	var live := vaults + MagmaMath.ROWS * (MagmaMath.COLS - 1 - c) >= MagmaMath.LOCK_TRIGGER
 	var vault := false
 	var wild := false
 	for r in MagmaMath.ROWS:
 		var i := MagmaMath.idx(c, r)
-		(_views[i] as MagmaCell).land()
-		vault = vault or int(_tiers[i]) > 0
+		var v: MagmaCell = _views[i]
+		var is_vault := int(_tiers[i]) > 0
+		if is_vault and live:
+			v.thud()
+		else:
+			v.land()
+		vault = vault or is_vault
 		wild = wild or int(_grid[i]) == MagmaMath.WILD
-	if vault:
-		Sfx.play("wild_land", 0.8 + c * 0.05)
+	if vault and live:
+		Sfx.play("thud", 0.9 + c * 0.04)
+		GameState.haptic(45, 1.0)
+		shake(4.0 + vaults * 0.8)
+	elif vault:
+		Sfx.play("stop", 0.7, -4.0)
+	if wild:
+		Sfx.play("wild_land", 1.0 + wilds * 0.08, -2.0)
 		GameState.haptic(25, 0.8)
-	elif wild:
-		Sfx.play("wild_land", 1.1 + c * 0.05, -4.0)
+		if wilds >= MagmaMath.WHEEL_TRIGGER - 1:
+			Sfx.play("charge", 0.8 + wilds * 0.1, -4.0)
 	_pending -= 1
 	if _pending == 0:
 		all_stopped.emit()
@@ -390,19 +543,26 @@ func _on_column_stopped(c: int) -> void:
 
 # ---------------------------------------------------------------- wins
 
-func show_ways(ways: Array) -> void:
+## Lights each winning payline across the reels and labels what it paid.
+func show_lines(lines: Array) -> void:
 	var winning := {}
-	for w in ways:
-		var cells: Array = w["cells"]
-		var centroid := Vector2.ZERO
-		for i in cells:
+	_paths.clear()
+	var total := 0
+	for l in lines:
+		var rows: Array = MagmaMath.LINES[int(l["line"])]
+		var pts := PackedVector2Array()
+		for c in MagmaMath.COLS:
+			pts.append(cell_rect(MagmaMath.idx(c, rows[c])).get_center())
+		_paths.append([pts, MagmaArt.color(int(l["symbol"])), int(l["count"])])
+		for i in l["cells"]:
 			winning[i] = true
-			centroid += cell_rect(i).get_center()
-		centroid /= maxf(cells.size(), 1)
-		var text := "+" + UIKit.fmt(int(w["win"]))
-		if int(w["ways"]) > 1:
-			text += "  %d WAYS" % int(w["ways"])
-		add_float(text, centroid, MagmaArt.color(int(w["symbol"])))
+		total += int(l["win"])
+	if lines.size() <= 3:
+		for l in lines:
+			var cells: Array = l["cells"]
+			add_float("+" + UIKit.fmt(int(l["win"])), cell_rect(int(cells[cells.size() - 1])).get_center() + Vector2(0, -20), MagmaArt.color(int(l["symbol"])))
+	else:
+		add_float("+%s  ·  %d LINES" % [UIKit.fmt(total), lines.size()], size / 2.0, UIKit.GOLD)
 	for i in MagmaMath.CELLS:
 		var v: MagmaCell = _views[i]
 		if winning.has(i):
@@ -412,6 +572,7 @@ func show_ways(ways: Array) -> void:
 
 
 func clear_wins() -> void:
+	_paths.clear()
 	for ch in _floats.get_children():
 		ch.queue_free()
 	for v in _views:
