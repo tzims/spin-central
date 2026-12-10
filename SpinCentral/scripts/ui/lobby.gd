@@ -36,6 +36,7 @@ func _ready() -> void:
 
 	_daily_box = VBoxContainer.new()
 	v.add_child(_daily_box)
+	v.add_child(MilestoneCard.new())
 	v.add_child(_hero_card(Machines.LIST[0]))
 	v.add_child(LeaderboardView.lobby_card(self))
 	v.add_child(SocialView.lobby_card(self))
@@ -277,6 +278,12 @@ func _locked_card(m: Dictionary) -> Control:
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.custom_minimum_size.x = 260
 	v.add_child(tl)
+	# progress towards the unlock level
+	if GameState.level >= lvl:
+		v.add_child(MilestoneCard.mini_bar(1, 1, "Coming soon", col))
+	else:
+		var p := MilestoneCard.xp_towards(GameState.level, GameState.xp, lvl)
+		v.add_child(MilestoneCard.mini_bar(p[0], p[1], "LV %d of %d  ·  %s XP to go" % [GameState.level, lvl, UIKit.fmt_short(int(p[1]) - int(p[0]))], col))
 	UIKit.lift(card)
 	card.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:

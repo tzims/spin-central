@@ -327,21 +327,8 @@ func _on_xp(level: int, xp: int, needed: int) -> void:
 	_xp_text.text = "%s / %s XP" % [UIKit.fmt_short(xp), UIKit.fmt_short(needed)]
 
 
-## What reaching a level unlocks: bigger bets, machine styles and machines.
 static func level_unlocks(level: int) -> Array:
-	var out := []
-	if level <= 1:
-		return out
-	for i in VoltMath.BETS.size():
-		if VoltMath.BET_UNLOCK_LEVEL[i] == level:
-			out.append("%s bet (mastery %d)" % [UIKit.fmt_short(VoltMath.BETS[i]), VoltMath.BET_MASTERY[i]])
-	for c in Economy.COSMETICS:
-		if int(c["level"]) == level:
-			out.append("%s style" % c["name"])
-	for m in Machines.LIST:
-		if int(m["unlock_level"]) == level:
-			out.append(("%s machine" % m["name"]) if m["playable"] else "A new machine (coming soon)")
-	return out
+	return MilestoneCard.level_unlocks(level)
 
 
 func _on_level_up(level: int) -> void:
@@ -379,10 +366,16 @@ func _show_levels() -> void:
 		var badge := UIKit.label("LV %d" % lv, 24, UIKit.GOLD, 900)
 		badge.custom_minimum_size.x = 96
 		row.add_child(badge)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 4)
 		var t := UIKit.label(", ".join(u), 22, UIKit.TEXT, 600)
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		t.size_flags_horizontal = SIZE_EXPAND_FILL
-		row.add_child(t)
+		col.add_child(t)
+		# how far along the way to this milestone, counting every level in between
+		var p := MilestoneCard.xp_towards(GameState.level, GameState.xp, lv)
+		col.add_child(MilestoneCard.mini_bar(p[0], p[1], "%s XP to go" % UIKit.fmt(int(p[1]) - int(p[0])), UIKit.GOLD))
+		row.add_child(col)
 		m.content.add_child(row)
 		shown += 1
 		if shown >= 7:

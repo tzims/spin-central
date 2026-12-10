@@ -30,6 +30,7 @@ var board_rank: Label
 var board_points: Label
 var board_gain: Label
 var mastery_label: Label
+var mastery_bar: MeterBar
 var title_label: Label
 var win_label: WinText
 var hint_label: Label
@@ -166,6 +167,11 @@ func _build() -> void:
 	bet_row.add_child(bet_value)
 	bet_row.add_child(bet_plus)
 	bet_box.add_child(bet_row)
+	mastery_bar = MeterBar.new(10)
+	mastery_bar.custom_minimum_size.x = 200
+	mastery_bar.color_a = Color(UIKit.CYAN, 0.7)
+	mastery_bar.color_b = UIKit.GOLD
+	bet_box.add_child(mastery_bar)
 	mastery_label = UIKit.label("", 16, UIKit.TEXT_DIM, 800, HORIZONTAL_ALIGNMENT_CENTER)
 	bet_box.add_child(mastery_label)
 	controls.add_child(bet_box)
@@ -695,7 +701,18 @@ func _refresh() -> void:
 	bet_minus.disabled = busy or free or bet_index == 0
 	bet_plus.disabled = busy or free or bet_index >= VoltMath.BETS.size() - 1
 	var ml := GameState.mastery(MACHINE_ID)
-	mastery_label.text = "MASTERY %d%s" % [ml, "" if ml >= Economy.MASTERY_SPINS.size() else "  ·  %d/%d" % [GameState.machine_spins(MACHINE_ID), Economy.MASTERY_SPINS[ml]]]
+	if ml >= Economy.MASTERY_SPINS.size():
+		mastery_label.text = "MASTERY %d  ·  MAX" % ml
+		mastery_bar.max_value = 1.0
+		mastery_bar.set_value(1.0, false)
+	else:
+		# the bar fills from this mastery level's start to the next one
+		var spins := GameState.machine_spins(MACHINE_ID)
+		var from: int = Economy.MASTERY_SPINS[ml - 1] if ml >= 1 else 0
+		var to: int = Economy.MASTERY_SPINS[ml]
+		mastery_label.text = "MASTERY %d  ·  %d/%d SPINS" % [ml, spins, to]
+		mastery_bar.max_value = maxf(to - from, 1.0)
+		mastery_bar.set_value(spins - from, true, 0.3)
 	auto_btn.disabled = free
 	if free:
 		spin_btn.set_texts("FREE", "%d LEFT" % _shown_free(), UIKit.PINK)
