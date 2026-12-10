@@ -107,7 +107,7 @@ async function processSocial({ store, uid, action, args, nowMs, randInt, sms, ph
       p.social.phone_verified = true;
       p.social.phone_hash = hash;
       p.social.marketing = marketing;
-      tx.set(playerPath, { ...p, _t: raw._t || 0 });
+      tx.set(playerPath, { ...p, _t: raw._t || 0, _d: raw._d || 0 });
       return { ok: true, profile: p, uid };
     });
   }
@@ -122,7 +122,7 @@ async function processSocial({ store, uid, action, args, nowMs, randInt, sms, ph
       const on = args.opt_in === true;
       tx.set(`contacts/${uid}`, { ...contact, marketing: on, marketing_at: now, wording: on ? MARKETING_WORDING : '' });
       p.social.marketing = on;
-      tx.set(playerPath, { ...p, _t: raw._t || 0 });
+      tx.set(playerPath, { ...p, _t: raw._t || 0, _d: raw._d || 0 });
       return { ok: true, profile: p, uid };
     });
   }
@@ -140,7 +140,7 @@ async function processSocial({ store, uid, action, args, nowMs, randInt, sms, ph
         }
         if (!p.social.ref_code) return fail('server');
         tx.set(`ref_codes/${p.social.ref_code}`, { uid, at: now });
-        tx.set(playerPath, { ...p, _t: raw._t || 0 });
+        tx.set(playerPath, { ...p, _t: raw._t || 0, _d: raw._d || 0 });
       }
       return { ok: true, profile: p, uid, ...referralStatus(p, now) };
     });
@@ -175,8 +175,8 @@ async function processSocial({ store, uid, action, args, nowMs, randInt, sms, ph
       r.social.ref_coins += economy.REFERRAL_BONUS;
       tx.set(`phones/${p.social.phone_hash}`, { ...myPhone, redeemed: true });
       tx.set(`phones/${r.social.phone_hash}`, { ...refPhone, invites: toInt(refPhone.invites) + 1 });
-      tx.set(playerPath, { ...p, _t: raw._t || 0 });
-      tx.set(`players/${ref.uid}`, { ...r, _t: refRaw._t || 0 });
+      tx.set(playerPath, { ...p, _t: raw._t || 0, _d: raw._d || 0 });
+      tx.set(`players/${ref.uid}`, { ...r, _t: refRaw._t || 0, _d: refRaw._d || 0 });
       tx.set(`referrals/${uid}`, { referrer: ref.uid, code, bonus: economy.REFERRAL_BONUS, at: now });
       return { ok: true, reward: economy.REFERRAL_BONUS, profile: p, uid };
     });

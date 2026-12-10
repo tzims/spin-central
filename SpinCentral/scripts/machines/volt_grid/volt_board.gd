@@ -25,6 +25,8 @@ var free_mode := false:
 	set(v):
 		free_mode = v
 		queue_redraw()
+## The machine style the player picked (MachineThemes / Economy.COSMETICS).
+var theme_id := "teal"
 
 var _strips: Array[Control] = []
 ## Per column: strip row index -> SymbolView. Row k sits at y = k * STEP.
@@ -118,19 +120,19 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var edge := Color(1, 1, 1, 0.16)
-	var glow := Color.TRANSPARENT
+	var th := MachineThemes.colors(theme_id, _t)
+	var edge: Color = Color(th["edge"], 0.6)
+	var glow := Color(th["edge"], 0.14 + 0.05 * sin(_t * 2.0))
 	if _tease:
 		edge = UIKit.GOLD
 		glow = Color(UIKit.GOLD, 0.35 + 0.3 * sin(_t * 14.0))
 	elif free_mode:
 		edge = UIKit.BLUE
 		glow = Color(UIKit.PINK, 0.4 + 0.25 * sin(_t * 5.0))
-	if glow.a > 0.0:
-		var halo := UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30)
-		draw_style_box(halo, Rect2(Vector2.ZERO, size))
-	draw_style_box(UIKit.box(Color(0.1, 0.11, 0.14, 0.78), 30, edge, 2), Rect2(Vector2.ZERO, size))
-	var slot := UIKit.box(UIKit.SLOT, 18, Color(1, 1, 1, 0.05), 1)
+	var halo := UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30)
+	draw_style_box(halo, Rect2(Vector2.ZERO, size))
+	draw_style_box(UIKit.box(th["body"], 30, edge, 3), Rect2(Vector2.ZERO, size))
+	var slot := UIKit.box(th["slot"], 18, Color(th["edge"], 0.08), 1)
 	for i in VoltMath.CELLS:
 		draw_style_box(slot, cell_rect(i))
 	# Reels still spinning during a tease get a pulsing gold frame.
@@ -144,7 +146,7 @@ func _draw() -> void:
 	for k in 14:
 		var d := fposmod(_t * 160.0 + k * per / 14.0, per)
 		var p := _perimeter_point(d)
-		var lit := Color(UIKit.GOLD if (_tease or free_mode) else UIKit.CYAN, 0.75)
+		var lit := Color(UIKit.GOLD if (_tease or free_mode) else MachineThemes.colors(theme_id, _t, k * 0.07)["light"], 0.8)
 		draw_circle(p, 7.0, Color(lit, 0.18))
 		draw_circle(p, 3.0, lit)
 

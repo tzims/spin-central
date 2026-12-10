@@ -9,7 +9,7 @@ const T0 := 1765238400
 func _init() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
-	var out := {"volt": [], "economy": [], "xp": [], "names": {}, "missions": []}
+	var out := {"volt": [], "economy": [], "xp": [], "names": {}, "missions": [], "uk": [], "rivals": [], "tiers": [], "check_name": {}, "mastery": [], "bet_index": []}
 
 	# 1. Raw Volt Grid spins from random states and grids.
 	for n in 300:
@@ -62,12 +62,27 @@ func _init() -> void:
 				action = "buy"
 				var ids := ["sc.coins.40k", "sc.coins.140k", "sc.coins.260k", "sc.coins.600k", "sc.coins.1400k", "sc.coins.fake"]
 				args = {"product_id": ids.pick_random()}
+			elif roll < 0.37:
+				action = "join_board"
+				args = {"machine": "volt_grid" if rng.randf() < 0.85 else "nope"}
+			elif roll < 0.39:
+				action = "buy_cosmetic"
+				args = {"id": ["crimson", "emerald", "violet", "prismatic", "fake", "teal"].pick_random()}
+			elif roll < 0.41:
+				action = "equip_cosmetic"
+				args = {"machine": "volt_grid", "id": ["teal", "crimson", "emerald", "gold"].pick_random()}
+			elif roll < 0.43:
+				action = "set_name"
+				args = {"name": ["Volt_Queen", "ab", "Sh1t", "Neon42", "9lives", "Spin_Fan"].pick_random()}
+			elif roll < 0.46:
+				action = "claim_week"
+				args = {"places": {"volt_grid": {"rank": rng.randi_range(1, 40), "total": rng.randi_range(20, 60)}}}
 			else:
 				var g := VoltMath.random_grid(rng)
 				if rng.randf() < 0.15:
 					for i in [0, 1, 2, 3, 4, 5, 6]:
 						g[i] = VoltMath.HEX
-				args = {"machine": "volt_grid", "bet_index": rng.randi_range(0, 3), "forced_grid": g}
+				args = {"machine": "volt_grid", "bet_index": rng.randi_range(0, 4), "forced_grid": g}
 			var res: Dictionary
 			if action == "set_coins":
 				p["coins"] = args["coins"]
@@ -76,6 +91,12 @@ func _init() -> void:
 				res = Economy.grant_ad_reward(p, now)
 			elif action == "buy":
 				res = Economy.grant_purchase(p, args["product_id"])
+			elif action == "set_name":
+				Economy.refresh(p, uid, now)
+				res = Economy.choose_name(p, args["name"], now)
+			elif action == "claim_week":
+				Economy.refresh(p, uid, now)
+				res = Economy.claim_week(p, args["places"])
 			else:
 				res = Economy.handle(action, p, args, uid, now, rng, true)
 			steps.append({"action": action, "args": args.duplicate(true), "now": now, "result": res.duplicate(true), "profile": p.duplicate(true)})
@@ -97,6 +118,33 @@ func _init() -> void:
 		out["names"][uid] = Economy.guest_name(uid)
 		for day in [0, 20431, 20432, 20500]:
 			out["missions"].append({"uid": uid, "day": day, "list": Economy.roll_missions(uid, day)})
+
+	# 4. UK weeks (summer time included), rivals, reward tiers, names, mastery.
+	var t := 1735689600 # 1 Jan 2025
+	while t < 1924992000: # 1 Jan 2031
+		out["uk"].append({"t": t, "offset": Economy.uk_offset(t), "week": Economy.week_of(t), "start": Economy.week_starts_at(Economy.week_of(t))})
+		t += rng.randi_range(3600, 9 * 86400)
+	for w in [2900, 2950, 3001]:
+		for mid in ["volt_grid", "orbit"]:
+			for n in [0, 7, 30]:
+				var rs := Economy.rivals(w, mid, n)
+				var pts := []
+				for r in rs:
+					for h in [0, 13, 50, 99, 150, 167, 170]:
+						pts.append(Economy.rival_points(r, w, Economy.week_starts_at(w) + h * 3600 + 1234))
+				out["rivals"].append({"week": w, "machine": mid, "count": n, "list": rs, "points": pts})
+	for n in [0, 1, 10, 333, 500, 999, 1000, 4000]:
+		out["rivals"].append({"players": n, "count": Economy.rival_count(n)})
+	for total in [1, 4, 9, 20, 31, 100]:
+		for rank in range(0, total + 2):
+			out["tiers"].append([rank, total, Economy.reward_tier(rank, total)])
+	for nm in ["Volt_Queen", "ab", "abc", "Sh1tHead", "Spin_Admin", "9lives", "Bad Name", "ThisNameIsWayTooLong", "n4z1", "Peacock", "x_y_z", "Fuk_U", "ok_name_16_chars"]:
+		out["check_name"][nm] = Economy.check_name(nm)
+	for sp in [0, 49, 50, 149, 150, 9000, 20000]:
+		out["mastery"].append([sp, Economy.mastery_level(sp)])
+	for lv in [1, 3, 6, 10, 15, 20, 30, 40]:
+		for ms in [1, 2, 3, 5, 8, 10]:
+			out["bet_index"].append([lv, ms, Economy.unlocked_bet_index(lv, ms)])
 
 	var path := ProjectSettings.globalize_path("res://").path_join("../server/functions/test/vectors.json").simplify_path()
 	var f := FileAccess.open(path, FileAccess.WRITE)

@@ -42,14 +42,21 @@ func call_action(action: String, args: Dictionary) -> Dictionary:
 	elif action == "ad_completed":
 		res = Economy.grant_ad_reward(_profile, now)
 	elif action == "leaderboard":
-		# Offline there is nobody else to compare with: show the player's own entry.
-		var best: int = int(_profile["weekly"]["best_x100"]) if int(_profile["weekly"]["week"]) == Economy.week_of(now) else 0
-		var top := []
-		if best > 0:
-			top.append({"rank": 1, "name": _profile["name"], "best_x100": best, "level": _profile["level"], "me": true})
-		res = {"ok": true, "week": Economy.week_of(now), "ends_at": Economy.week_ends_at(now), "top": top, "me": {"rank": 1 if best > 0 else 0, "best_x100": best, "name": _profile["name"]}, "offline": true}
+		# Offline there are no other people: the board is the player plus a full set of rivals.
+		Economy.refresh(_profile, uid, now)
+		res = leaderboard(String(args.get("machine", VoltMath.MACHINE_ID)), now)
 		await get_tree().process_frame
 		return res
+	elif action == "claim_week":
+		Economy.refresh(_profile, uid, now)
+		var lw: Dictionary = _profile["last_week"]
+		var places := {}
+		for mid in lw["boards"]:
+			places[mid] = _place(int(lw["week"]), mid, int(lw["boards"][mid]), Economy.week_starts_at(int(lw["week"]) + 1))
+		res = Economy.claim_week(_profile, places)
+	elif action == "set_name":
+		Economy.refresh(_profile, uid, now)
+		res = Economy.choose_name(_profile, String(args.get("name", "")), now)
 	else:
 		res = Economy.handle(action, _profile, args, uid, now, _rng, allow_forced_grid)
 	_save()
@@ -57,6 +64,72 @@ func call_action(action: String, args: Dictionary) -> Dictionary:
 	res["uid"] = uid
 	await get_tree().process_frame # behave like a network call: always asynchronous
 	return res
+
+
+func _rivals(week: int, machine_id: String, now: int) -> Array:
+	var out := []
+	for r in Economy.rivals(week, machine_id, Economy.RIVALS_MAX):
+		r["points"] = Economy.rival_points(r, week, now)
+		out.append(r)
+	return out
+
+
+func _place(week: int, machine_id: String, points: int, now: int) -> Dictionary:
+	var rivals := _rivals(week, machine_id, now)
+	var above := 0
+	for r in rivals:
+		if int(r["points"]) > points:
+			above += 1
+	return {"rank": above + 1, "total": rivals.size() + 1}
+
+
+## Same shape as the server's leaderboard reply.
+func leaderboard(machine_id: String, now: int) -> Dictionary:
+	if not Economy.PLAYABLE.has(machine_id):
+		return {"ok": false, "error": "unknown_machine"}
+	var week := Economy.week_of(now)
+	var boards: Dictionary = _profile["weekly"]["boards"]
+	var joined := boards.has(machine_id)
+	var mine := int(boards.get(machine_id, 0))
+	var all := []
+	for r in _rivals(week, machine_id, now):
+		all.append({"name": r["name"], "points": r["points"], "level": r["level"], "me": false, "rival": true})
+	if joined:
+		all.append({"name": _profile["name"], "points": mine, "level": _profile["level"], "me": true, "rival": false})
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["points"]) > int(b["points"]) or (int(a["points"]) == int(b["points"]) and bool(a["me"])))
+	var top := []
+	var rank := 0
+	var prev := -1
+	for i in all.size():
+		if int(all[i]["points"]) != prev:
+			rank = i + 1
+		prev = int(all[i]["points"])
+		var row: Dictionary = all[i]
+		row["rank"] = rank
+		top.append(row)
+	var place := _place(week, machine_id, mine, now) if joined else {"rank": 0, "total": all.size()}
+	return {
+		"ok": true, "machine": machine_id, "week": week, "ends_at": Economy.week_starts_at(week + 1),
+		"top": top, "total": place["total"], "offline": true,
+		"me": {"rank": place["rank"], "points": mine, "name": _profile["name"], "joined": joined, "tier": Economy.reward_tier(place["rank"], place["total"]) if joined else -1},
+		"boards": boards.keys(), "max_boards": Economy.MAX_BOARDS,
+	}
+
+
+## Test builds only: set level and coins to check unlocks quickly.
+func debug_set(p_level: int, coins: int) -> void:
+	_profile["level"] = p_level
+	if coins > 0:
+		_profile["coins"] = coins
+	_save()
+
+
+## Test builds only: pretend the week has ended, so last week's rewards can be claimed.
+func debug_end_week(points: int) -> void:
+	var now := int(Time.get_unix_time_from_system())
+	var boards := {VoltMath.MACHINE_ID: points}
+	_profile["last_week"] = {"week": Economy.week_of(now) - 1, "boards": boards, "claimed": false}
+	_save()
 
 
 func ad_completed() -> void:

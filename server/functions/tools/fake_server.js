@@ -21,14 +21,13 @@ async function mockVerify(jws) {
 
 const PORT = Number(process.env.PORT || 8787);
 const store = memoryStore();
-// `--demo-leaderboard` fills this week's board with made-up guests so the screen can be checked.
+// `--demo-leaderboard` adds a few made-up players to this week's Volt Grid board (rivals are added anyway).
 if (process.argv.includes('--demo-leaderboard')) {
-  const { weekOf, guestName } = require('../src/economy');
+  const { weekOf } = require('../src/economy');
   const week = weekOf(Math.floor(Date.now() / 1000));
-  const scores = [184250, 96000, 61200, 40000, 40000, 25500, 18800, 12000, 9000, 6400, 4200, 2600];
-  scores.forEach((best, i) => {
-    const uid = `demo${i}`;
-    store.docs.set(`leaderboards/${week}/scores/${uid}`, { name: guestName(uid), best_x100: best, level: 3 + ((i * 7) % 15), at: i });
+  const players = [['SparkQueen', 9400], ['Jono_77', 5200], ['MintyMoth', 2100], ['ReelDeal', 800]];
+  players.forEach(([name, points], i) => {
+    store.docs.set(`boards/${week}_volt_grid/scores/demo${i}`, { name, points, level: 4 + i * 3, at: i });
   });
 }
 const tokens = new Map(); // token -> uid

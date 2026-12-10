@@ -24,6 +24,12 @@ var feature_bar: PanelContainer
 var _hold_free := -1
 var feature_left: Label
 var feature_won: Label
+## Weekly board strip (where the Overload bar shows during the feature).
+var board_bar: PanelContainer
+var board_rank: Label
+var board_points: Label
+var board_gain: Label
+var mastery_label: Label
 var title_label: Label
 var win_label: WinText
 var hint_label: Label
@@ -94,6 +100,9 @@ func _build() -> void:
 			_show_rules())
 	head.add_child(title_box)
 	head.add_child(UIKit.spacer())
+	var style := IconButton.new("palette", 64, UIKit.CYAN)
+	style.pressed.connect(func() -> void: StyleShop.open(get_tree().root, MACHINE_ID, func(id: String) -> void: board.theme_id = id))
+	head.add_child(style)
 	var info := IconButton.new("info", 64)
 	info.pressed.connect(_show_rules)
 	head.add_child(info)
@@ -119,10 +128,12 @@ func _build() -> void:
 	fb.add_child(feature_won)
 	feature_bar.add_child(fb)
 	holder.add_child(feature_bar)
+	holder.add_child(_build_board_bar())
 	v.add_child(holder)
 
 	var bc := CenterContainer.new()
 	board = VoltBoard.new()
+	board.theme_id = GameState.equipped(MACHINE_ID)
 	bc.add_child(board)
 	v.add_child(bc)
 
@@ -155,6 +166,8 @@ func _build() -> void:
 	bet_row.add_child(bet_value)
 	bet_row.add_child(bet_plus)
 	bet_box.add_child(bet_row)
+	mastery_label = UIKit.label("", 16, UIKit.TEXT_DIM, 800, HORIZONTAL_ALIGNMENT_CENTER)
+	bet_box.add_child(mastery_label)
 	controls.add_child(bet_box)
 
 	spin_btn = SpinButton.new(214)
@@ -189,7 +202,69 @@ func _shown_free() -> int:
 
 
 func _max_bet_index() -> int:
-	return Economy.unlocked_bet_index(GameState.level)
+	return GameState.max_bet_index(MACHINE_ID)
+
+
+# ---------------------------------------------------------------- weekly board strip
+
+func _build_board_bar() -> Control:
+	board_bar = UIKit.panel(Color(UIKit.PANEL, 0.8), 999, Color(UIKit.GOLD, 0.45), 10.0)
+	board_bar.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	board_bar.mouse_filter = MOUSE_FILTER_STOP
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = MOUSE_FILTER_IGNORE
+	board_bar.add_child(h)
+	h.add_child(Glyph.new("trophy", 30, UIKit.GOLD))
+	board_rank = UIKit.label("", 22, UIKit.TEXT, 900)
+	h.add_child(board_rank)
+	h.add_child(UIKit.spacer())
+	board_gain = UIKit.label("", 22, UIKit.MINT, 900)
+	h.add_child(board_gain)
+	board_points = UIKit.label("", 22, UIKit.GOLD, 900)
+	h.add_child(board_points)
+	h.add_child(UIKit.label(" ›", 26, UIKit.TEXT_DIM, 900))
+	board_bar.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			Sfx.play("click")
+			LeaderboardView.open(get_tree().root, MACHINE_ID))
+	GameState.profile_changed.connect(func() -> void: _update_board_bar(false))
+	_update_board_bar.call_deferred(true)
+	return board_bar
+
+
+## Shows this machine's weekly place, or an invitation to enter the board.
+func _update_board_bar(fetch: bool) -> void:
+	if not is_instance_valid(board_bar):
+		return
+	var boards := GameState.boards()
+	if not boards.has(MACHINE_ID):
+		board_rank.text = "WEEKLY BOARD"
+		var left := Economy.MAX_BOARDS - boards.size()
+		board_points.text = ("TAP TO ENTER · %d left" % left) if left > 0 else "2 BOARDS ENTERED"
+		return
+	board_points.text = "%s pts" % UIKit.fmt(int(boards[MACHINE_ID]))
+	if board_rank.text == "" or board_rank.text == "WEEKLY BOARD":
+		board_rank.text = "THIS WEEK"
+	if fetch:
+		var res := await GameState.leaderboard(MACHINE_ID, true)
+		if is_instance_valid(board_rank) and res.get("ok", false) and int(res["me"]["rank"]) > 0:
+			board_rank.text = "#%d of %d" % [int(res["me"]["rank"]), int(res["total"])]
+
+
+var _spins_since_rank := 0
+
+
+func _show_points_gain(points: int) -> void:
+	if points <= 0:
+		return
+	board_gain.text = "+%d" % points
+	board_gain.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(0.6)
+	tw.tween_property(board_gain, "modulate:a", 0.0, 0.5)
+	_spins_since_rank += 1
+	_update_board_bar(_spins_since_rank % 10 == 0) # look up the rank now and then, not every spin
 
 
 func _load_state_for_bet() -> void:
@@ -336,7 +411,7 @@ func _change_bet(delta: int) -> void:
 		return
 	if ni > _max_bet_index():
 		Sfx.play("deny")
-		_toast("Reach level %d to unlock the %s bet" % [VoltMath.BET_UNLOCK_LEVEL[ni], UIKit.fmt_short(VoltMath.BETS[ni])])
+		_toast(_bet_lock_text(ni))
 		return
 	bet_index = ni
 	_load_state_for_bet()
@@ -344,6 +419,19 @@ func _change_bet(delta: int) -> void:
 	board.set_charges(state["charges"], false)
 	_sync_feature_bar()
 	_refresh()
+
+
+## Why a bet is locked: player level, machine mastery, or both.
+func _bet_lock_text(i: int) -> String:
+	var need_lv: int = VoltMath.BET_UNLOCK_LEVEL[i]
+	var need_m: int = VoltMath.BET_MASTERY[i]
+	var spins_needed: int = Economy.MASTERY_SPINS[need_m - 1] - GameState.machine_spins(MACHINE_ID)
+	var parts := []
+	if GameState.level < need_lv:
+		parts.append("reach level %d" % need_lv)
+	if GameState.mastery(MACHINE_ID) < need_m:
+		parts.append("play %s more spins here" % UIKit.fmt(spins_needed))
+	return "%s bet: %s" % [UIKit.fmt_short(VoltMath.BETS[i]), " and ".join(parts)]
 
 
 func _on_back() -> void:
@@ -412,6 +500,7 @@ func spin() -> void:
 	await _present(result, bet)
 	_hold_free = -1
 	GameState.reveal_coins()
+	_show_points_gain(int(res.get("points", 0)))
 	busy = false
 	_refresh()
 	if _exit_after_spin:
@@ -594,6 +683,7 @@ func _sync_feature_bar() -> void:
 		create_tween().tween_property(feature_bar, "modulate:a", 1.0, 0.25)
 	elif not on:
 		feature_bar.visible = false
+	board_bar.visible = not feature_bar.visible
 	var left := int(state["free_spins"])
 	feature_left.text = "· %d SPIN%s LEFT" % [left, "" if left == 1 else "S"]
 	feature_won.text = UIKit.fmt(int(state["free_win"]))
@@ -604,6 +694,8 @@ func _refresh() -> void:
 	bet_value.text = UIKit.fmt_short(current_bet())
 	bet_minus.disabled = busy or free or bet_index == 0
 	bet_plus.disabled = busy or free or bet_index >= VoltMath.BETS.size() - 1
+	var ml := GameState.mastery(MACHINE_ID)
+	mastery_label.text = "MASTERY %d%s" % [ml, "" if ml >= Economy.MASTERY_SPINS.size() else "  ·  %d/%d" % [GameState.machine_spins(MACHINE_ID), Economy.MASTERY_SPINS[ml]]]
 	auto_btn.disabled = free
 	if free:
 		spin_btn.set_texts("FREE", "%d LEFT" % _shown_free(), UIKit.PINK)

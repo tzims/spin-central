@@ -38,6 +38,7 @@ var _coin_tween: Tween
 var _coin_icon: Glyph
 var _level_label: Label
 var _xp_bar: MeterBar
+var _xp_text: Label
 var _toast_layer: Control
 var _bg: ColorRect
 var _burst: Burst
@@ -153,7 +154,20 @@ func _on_signed_in(ok: bool) -> void:
 	if not (_current is LobbyScreen or _current is VoltGridScreen):
 		show_lobby(false)
 		_run_debug_args()
+		_maybe_prompt_name()
+
+
+## First launch: choose a username for the leaderboards (can't be skipped), then the phone offer.
+## Test runs skip it unless --name_prompt is given.
+func _maybe_prompt_name() -> void:
+	var args := OS.get_cmdline_user_args() if OS.is_debug_build() else PackedStringArray()
+	var test_run := false
+	for a in args:
+		test_run = test_run or a.begins_with("--profile=")
+	if GameState.name_chosen() or (test_run and not args.has("--name_prompt")):
 		_maybe_prompt_phone()
+		return
+	NamePrompt.open(self, true, _maybe_prompt_phone)
 
 
 ## Called by scrolling screens: the background light drifts at a slower rate than the page.
@@ -215,19 +229,30 @@ func _build_top_bar() -> Control:
 
 	bar.add_child(UIKit.spacer())
 
+	# Level and XP: tap to see what the next levels unlock.
 	var lvl := PanelContainer.new()
-	lvl.add_theme_stylebox_override("panel", UIKit.box(UIKit.PANEL, 999, Color(UIKit.PURPLE, 0.6), 2, Color.TRANSPARENT, 0, 10.0))
+	lvl.add_theme_stylebox_override("panel", UIKit.box(UIKit.PANEL, 999, Color(UIKit.CYAN, 0.5), 2, Color(UIKit.CYAN, 0.12), 8, 10.0))
+	lvl.mouse_filter = MOUSE_FILTER_STOP
+	lvl.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			Sfx.play("click")
+			_show_levels())
 	var lv := HBoxContainer.new()
 	lv.add_theme_constant_override("separation", 10)
+	lv.mouse_filter = MOUSE_FILTER_IGNORE
 	_level_label = UIKit.label("LV 1", 26, UIKit.TEXT, 900)
 	lv.add_child(_level_label)
 	var xv := VBoxContainer.new()
 	xv.alignment = BoxContainer.ALIGNMENT_CENTER
-	_xp_bar = MeterBar.new(14)
-	_xp_bar.custom_minimum_size.x = 110
+	xv.add_theme_constant_override("separation", 2)
+	xv.mouse_filter = MOUSE_FILTER_IGNORE
+	_xp_bar = MeterBar.new(16)
+	_xp_bar.custom_minimum_size.x = 168
 	_xp_bar.color_a = UIKit.PINK
 	_xp_bar.color_b = UIKit.CYAN
 	xv.add_child(_xp_bar)
+	_xp_text = UIKit.label("", 15, UIKit.TEXT_DIM, 800, HORIZONTAL_ALIGNMENT_CENTER)
+	xv.add_child(_xp_text)
 	lv.add_child(xv)
 	lvl.add_child(lv)
 	bar.add_child(lvl)
@@ -299,18 +324,69 @@ func _on_xp(level: int, xp: int, needed: int) -> void:
 	_level_label.text = "LV %d" % level
 	_xp_bar.max_value = needed
 	_xp_bar.set_value(xp, true, 0.4)
+	_xp_text.text = "%s / %s XP" % [UIKit.fmt_short(xp), UIKit.fmt_short(needed)]
+
+
+## What reaching a level unlocks: bigger bets, machine styles and machines.
+static func level_unlocks(level: int) -> Array:
+	var out := []
+	if level <= 1:
+		return out
+	for i in VoltMath.BETS.size():
+		if VoltMath.BET_UNLOCK_LEVEL[i] == level:
+			out.append("%s bet (mastery %d)" % [UIKit.fmt_short(VoltMath.BETS[i]), VoltMath.BET_MASTERY[i]])
+	for c in Economy.COSMETICS:
+		if int(c["level"]) == level:
+			out.append("%s style" % c["name"])
+	for m in Machines.LIST:
+		if int(m["unlock_level"]) == level:
+			out.append(("%s machine" % m["name"]) if m["playable"] else "A new machine (coming soon)")
+	return out
 
 
 func _on_level_up(level: int) -> void:
 	Sfx.play("levelup")
+	burst_at(_level_label.get_global_rect().get_center())
 	var msg := "Level up! You're now level %d" % level
-	for i in VoltMath.BETS.size():
-		if VoltMath.BET_UNLOCK_LEVEL[i] == level:
-			msg += " · %s bet unlocked" % UIKit.fmt_short(VoltMath.BETS[i])
-	for m in Machines.LIST:
-		if m["unlock_level"] == level:
-			msg += " · %s unlocked" % m["name"] if m["playable"] else ""
+	var unlocks := level_unlocks(level)
+	if not unlocks.is_empty():
+		msg += " · Unlocked: " + ", ".join(unlocks)
 	show_toast(msg)
+
+
+## Level progress and what the next levels unlock.
+func _show_levels() -> void:
+	if not GameState.is_ready:
+		return
+	var m := Modal.open(self, "Level %d" % GameState.level, 640)
+	var need := Economy.xp_needed(GameState.level)
+	var bar := MeterBar.new(22)
+	bar.custom_minimum_size = Vector2(580, 22)
+	bar.color_a = UIKit.PINK
+	bar.color_b = UIKit.CYAN
+	bar.max_value = need
+	m.content.add_child(bar)
+	bar.set_value(GameState.xp, false)
+	m.add_text("%s of %s XP to level %d. Every spin earns XP (1 for each 10 coins bet) and weekly leaderboard rewards add more. Each level takes a little longer than the last." % [UIKit.fmt(GameState.xp), UIKit.fmt(need), GameState.level + 1], 22)
+	m.content.add_child(UIKit.label("COMING UP", 20, UIKit.TEXT_DIM, 900))
+	var shown := 0
+	for lv in range(GameState.level + 1, 61):
+		var u := level_unlocks(lv)
+		if u.is_empty():
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		var badge := UIKit.label("LV %d" % lv, 24, UIKit.GOLD, 900)
+		badge.custom_minimum_size.x = 96
+		row.add_child(badge)
+		var t := UIKit.label(", ".join(u), 22, UIKit.TEXT, 600)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(t)
+		m.content.add_child(row)
+		shown += 1
+		if shown >= 7:
+			break
 
 
 ## Toasts queue up and show one at a time, so the screen never stacks messages.
@@ -458,7 +534,16 @@ func _show_settings() -> void:
 	var m := Modal.open(self, "Settings")
 	var prof := UIKit.panel(UIKit.SLOT, 20, Color(UIKit.PURPLE, 0.35), 16.0)
 	var pv := VBoxContainer.new()
-	pv.add_child(UIKit.label(String(GameState.profile.get("name", "Player")), 30, UIKit.TEXT, 900))
+	var name_row := HBoxContainer.new()
+	var name_l := UIKit.label(String(GameState.profile.get("name", "Player")), 30, UIKit.TEXT, 900)
+	name_l.size_flags_horizontal = SIZE_EXPAND_FILL
+	name_row.add_child(name_l)
+	var rename := UIKit.button("CHANGE", 20, false, UIKit.CYAN)
+	rename.pressed.connect(func() -> void:
+		m.close()
+		NamePrompt.open(self, false))
+	name_row.add_child(rename)
+	pv.add_child(name_row)
 	var kind := "Guest account" if GameState.online else "Offline test profile"
 	pv.add_child(UIKit.label("%s  ·  Level %d" % [kind, GameState.level], 21, UIKit.TEXT_DIM, 600))
 	var st: Dictionary = GameState.stats
@@ -598,6 +683,12 @@ func _run_debug_args() -> void:
 		var bet: int = VoltMath.BETS[GameState.bet_index_for(VoltMath.MACHINE_ID, 1)]
 		(GameState.backend as LocalBackend).debug_start_overload(bet)
 		await GameState._call("profile", {}, true)
+	if args.has("end_week") and GameState.backend is LocalBackend: # --end_week=4000: last week's rewards wait
+		(GameState.backend as LocalBackend).debug_end_week(int(args["end_week"]))
+		await GameState._call("profile", {}, true)
+	if args.has("level") and GameState.backend is LocalBackend: # --level=12 --coins=500000
+		(GameState.backend as LocalBackend).debug_set(int(args["level"]), int(args.get("coins", "0")))
+		await GameState._call("profile", {}, true)
 	if args.has("open"):
 		open_machine(args["open"], false)
 		await get_tree().process_frame
@@ -633,6 +724,9 @@ func _run_debug_args() -> void:
 			events.append([float(tp[0]), "type", tp[1]])
 	if args.has("leaderboard_at"):
 		events.append([float(args["leaderboard_at"]), "leaderboard", ""])
+	for k in ["style", "levels", "name", "claim_week", "join_board"]:
+		if args.has(k + "_at"):
+			events.append([float(args[k + "_at"]), k, ""])
 	if args.has("scroll_at"): # --scroll_at=2.0:900
 		var sp: PackedStringArray = args["scroll_at"].split(":", true, 1)
 		events.append([float(sp[0]), "scroll", sp[1]])
@@ -691,6 +785,20 @@ func _run_debug_args() -> void:
 						break
 			"leaderboard":
 				LeaderboardView.open(self)
+			"style":
+				StyleShop.open(self, VoltMath.MACHINE_ID, func(id: String) -> void:
+					if _current is VoltGridScreen:
+						(_current as VoltGridScreen).board.theme_id = id)
+			"levels":
+				_show_levels()
+			"name":
+				NamePrompt.open(self, true)
+			"claim_week":
+				LeaderboardView.open_claim(self)
+			"join_board":
+				await GameState.join_board(VoltMath.MACHINE_ID)
+				if _current is VoltGridScreen:
+					(_current as VoltGridScreen)._update_board_bar(true)
 			"scroll":
 				var sc := _current.find_children("*", "ScrollContainer", true, false)
 				if not sc.is_empty():

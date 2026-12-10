@@ -2,7 +2,24 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: Volt Grid rework, new look, leaderboard, age check, friend invites (£0 spent)
+## Latest: levels, weekly boards per machine, usernames, machine styles, new gems (£0 spent)
+
+| Change | Status |
+|---|---|
+| **XP bar and harder levels:** XP needed = 400 × level^1.8 (L2 400, L10 about 25K, L20 about 88K). Tap the level pill to see what each level unlocks | Done |
+| **Weekly boards, one per machine:** enter up to **2 boards a week**. Every spin on an entered machine earns points (10 at a 100 bet, 20 at 250, then 10 more per bet step), so climbing depends on how much you play. Reset **Monday 00:00 UK time** (summer time handled) | Done in game and server |
+| **Board rewards** (coins + XP): #1 250K + 10K XP; #2–5 100K + 5K; top 10% 50K + 2.5K; top 25% 25K + 1.5K; top 50% 10K + 750; everyone who scores 2.5K + 250. Collected from the lobby after the week ends | Done |
+| **Rival players** fill each board until there are 1,000 daily players (30 rivals at launch, fewer as real players grow). Marked "RIVAL" so nobody is misled; they score at a pace an active player can beat | Done |
+| **Username** chosen at first launch (3–16 letters, numbers or _, rude words blocked, unique), shown on boards, changeable once a week in Settings | Done |
+| **Machine styles:** 9 colour styles from free to 500K coins (Crimson L2 25K … Prismatic L20 500K), chosen per machine with the palette button | Done |
+| **Bigger bets as you progress:** up to 50K per spin, unlocked by level **and** machine mastery (spins on that machine) | Done |
+| **New gems:** amethyst trillion, topaz pear, emerald step cut, sapphire oval, ruby heart, round brilliant diamond with rainbow fire; facets glint as the light moves | Done |
+
+Firestore collections added: `boards/{week}_{machine}/scores/{uid}`, `activity/{day}` (daily player count), `names/{lowercase name}`.
+
+Tests: 28 Volt Grid, 103 economy, 25 server (including game/server parity for weeks, rivals, rewards, names and bets).
+
+## Earlier: Volt Grid rework, new look, leaderboard, age check, friend invites (£0 spent)
 
 | Change | Status |
 |---|---|
@@ -140,9 +157,8 @@ server/                       Firebase project
 
 - App Store listing built around Volt Grid's look, since no other slot game resembles it.
 - Firebase Analytics for day-1, day-7 and day-30 retention, session length, and how often missions get completed.
-- ~~Weekly leaderboard~~ Done: ranked by **best win as a multiple of the bet**, not total coins, so bigger spenders can't buy their way up.
+- ~~Weekly leaderboard~~ Done: one board per machine, points per spin, coin + XP rewards by place (see Latest).
 - Native share sheet for invites (an iOS plugin); for now the invite is copied for pasting into a message.
-- Optional: weekly coin prizes for the leaderboard top 10 (needs a scheduled function).
 
 ---
 

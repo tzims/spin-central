@@ -26,6 +26,48 @@ func _init() -> void:
 	check(Economy.roll_missions(UID, 100) == Economy.roll_missions(UID, 100), "missions deterministic")
 	check(Economy.guest_name(UID) == p["name"] and p["name"].split(" ").size() == 3, "guest name")
 
+	# Levels get steadily harder.
+	for lv in range(1, 40):
+		check(Economy.xp_needed(lv + 1) > Economy.xp_needed(lv), "level %d+1 needs more XP" % lv)
+	check(Economy.xp_needed(20) > 3 * Economy.xp_needed(10), "late levels much harder")
+
+	# Weekly boards: points only after entering, more for bigger bets, two boards at most.
+	var pb := Economy.new_profile("boards", T0)
+	pb["level"] = 30
+	var sp := Economy.spin(pb, "volt_grid", 0, rng, VoltMath.random_grid(rng), T0)
+	check(sp["ok"] and int(sp["points"]) == 0, "no points before entering")
+	check(Economy.join_board(pb, "volt_grid")["ok"], "enter board")
+	sp = Economy.spin(pb, "volt_grid", 2, rng, VoltMath.random_grid(rng), T0 + 5)
+	check(int(sp["points"]) == 30, "500 bet = 30 points")
+	check(int(pb["weekly"]["boards"]["volt_grid"]) == 30, "points saved")
+	Economy.refresh(pb, "boards", Economy.week_starts_at(Economy.week_of(T0) + 1) + 10)
+	check(pb["last_week"]["boards"]["volt_grid"] == 30 and not pb["last_week"]["claimed"], "finished week waits to be claimed")
+	check(pb["weekly"]["boards"].is_empty(), "new week starts empty")
+	var cw := Economy.claim_week(pb, {"volt_grid": {"rank": 3, "total": 31}})
+	check(cw["ok"] and cw["reward"] == 100000 and cw["xp"] == 5000, "rank 3 pays the #2-5 reward")
+	check(not Economy.claim_week(pb, {"volt_grid": {"rank": 3, "total": 31}})["ok"], "claimed once")
+	check(Economy.reward_tier(1, 50) == 0 and Economy.reward_tier(5, 50) == 1 and Economy.reward_tier(6, 60) == 2 and Economy.reward_tier(40, 50) == 5, "reward tiers")
+
+	# Bets need level and mastery.
+	check(Economy.unlocked_bet_index(30, 1) == 2, "mastery 1 caps at 500")
+	check(Economy.unlocked_bet_index(1, 10) == 2, "level 1 caps at 500")
+	check(Economy.unlocked_bet_index(30, 10) == VoltMath.BETS.size() - 1, "level 30 + mastery 10 opens everything")
+	check(Economy.spin(Economy.new_profile("m", T0), "volt_grid", 3, rng, [], T0)["error"] == "bet_locked", "1,000 bet locked for new player")
+
+	# Styles and names.
+	var ps := Economy.new_profile("style", T0)
+	check(Economy.buy_cosmetic(ps, "crimson")["error"] == "level_locked", "style needs level")
+	ps["level"] = 2
+	check(Economy.buy_cosmetic(ps, "crimson")["ok"] and ps["coins"] == Economy.STARTING_COINS - 25000, "buy style")
+	check(Economy.equip_cosmetic(ps, "volt_grid", "crimson")["ok"] and ps["cosmetics"]["equipped"]["volt_grid"] == "crimson", "use style")
+	check(Economy.equip_cosmetic(ps, "volt_grid", "gold")["error"] == "not_owned", "can't use unowned style")
+	check(Economy.check_name("NeonFox42") == "" and Economy.check_name("F_u_c_k") == "name_blocked" and Economy.check_name("ab") == "name_length" and Economy.check_name("a b") == "name_chars", "name checks")
+	check(Economy.choose_name(ps, "NeonFox42", T0)["ok"] and Economy.choose_name(ps, "Other", T0 + 60)["error"] == "name_cooldown", "name cooldown")
+
+	# UK week starts: winter Monday 00:00 UTC, summer Sunday 23:00 UTC.
+	check(Economy.week_starts_at(Economy.week_of(1768435200)) == 1768176000, "winter week start") # 15 Jan 2026 -> Mon 12 Jan
+	check(Economy.week_starts_at(Economy.week_of(1784073600)) == 1783897200, "summer week start") # 15 Jul 2026 -> Sun 12 Jul 23:00 UTC
+
 	# Daily streak: day 1, 2, claim twice same day fails, miss a day resets.
 	var r := Economy.claim_daily(p, T0 + 100)
 	check(r["ok"] and r["reward"] == Economy.DAILY_REWARDS[0] and p["daily"]["streak"] == 1, "daily day 1")

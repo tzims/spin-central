@@ -5,7 +5,7 @@
 const volt = require('./volt');
 const { toInt, isObj, clamp } = volt;
 
-const VERSION = 2;
+const VERSION = 3;
 const STARTING_COINS = 25000;
 const TOPUP_AMOUNT = 10000;
 const TOPUP_COOLDOWN_SEC = 7200;
@@ -54,6 +54,42 @@ const ACHIEVEMENTS = [
   { id: 'streak7', reward: 10000 },
 ];
 
+// Weekly leaderboards: see economy.gd for the rules in words.
+const MAX_BOARDS = 2;
+const POINTS_PER_TIER = 10;
+const PLAYABLE = ['volt_grid'];
+const BOARD_REWARDS = [
+  { id: 'first', text: '#1', coins: 250000, xp: 10000 },
+  { id: 'top5', text: '#2 to #5', coins: 100000, xp: 5000 },
+  { id: 'top10', text: 'Top 10%', coins: 50000, xp: 2500 },
+  { id: 'top25', text: 'Top 25%', coins: 25000, xp: 1500 },
+  { id: 'top50', text: 'Top 50%', coins: 10000, xp: 750 },
+  { id: 'entry', text: 'Everyone who scores', coins: 2500, xp: 250 },
+];
+const RIVALS_MAX = 30;
+const REAL_PLAYERS_TARGET = 1000;
+const RIVAL_TOP = 26000;
+
+const COSMETICS = [
+  { id: 'teal', level: 1, price: 0 },
+  { id: 'crimson', level: 2, price: 25000 },
+  { id: 'emerald', level: 4, price: 40000 },
+  { id: 'violet', level: 6, price: 60000 },
+  { id: 'gold', level: 8, price: 100000 },
+  { id: 'rose', level: 10, price: 150000 },
+  { id: 'arctic', level: 12, price: 200000 },
+  { id: 'obsidian', level: 15, price: 300000 },
+  { id: 'prismatic', level: 20, price: 500000 },
+];
+const cosmetic = (id) => COSMETICS.find((c) => c.id === id) || null;
+
+const MASTERY_SPINS = [0, 50, 150, 400, 800, 1500, 2500, 4000, 6000, 9000];
+
+const NAME_MIN = 3;
+const NAME_MAX = 16;
+const NAME_COOLDOWN_SEC = 7 * 86400;
+const BLOCKED_WORDS = ['fuck', 'fuk', 'shit', 'cunt', 'nigg', 'nigr', 'fagg', 'faggot', 'bitch', 'whore', 'slut', 'rape', 'rapist', 'nazi', 'hitler', 'wank', 'twat', 'retard', 'kike', 'spic', 'chink', 'paki', 'porn', 'pussy', 'penis', 'vagina', 'cock', 'dick', 'anal', 'anus', 'admin', 'moderator', 'spincentral', 'official', 'support', 'staff'];
+
 const ADJECTIVES = ['Neon', 'Volt', 'Pixel', 'Turbo', 'Cosmic', 'Electric', 'Lucky', 'Nova', 'Hyper', 'Static', 'Prism', 'Laser'];
 const NOUNS = ['Fox', 'Comet', 'Spark', 'Orbit', 'Tiger', 'Falcon', 'Wave', 'Pulse', 'Rocket', 'Otter', 'Panda', 'Dragon'];
 
@@ -66,13 +102,133 @@ function stableHash(s) {
 }
 
 const dayOf = (now) => Math.floor(now / DAY_SEC);
-const weekOf = (now) => Math.floor((now + 3 * DAY_SEC) / WEEK_SEC);
-const xpNeeded = (level) => Math.round((500.0 * Math.pow(level, 1.4)) / 50.0) * 50;
 
-function unlockedBetIndex(level) {
+// UK time: weeks run Monday 00:00 to Monday 00:00 in London (BST aware).
+function daysFromCivil(y, m, d) {
+  const yy = y - (m <= 2 ? 1 : 0);
+  const era = Math.floor(yy / 400);
+  const yoe = yy - era * 400;
+  const mp = (m + 9) % 12;
+  const doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+function yearOfDay(days) {
+  const z = days + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const m = mp < 10 ? mp + 3 : mp - 9;
+  return yoe + era * 400 + (m <= 2 ? 1 : 0);
+}
+
+function lastSunday(y, m) {
+  const last = daysFromCivil(y, m + 1, 1) - 1;
+  return last - ((last + 4) % 7);
+}
+
+function ukOffset(t) {
+  const y = yearOfDay(Math.floor(t / DAY_SEC));
+  const start = lastSunday(y, 3) * DAY_SEC + 3600;
+  const end = lastSunday(y, 10) * DAY_SEC + 3600;
+  return t >= start && t < end ? 3600 : 0;
+}
+
+const weekOf = (now) => Math.floor((Math.floor((now + ukOffset(now)) / DAY_SEC) + 3) / 7);
+function weekStartsAt(week) {
+  const local = (week * 7 - 3) * DAY_SEC;
+  return local - ukOffset(local - 7200);
+}
+const weekEndsAt = (now) => weekStartsAt(weekOf(now) + 1);
+
+const xpNeeded = (level) => Math.round((400.0 * Math.pow(level, 1.8)) / 50.0) * 50;
+
+function masteryLevel(spins) {
+  let lv = 0;
+  for (const need of MASTERY_SPINS) if (spins >= need) lv += 1;
+  return lv;
+}
+
+function unlockedBetIndex(level, mastery = 99) {
   let m = 0;
-  for (let i = 0; i < volt.BETS.length; i++) if (volt.BET_UNLOCK_LEVEL[i] <= level) m = i;
+  for (let i = 0; i < volt.BETS.length; i++) if (volt.BET_UNLOCK_LEVEL[i] <= level && volt.BET_MASTERY[i] <= mastery) m = i;
   return m;
+}
+
+const machineSpins = (p, mid) => (isObj(p.machines[mid]) ? toInt(p.machines[mid].spins ?? 0) : 0);
+const pointsForBet = (i) => POINTS_PER_TIER * (i + 1);
+
+function rewardTier(rank, total) {
+  if (rank < 1 || total < 1) return -1;
+  if (rank === 1) return 0;
+  if (rank <= 5) return 1;
+  if (rank * 100 <= total * 10) return 2;
+  if (rank * 100 <= total * 25) return 3;
+  if (rank * 100 <= total * 50) return 4;
+  return 5;
+}
+
+const NAME_CHARS = /^[A-Za-z][A-Za-z0-9_]*$/;
+function checkName(name) {
+  if (typeof name !== 'string' || name.length < NAME_MIN || name.length > NAME_MAX) return 'name_length';
+  if (!NAME_CHARS.test(name)) return 'name_chars';
+  let plain = name.toLowerCase().split('_').join('');
+  const swaps = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };
+  for (const [k, v] of Object.entries(swaps)) plain = plain.split(k).join(v);
+  for (const w of BLOCKED_WORDS) if (plain.includes(w)) return 'name_blocked';
+  return '';
+}
+const nameKey = (name) => name.toLowerCase();
+
+// Rivals: deterministic from week and machine, identical to the app's.
+const lcg = (s) => (s * 48271) % 2147483647;
+function rivalCount(players) {
+  const p = clamp(toInt(players), 0, REAL_PLAYERS_TARGET);
+  return Math.floor((RIVALS_MAX * (REAL_PLAYERS_TARGET - p) + Math.floor(REAL_PLAYERS_TARGET / 2)) / REAL_PLAYERS_TARGET);
+}
+
+function rivals(week, machineId, count) {
+  const out = [];
+  let s = ((stableHash(machineId) + week * 7919) % 2147483646) + 1;
+  let top = RIVAL_TOP;
+  for (let k = 0; k < count; k++) {
+    s = lcg(s);
+    const adj = ADJECTIVES[s % ADJECTIVES.length];
+    s = lcg(s);
+    const noun = NOUNS[s % NOUNS.length];
+    s = lcg(s);
+    const num = 10 + (s % 90);
+    s = lcg(s);
+    const final = Math.floor((top * (85 + (s % 31))) / 100);
+    top = Math.floor((top * 84) / 100);
+    s = lcg(s);
+    const level = 2 + (s % 12) + Math.floor((count - k) / 2);
+    const days = [];
+    for (let d = 0; d < 7; d++) {
+      s = lcg(s);
+      days.push(1 + (s % 10));
+    }
+    out.push({ id: `rival${k}`, name: `${adj}${noun}${num}`, final, level, days });
+  }
+  return out;
+}
+
+function rivalPoints(r, week, now) {
+  const start = weekStartsAt(week);
+  if (now >= weekStartsAt(week + 1)) return r.final;
+  const elapsed = Math.max(0, now - start);
+  const day = Math.min(6, Math.floor(elapsed / DAY_SEC));
+  const into = Math.min(DAY_SEC, elapsed - day * DAY_SEC);
+  let total = 0;
+  let before = 0;
+  for (let d = 0; d < 7; d++) {
+    total += r.days[d];
+    if (d < day) before += r.days[d];
+  }
+  return Math.floor((r.final * (before * DAY_SEC + r.days[day] * into)) / (total * DAY_SEC));
 }
 
 function guestName(uid) {
@@ -109,7 +265,10 @@ function newProfile(uid, now) {
     created: now,
     machines: {},
     stats: { spins: 0, wins: 0, biggest_win: 0, total_won: 0, best_x100: 0 },
-    weekly: { week: weekOf(now), best_x100: 0 },
+    weekly: { week: weekOf(now), boards: {} },
+    last_week: { week: -1, boards: {}, claimed: true },
+    name_set: 0,
+    cosmetics: { owned: ['teal'], equipped: {} },
     daily: { streak: 0, last_day: -1 },
     missions: { day: -1, list: [] },
     achievements: [],
@@ -139,7 +298,7 @@ function sanitizeProfile(d, uid, now) {
   p.created = toInt(d.created ?? now);
   if (isObj(d.machines) && isObj(d.machines[volt.MACHINE_ID])) {
     const src = d.machines[volt.MACHINE_ID];
-    const m = { bets: {}, grid: volt.sanitizeGrid(src.grid) };
+    const m = { bets: {}, grid: volt.sanitizeGrid(src.grid), spins: Math.max(0, toInt(src.spins ?? 0)) };
     if (isObj(src.bets)) {
       for (const b of volt.BETS) {
         if (Object.prototype.hasOwnProperty.call(src.bets, String(b))) m.bets[String(b)] = volt.sanitizeState(src.bets[String(b)]);
@@ -148,7 +307,20 @@ function sanitizeProfile(d, uid, now) {
     p.machines[volt.MACHINE_ID] = m;
   }
   if (isObj(d.stats)) for (const k of Object.keys(p.stats)) p.stats[k] = Math.max(0, toInt(d.stats[k] ?? 0));
-  if (isObj(d.weekly)) p.weekly = { week: toInt(d.weekly.week ?? 0), best_x100: Math.max(0, toInt(d.weekly.best_x100 ?? 0)) };
+  if (isObj(d.weekly)) p.weekly = { week: toInt(d.weekly.week ?? 0), boards: sanitizeBoards(d.weekly.boards) };
+  if (isObj(d.last_week)) p.last_week = { week: toInt(d.last_week.week ?? -1), boards: sanitizeBoards(d.last_week.boards), claimed: Boolean(d.last_week.claimed ?? true) };
+  p.name_set = Math.max(0, toInt(d.name_set ?? 0));
+  if (isObj(d.cosmetics)) {
+    if (Array.isArray(d.cosmetics.owned)) {
+      for (const id of d.cosmetics.owned) if (typeof id === 'string' && cosmetic(id) && !p.cosmetics.owned.includes(id)) p.cosmetics.owned.push(id);
+    }
+    if (isObj(d.cosmetics.equipped)) {
+      for (const mid of PLAYABLE) {
+        const e = d.cosmetics.equipped[mid];
+        if (typeof e === 'string' && p.cosmetics.owned.includes(e)) p.cosmetics.equipped[mid] = e;
+      }
+    }
+  }
   if (isObj(d.daily)) p.daily = { streak: Math.max(0, toInt(d.daily.streak ?? 0)), last_day: toInt(d.daily.last_day ?? -1) };
   if (isObj(d.missions)) {
     const list = [];
@@ -185,11 +357,23 @@ function sanitizeProfile(d, uid, now) {
   return p;
 }
 
+function sanitizeBoards(b) {
+  const out = {};
+  if (!isObj(b)) return out;
+  for (const mid of PLAYABLE) {
+    if (Object.prototype.hasOwnProperty.call(b, mid) && Object.keys(out).length < MAX_BOARDS) out[mid] = Math.max(0, toInt(b[mid]));
+  }
+  return out;
+}
+
 function refresh(p, uid, now) {
   const day = dayOf(now);
   if (toInt(p.missions.day) !== day) p.missions = { day, list: rollMissions(uid, day) };
   const wk = weekOf(now);
-  if (toInt(p.weekly.week) !== wk) p.weekly = { week: wk, best_x100: 0 };
+  if (toInt(p.weekly.week) !== wk) {
+    if (Object.keys(p.weekly.boards).length > 0) p.last_week = { week: toInt(p.weekly.week), boards: p.weekly.boards, claimed: false };
+    p.weekly = { week: wk, boards: {} };
+  }
 }
 
 const result = () => ({ ok: true, levels: [], achievements: [], missions_done: [], extra: 0 });
@@ -211,6 +395,80 @@ function addXp(p, amount, res) {
     p.level += 1;
     res.levels.push(p.level);
   }
+}
+
+// ---------------------------------------------------------------- leaderboards
+
+function joinBoard(p, machineId) {
+  if (!PLAYABLE.includes(machineId)) return error('unknown_machine');
+  const boards = p.weekly.boards;
+  if (!Object.prototype.hasOwnProperty.call(boards, machineId)) {
+    if (Object.keys(boards).length >= MAX_BOARDS) return error('board_limit');
+    boards[machineId] = 0;
+  }
+  const res = result();
+  res.joined = machineId;
+  return res;
+}
+
+// places: machine id -> { rank, total }, from everyone's final scores.
+function claimWeek(p, places) {
+  const lw = p.last_week;
+  if (lw.claimed || Object.keys(lw.boards).length === 0) return error('nothing_to_claim');
+  const res = result();
+  const rewards = [];
+  let coins = 0;
+  let xp = 0;
+  for (const mid of Object.keys(lw.boards).sort()) {
+    const pts = toInt(lw.boards[mid]);
+    const place = places[mid];
+    if (pts <= 0 || !isObj(place)) continue;
+    const tier = rewardTier(toInt(place.rank ?? 0), toInt(place.total ?? 0));
+    if (tier < 0) continue;
+    const r = BOARD_REWARDS[tier];
+    rewards.push({ machine: mid, points: pts, rank: toInt(place.rank), total: toInt(place.total), tier, coins: r.coins, xp: r.xp });
+    coins += r.coins;
+    xp += r.xp;
+  }
+  lw.claimed = true;
+  p.coins += coins;
+  addXp(p, xp, res);
+  if (p.level >= 10) grant(p, 'level10', res);
+  res.rewards = rewards;
+  res.reward = coins;
+  res.xp = xp;
+  return res;
+}
+
+// ---------------------------------------------------------------- styles and names
+
+function buyCosmetic(p, id) {
+  const c = cosmetic(id);
+  if (!c) return error('unknown_item');
+  if (p.cosmetics.owned.includes(id)) return error('already_owned');
+  if (p.level < c.level) return error('level_locked');
+  if (p.coins < c.price) return error('not_enough_coins');
+  p.coins -= c.price;
+  p.cosmetics.owned.push(id);
+  const res = result();
+  res.item = id;
+  return res;
+}
+
+function equipCosmetic(p, machineId, id) {
+  if (!PLAYABLE.includes(machineId)) return error('unknown_machine');
+  if (!p.cosmetics.owned.includes(id)) return error('not_owned');
+  p.cosmetics.equipped[machineId] = id;
+  return result();
+}
+
+function setName(p, name, now) {
+  const err = checkName(name);
+  if (err !== '') return error(err);
+  if (p.name_set > 0 && now - p.name_set < NAME_COOLDOWN_SEC && name !== p.name) return error('name_cooldown');
+  p.name = name;
+  p.name_set = now;
+  return result();
 }
 
 // ---------------------------------------------------------------- daily reward
@@ -302,9 +560,9 @@ function grantPurchase(p, productId) {
 function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
   if (machineId !== volt.MACHINE_ID) return error('unknown_machine');
   if (!Number.isInteger(betIndex) || betIndex < 0 || betIndex >= volt.BETS.length) return error('bad_bet');
-  if (betIndex > unlockedBetIndex(p.level)) return error('bet_locked');
+  if (betIndex > unlockedBetIndex(p.level, masteryLevel(machineSpins(p, machineId)))) return error('bet_locked');
   const bet = volt.BETS[betIndex];
-  if (!isObj(p.machines[machineId])) p.machines[machineId] = { bets: {}, grid: [] };
+  if (!isObj(p.machines[machineId])) p.machines[machineId] = { bets: {}, grid: [], spins: 0 };
   const m = p.machines[machineId];
   const key = String(bet);
   const state = volt.sanitizeState(m.bets[key]);
@@ -314,6 +572,7 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
   const total = r.total_win;
   m.bets[key] = r.state;
   m.grid = r.grid;
+  m.spins = toInt(m.spins ?? 0) + 1;
   p.coins = p.coins - r.cost + total;
 
   const res = result();
@@ -327,7 +586,11 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now) {
   stats.biggest_win = Math.max(stats.biggest_win, total);
   const x100 = Math.floor((total * 100.0) / bet);
   stats.best_x100 = Math.max(stats.best_x100, x100);
-  p.weekly.best_x100 = Math.max(p.weekly.best_x100, x100);
+  res.points = 0;
+  if (Object.prototype.hasOwnProperty.call(p.weekly.boards, machineId)) {
+    res.points = pointsForBet(betIndex);
+    p.weekly.boards[machineId] += res.points;
+  }
 
   const cells = new Set();
   let hasWild = false;
@@ -390,12 +653,21 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
       return claimMission(p, String(args.id ?? ''));
     case 'claim_topup':
       return claimTopup(p, now);
+    case 'join_board':
+      return joinBoard(p, String(args.machine ?? ''));
+    case 'buy_cosmetic':
+      return buyCosmetic(p, String(args.id ?? ''));
+    case 'equip_cosmetic':
+      return equipCosmetic(p, String(args.machine ?? ''), String(args.id ?? ''));
     default:
       return error('unknown_action');
   }
 }
 
 module.exports = {
+  MAX_BOARDS, POINTS_PER_TIER, PLAYABLE, BOARD_REWARDS, RIVALS_MAX, REAL_PLAYERS_TARGET, COSMETICS, MASTERY_SPINS,
+  ukOffset, weekStartsAt, weekEndsAt, masteryLevel, machineSpins, pointsForBet, rewardTier, checkName, nameKey,
+  rivalCount, rivals, rivalPoints, joinBoard, claimWeek, buyCosmetic, equipCosmetic, setName, NAME_COOLDOWN_SEC,
   REFERRAL_BONUS, REFERRAL_CAP, REFERRAL_WINDOW_DAYS, REF_CODE_LEN, REF_CODE_CHARS, isRefCode,
   STARTING_COINS, DAY_SEC, DAILY_REWARDS, stableHash, dayOf, weekOf, xpNeeded, unlockedBetIndex, guestName,
   rollMissions, newProfile, sanitizeProfile, refresh, dailyStatus, claimDaily, claimMission, claimTopup,

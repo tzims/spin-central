@@ -9,12 +9,15 @@ var _title := ""
 var _width := 620.0
 var _panel: PanelContainer
 var _closing := false
+## A locked modal has no close button and ignores taps outside it (it closes itself when done).
+var locked := false
 
 
-static func open(host: Node, title: String, width: float = 620.0) -> Modal:
+static func open(host: Node, title: String, width: float = 620.0, p_locked: bool = false) -> Modal:
 	var m := Modal.new()
 	m._title = title
 	m._width = width
+	m.locked = p_locked
 	host.add_child(m)
 	return m
 
@@ -26,7 +29,7 @@ func _ready() -> void:
 	dim.color = Color(0.02, 0.025, 0.035, 0.78)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	dim.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed:
+		if e is InputEventMouseButton and e.pressed and not locked:
 			close())
 	add_child(dim)
 	var center := CenterContainer.new()
@@ -42,9 +45,10 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	head.add_child(UIKit.label(_title, 38, UIKit.TEXT, 800))
 	head.add_child(UIKit.spacer())
-	var x := IconButton.new("close", 56)
-	x.pressed.connect(close)
-	head.add_child(x)
+	if not locked:
+		var x := IconButton.new("close", 56)
+		x.pressed.connect(close)
+		head.add_child(x)
 	v.add_child(head)
 	content = VBoxContainer.new()
 	content.add_theme_constant_override("separation", 16)

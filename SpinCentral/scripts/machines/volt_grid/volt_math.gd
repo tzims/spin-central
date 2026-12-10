@@ -28,7 +28,7 @@ const HEX := 4
 const BOLT := 5
 const WILD := 6
 const PAYING := [TRI, BLOCK, RING, PRISM, HEX, BOLT]
-const NAMES := ["Tri", "Block", "Ring", "Prism", "Hex", "Bolt", "Volt Core"]
+const NAMES := ["Amethyst", "Topaz", "Emerald", "Sapphire", "Ruby", "Diamond", "Volt Core"]
 const WEIGHTS := [18, 17, 16, 14, 12, 9, 5]
 
 const MIN_CLUSTER := 4
@@ -53,8 +53,10 @@ const RETRIGGER_SPINS := 3
 const MAX_FREE_SPINS := 50 ## total per Overload, so a feature always ends
 const MAX_WIN_X := 5000 ## a single spin pays at most this many times the bet
 
-const BETS := [100, 250, 500, 1000, 2500, 5000]
-const BET_UNLOCK_LEVEL := [1, 1, 1, 3, 6, 10]
+## Bigger bets unlock with the player's level AND their mastery of this machine (spins played on it).
+const BETS := [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000]
+const BET_UNLOCK_LEVEL := [1, 1, 1, 3, 6, 10, 15, 20, 30]
+const BET_MASTERY := [1, 1, 1, 2, 3, 4, 5, 6, 8]
 
 
 static func idx(col: int, row: int) -> int:

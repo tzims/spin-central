@@ -4,6 +4,7 @@
 // One HTTPS function, "api". The game calls POST {url}/<action> with a Firebase ID token.
 // Every coin change happens here inside a Firestore transaction; the phone only displays results.
 // Actions: profile, spin, claim_daily, claim_mission, claim_topup, purchase, leaderboard, delete_account,
+// join_board, claim_week, set_name, buy_cosmetic, equip_cosmetic,
 // phone_start, phone_verify, set_marketing, referral_info, redeem_referral.
 // The logic lives in src/handler.js (tested without Firebase); this file connects it to Firebase.
 
@@ -38,11 +39,15 @@ const firestoreStore = {
           return snap.exists ? snap.data() : null;
         },
         set: (path, data) => t.set(db.doc(path), data),
+        del: (path) => t.delete(db.doc(path)),
       })
     ),
   deletePlayer: async (uid) => {
     // phones/{hash} is kept on purpose (no phone number in it): it stops the same number
     // claiming friend bonuses again with a new account. contacts/ holds the number and goes.
+    const snap = await db.doc(`players/${uid}`).get();
+    const p = snap.exists ? snap.data() : null;
+    if (p && p.name_set > 0 && typeof p.name === 'string') await db.doc(`names/${p.name.toLowerCase()}`).delete();
     await db.doc(`players/${uid}`).delete();
     await db.doc(`contacts/${uid}`).delete();
     await db.doc(`phone_pending/${uid}`).delete();
@@ -52,10 +57,11 @@ const firestoreStore = {
     const snap = await db.doc(path).get();
     return snap.exists ? snap.data() : null;
   },
-  // Uses Firestore's automatic single-field index on best_x100: no index setup needed.
+  // Uses Firestore's automatic single-field index on points: no index setup needed.
   topScores: async (coll, n) =>
-    (await db.collection(coll).orderBy('best_x100', 'desc').limit(n).get()).docs.map((d) => ({ id: d.id, ...d.data() })),
-  countAbove: async (coll, value) => (await db.collection(coll).where('best_x100', '>', value).count().get()).data().count,
+    (await db.collection(coll).orderBy('points', 'desc').limit(n).get()).docs.map((d) => ({ id: d.id, ...d.data() })),
+  countAbove: async (coll, value) => (await db.collection(coll).where('points', '>', value).count().get()).data().count,
+  countAll: async (coll) => (await db.collection(coll).count().get()).data().count,
 };
 
 async function uidFrom(req) {

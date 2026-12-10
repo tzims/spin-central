@@ -42,6 +42,12 @@ func _draw() -> void:
 		"close":
 			draw_line(c + Vector2(-s, -s) * 0.8, c + Vector2(s, s) * 0.8, col, w, true)
 			draw_line(c + Vector2(-s, s) * 0.8, c + Vector2(s, -s) * 0.8, col, w, true)
+		"palette":
+			# four paint dots in a ring: machine styles
+			var dots := [UIKit.CYAN, Color("ff5470"), UIKit.GOLD, Color("b18cff")]
+			for k in 4:
+				var ang := -PI * 0.75 + k * PI * 0.5
+				draw_circle(c + Vector2(cos(ang), sin(ang)) * s * 0.62, s * 0.34, Color(dots[k], a))
 		"info":
 			draw_circle(c + Vector2(0, -s * 0.75), w * 0.75, col)
 			draw_line(c + Vector2(0, -s * 0.15), c + Vector2(0, s), col, w, true)

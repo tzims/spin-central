@@ -3,11 +3,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { processAction, memoryStore } = require('../src/handler');
+const economy = require('../src/economy');
 
 const rand = (n) => crypto.randomInt(n);
-const T = 1765238400000;
+const T = 1765238400000; // Tuesday 9 Dec 2025 00:00 UTC
 
-test('full flow: profile, daily, spin, leaderboard, rate limit, delete', async () => {
+test('full flow: profile, daily, join a board, spin for points, rate limit, delete', async () => {
   const store = memoryStore();
   const call = (action, args, nowMs) => processAction({ store, uid: 'u1', action, args, nowMs, randInt: rand });
 
@@ -16,60 +17,183 @@ test('full flow: profile, daily, spin, leaderboard, rate limit, delete', async (
   assert.equal(r.body.profile.coins, 25000);
   assert.equal(r.body.profile.missions.list.length, 3);
   assert.ok(store.docs.has('players/u1'));
+  assert.equal(store.docs.get(`activity/${economy.dayOf(T / 1000)}`).players, 1);
 
   r = await call('claim_daily', {}, T + 1000);
   assert.equal(r.body.ok, true);
   assert.equal(r.body.profile.coins, 27000);
   assert.equal((await call('claim_daily', {}, T + 2000)).body.error, 'already_claimed');
+  assert.equal(store.docs.get(`activity/${economy.dayOf(T / 1000)}`).players, 1); // counted once a day
 
-  let spun = 0;
+  // Spins before joining earn no points.
   let t = T + 10000;
-  for (let i = 0; i < 40; i++) {
+  r = await call('spin', { machine: 'volt_grid', bet_index: 1 }, t);
+  assert.equal(r.body.points, 0);
+  r = await call('join_board', { machine: 'volt_grid' }, t + 500);
+  assert.equal(r.body.ok, true);
+  const week = r.body.profile.weekly.week;
+  assert.equal(store.docs.get(`boards/${week}_volt_grid/scores/u1`).points, 0);
+  for (let i = 0; i < 10; i++) {
     t += 1200;
     const s = await call('spin', { machine: 'volt_grid', bet_index: 1 }, t);
     assert.equal(s.body.ok, true);
-    spun++;
+    assert.equal(s.body.points, 20); // second bet tier: 20 points a spin
   }
+  assert.equal(store.docs.get(`boards/${week}_volt_grid/scores/u1`).points, 200);
   const prof = (await call('profile', {}, t + 5000)).body.profile;
-  assert.equal(prof.stats.spins, spun);
-  if (prof.weekly.best_x100 > 0) assert.ok(store.docs.has(`leaderboards/${prof.weekly.week}/scores/u1`));
+  assert.equal(prof.machines.volt_grid.spins, 11);
+  assert.equal(prof.weekly.boards.volt_grid, 200);
 
   const a = await call('spin', { machine: 'volt_grid', bet_index: 0 }, t + 10000);
   const b = await call('spin', { machine: 'volt_grid', bet_index: 0 }, t + 10100);
   assert.equal(a.body.ok, true);
   assert.equal(b.body.error, 'too_fast');
+  assert.equal((await call('spin', { machine: 'volt_grid', bet_index: 5 }, t + 20000)).body.error, 'bet_locked');
 
   assert.equal((await call('hack', {}, t)).status, 404);
   assert.equal((await call('delete_account', {}, t)).body.ok, true);
   assert.equal(store.docs.has('players/u1'), false);
 });
 
-test('weekly leaderboard: ranks by best multiple, ties share a rank, new week starts empty', async () => {
+test('leaderboard: players and rivals ranked together, ties share a rank, rivals go at 1,000 players', async () => {
   const store = memoryStore();
-  const economy = require('../src/economy');
   const now = Math.floor(T / 1000);
   const week = economy.weekOf(now);
-  const put = (uid, best, at) => store.docs.set(`leaderboards/${week}/scores/${uid}`, { name: `P ${uid}`, best_x100: best, level: 3, at });
-  put('a', 5000, 1); put('b', 12000, 2); put('c', 5000, 3); put('d', 900, 4);
+  const put = (uid, points, at) => store.docs.set(`boards/${week}_volt_grid/scores/${uid}`, { name: `P${uid}`, points, level: 3, at });
+  put('a', 50000, 1); put('b', 120000, 2); put('c', 50000, 3); put('d', 9, 4);
   const p = economy.newProfile('c', now);
-  p.weekly.best_x100 = 5000;
+  p.weekly.boards.volt_grid = 50000;
   store.docs.set('players/c', p);
 
-  const r = await processAction({ store, uid: 'c', action: 'leaderboard', args: {}, nowMs: T, randInt: rand });
+  const r = await processAction({ store, uid: 'c', action: 'leaderboard', args: { machine: 'volt_grid' }, nowMs: T, randInt: rand });
   assert.equal(r.status, 200);
   assert.equal(r.body.ok, true);
-  assert.deepEqual(r.body.top.map((x) => [x.name, x.rank]), [['P b', 1], ['P a', 2], ['P c', 2], ['P d', 4]]);
-  assert.equal(r.body.top.find((x) => x.me).name, 'P c');
+  assert.deepEqual(r.body.top.slice(0, 3).map((x) => [x.name, x.rank]), [['Pb', 1], ['Pa', 2], ['Pc', 2]]);
+  assert.equal(r.body.top.find((x) => x.me).name, 'Pc');
   assert.equal(r.body.me.rank, 2);
-  assert.equal(r.body.me.best_x100, 5000);
+  assert.equal(r.body.me.tier, 1); // #2 to #5
+  assert.equal(r.body.total, 4 + economy.RIVALS_MAX); // no activity recorded yet: a full set of rivals
+  assert.equal(r.body.top.filter((x) => x.rival).length, economy.RIVALS_MAX);
   assert.ok(r.body.ends_at > now && r.body.ends_at - now <= 7 * 86400);
-  assert.equal(new Date(r.body.ends_at * 1000).getUTCDay(), 1); // resets on Monday
+  assert.equal(new Date(r.body.ends_at * 1000).getUTCDay(), 1); // resets on Monday (00:00 UK = 00:00 UTC in winter)
 
-  const next = await processAction({ store, uid: 'c', action: 'leaderboard', args: {}, nowMs: T + 8 * 86400 * 1000, randInt: rand });
+  // Once the game has 1,000 players a day, the next week has no rivals.
+  const nextWeekNow = economy.weekStartsAt(week + 1) + 3600;
+  store.docs.set(`activity/${economy.dayOf(economy.weekStartsAt(week + 1)) - 1}`, { players: 1000 });
+  const next = await processAction({ store, uid: 'c', action: 'leaderboard', args: { machine: 'volt_grid' }, nowMs: nextWeekNow * 1000, randInt: rand });
   assert.equal(next.body.top.length, 0);
-  assert.equal(next.body.me.rank, 0);
+  assert.equal(next.body.me.joined, false);
 
-  const nobody = await processAction({ store, uid: 'zz', action: 'leaderboard', args: {}, nowMs: T, randInt: rand });
+  const nobody = await processAction({ store, uid: 'zz', action: 'leaderboard', args: { machine: 'volt_grid' }, nowMs: T, randInt: rand });
   assert.equal(nobody.body.me.rank, 0);
   assert.equal(store.docs.has('players/zz'), false); // viewing never creates a player
+  const bad = await processAction({ store, uid: 'c', action: 'leaderboard', args: { machine: 'nope' }, nowMs: T, randInt: rand });
+  assert.equal(bad.body.error, 'unknown_machine');
+});
+
+test('only two boards a week', () => {
+  economy.PLAYABLE.push('test_a', 'test_b');
+  try {
+    const p = economy.newProfile('x', 0);
+    assert.equal(economy.joinBoard(p, 'volt_grid').ok, true);
+    assert.equal(economy.joinBoard(p, 'test_a').ok, true);
+    assert.equal(economy.joinBoard(p, 'volt_grid').ok, true); // already in: fine
+    assert.equal(economy.joinBoard(p, 'test_b').error, 'board_limit');
+    assert.equal(economy.joinBoard(p, 'nope').error, 'unknown_machine');
+  } finally {
+    economy.PLAYABLE.splice(1, 2);
+  }
+});
+
+test('last week: rewards paid once, by final rank among players and rivals', async () => {
+  const store = memoryStore();
+  const t0 = T / 1000;
+  const week = economy.weekOf(t0);
+  const call = (uid, action, args, sec) => processAction({ store, uid, action, args, nowMs: sec * 1000, randInt: rand });
+  await call('top', 'join_board', { machine: 'volt_grid' }, t0);
+  await call('low', 'join_board', { machine: 'volt_grid' }, t0);
+  // Give "top" a score above every rival and "low" a single spin's worth.
+  const top = store.docs.get('players/top');
+  top.weekly.boards.volt_grid = 999999;
+  store.docs.set('players/top', top);
+  store.docs.set(`boards/${week}_volt_grid/scores/top`, { name: 'Top', points: 999999, level: 5, at: 1 });
+  const low = store.docs.get('players/low');
+  low.weekly.boards.volt_grid = 10;
+  store.docs.set('players/low', low);
+  store.docs.set(`boards/${week}_volt_grid/scores/low`, { name: 'Low', points: 10, level: 1, at: 2 });
+
+  assert.equal((await call('top', 'claim_week', {}, t0 + 60)).body.error, 'nothing_to_claim'); // week not over
+
+  const after = economy.weekStartsAt(week + 1) + 100;
+  const r = await call('top', 'claim_week', {}, after);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.rewards[0].rank, 1);
+  assert.equal(r.body.reward, 250000);
+  assert.equal(r.body.xp, 10000);
+  assert.equal(r.body.profile.coins, 25000 + 250000);
+  assert.ok(r.body.levels.length > 0);
+  assert.equal((await call('top', 'claim_week', {}, after + 10)).body.error, 'nothing_to_claim');
+
+  const l = await call('low', 'claim_week', {}, after);
+  assert.equal(l.body.ok, true);
+  assert.equal(l.body.rewards[0].tier, 5); // bottom half: the entry reward
+  assert.equal(l.body.reward, 2500);
+});
+
+test('usernames: checked, unique ignoring capitals, change once a week', async () => {
+  const store = memoryStore();
+  const t0 = T / 1000;
+  const call = (uid, name, sec) => processAction({ store, uid, action: 'set_name', args: { name }, nowMs: sec * 1000, randInt: rand });
+  assert.equal((await call('a', 'Volt_Queen', t0)).body.ok, true);
+  assert.equal(store.docs.get('names/volt_queen').uid, 'a');
+  assert.equal((await call('b', 'volt_QUEEN', t0)).body.error, 'name_taken');
+  assert.equal((await call('b', 'ab', t0)).body.error, 'name_length');
+  assert.equal((await call('b', 'Bad Name', t0)).body.error, 'name_chars');
+  assert.equal((await call('b', '9lives', t0)).body.error, 'name_chars');
+  assert.equal((await call('b', 'Sh1tHead', t0)).body.error, 'name_blocked');
+  assert.equal((await call('b', 'Spin_Admin', t0)).body.error, 'name_blocked');
+  assert.equal((await call('a', 'NewName', t0 + 60)).body.error, 'name_cooldown');
+  const r = await call('a', 'NewName', t0 + 8 * 86400);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.profile.name, 'NewName');
+  assert.equal(store.docs.has('names/volt_queen'), false); // the old name is free again
+  assert.equal((await call('b', 'Volt_Queen', t0 + 8 * 86400)).body.ok, true);
+});
+
+test('weeks start Monday 00:00 London time, summer and winter', () => {
+  const summer = economy.weekStartsAt(economy.weekOf(Date.UTC(2026, 6, 15) / 1000)); // July
+  assert.equal(new Date(summer * 1000).toISOString(), '2026-07-12T23:00:00.000Z'); // Sunday 23:00 UTC = Monday 00:00 BST
+  const winter = economy.weekStartsAt(economy.weekOf(Date.UTC(2026, 0, 15) / 1000));
+  assert.equal(new Date(winter * 1000).toISOString(), '2026-01-12T00:00:00.000Z');
+  // Sunday 23:30 UTC in summer is already Monday in the UK: a new week.
+  assert.equal(economy.weekOf(Date.UTC(2026, 6, 12, 23, 30) / 1000), economy.weekOf(Date.UTC(2026, 6, 13, 12) / 1000));
+  assert.notEqual(economy.weekOf(Date.UTC(2026, 6, 12, 22, 30) / 1000), economy.weekOf(Date.UTC(2026, 6, 12, 23, 30) / 1000));
+  // Clocks change on the last Sundays of March and October.
+  assert.equal(economy.ukOffset(Date.UTC(2026, 2, 29, 0, 59) / 1000), 0);
+  assert.equal(economy.ukOffset(Date.UTC(2026, 2, 29, 1, 0) / 1000), 3600);
+  assert.equal(economy.ukOffset(Date.UTC(2026, 9, 25, 0, 59) / 1000), 3600);
+  assert.equal(economy.ukOffset(Date.UTC(2026, 9, 25, 1, 0) / 1000), 0);
+});
+
+test('rivals: fewer as players grow, scores climb through the week to their final', () => {
+  assert.equal(economy.rivalCount(0), 30);
+  assert.equal(economy.rivalCount(500), 15);
+  assert.equal(economy.rivalCount(1000), 0);
+  assert.equal(economy.rivalCount(5000), 0);
+  const week = economy.weekOf(T / 1000);
+  const rs = economy.rivals(week, 'volt_grid', 30);
+  assert.equal(rs.length, 30);
+  assert.deepEqual(rs, economy.rivals(week, 'volt_grid', 30)); // same every time
+  assert.notDeepEqual(rs.map((r) => r.name), economy.rivals(week + 1, 'volt_grid', 30).map((r) => r.name));
+  const start = economy.weekStartsAt(week);
+  const r = rs[0];
+  assert.equal(economy.rivalPoints(r, week, start), 0);
+  let last = 0;
+  for (let h = 0; h <= 7 * 24; h += 6) {
+    const v = economy.rivalPoints(r, week, start + h * 3600);
+    assert.ok(v >= last);
+    last = v;
+  }
+  assert.equal(economy.rivalPoints(r, week, economy.weekStartsAt(week + 1)), r.final);
+  assert.ok(r.final <= 26000 * 1.15 && r.final >= 26000 * 0.85); // a dedicated player can beat the best rival
 });

@@ -6,12 +6,12 @@ extends RefCounted
 const TABS := ["Wins", "Wild", "Overload", "Charges", "Pays"]
 
 # Symbol ids, for readable example grids.
-const T := 0 # teal triangle
-const B := 1 # blue block
-const E := 2 # emerald ring
-const A := 3 # amethyst
-const R := 4 # ruby hex
-const G := 5 # gold bolt
+const T := 0 # amethyst
+const B := 1 # topaz
+const E := 2 # emerald
+const A := 3 # sapphire
+const R := 4 # ruby
+const G := 5 # diamond
 const W := 6 # Volt Core
 
 
@@ -97,7 +97,7 @@ static func _example(page: Control, grid: Array, lit: Array, caption: String, go
 static func _page_wins(page: Control) -> void:
 	_heading(page, "No paylines: link symbols")
 	_text(page, "Volt Grid doesn't use paylines. You win by making a cluster: 4 or more of the same symbol touching side by side or up and down, anywhere on the grid. Bigger clusters pay more.")
-	_example(page, [T, T, B, R, A, E, T, T, T, G, A, B, E, R, B], [0, 1, 6, 7, 8], "5 triangles touching = a win")
+	_example(page, [T, T, B, R, A, E, T, T, T, G, A, B, E, R, B], [0, 1, 6, 7, 8], "5 amethysts touching = a win")
 	_text(page, "Corners touching don't link: symbols must share a side.")
 	_example(page, [R, B, T, A, E, B, R, E, G, T, A, E, R, B, A], [0, 6, 12], "Only diagonal = no win", false)
 	_text(page, "Every cluster on the grid pays, so one spin can win several times. Each winning cell lights up and lightning links the cluster.", 22)

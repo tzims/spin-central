@@ -40,8 +40,7 @@ var stats: Dictionary:
 var _settings_path := "user://settings.json"
 var _pending: Array = []
 var _busy_actions := 0
-var _lb_cache := {}
-var _lb_time := 0
+var _lb_cache := {} ## machine id -> [time msec, reply]
 
 
 func _ready() -> void:
@@ -206,16 +205,42 @@ func redeem_referral(code: String) -> Dictionary:
 	return await _call("redeem_referral", {"code": code}, true)
 
 
-## This week's leaderboard. Cached for 30 seconds so flicking between screens costs nothing.
-func leaderboard(force: bool = false) -> Dictionary:
+## This week's board for one machine. Cached for 30 seconds so flicking between screens costs nothing.
+func leaderboard(machine_id: String = VoltMath.MACHINE_ID, force: bool = false) -> Dictionary:
 	var t := Time.get_ticks_msec()
-	if not force and not _lb_cache.is_empty() and t - _lb_time < 30000:
-		return _lb_cache
-	var res := await _call("leaderboard", {}, false)
+	var c: Array = _lb_cache.get(machine_id, [])
+	if not force and not c.is_empty() and t - int(c[0]) < 30000:
+		return c[1]
+	var res := await _call("leaderboard", {"machine": machine_id}, false)
 	if res.get("ok", false):
-		_lb_cache = res
-		_lb_time = t
+		_lb_cache[machine_id] = [t, res]
 	return res
+
+
+## Enters this week's board for a machine (at most Economy.MAX_BOARDS a week).
+func join_board(machine_id: String) -> Dictionary:
+	var res := await _call("join_board", {"machine": machine_id}, true)
+	_lb_cache.erase(machine_id)
+	return res
+
+
+## Collects last week's leaderboard rewards.
+func claim_week() -> Dictionary:
+	return await _call("claim_week", {}, true)
+
+
+func set_player_name(new_name: String) -> Dictionary:
+	var res := await _call("set_name", {"name": new_name}, true)
+	_lb_cache.clear()
+	return res
+
+
+func buy_cosmetic(id: String) -> Dictionary:
+	return await _call("buy_cosmetic", {"id": id}, true)
+
+
+func equip_cosmetic(machine_id: String, id: String) -> Dictionary:
+	return await _call("equip_cosmetic", {"machine": machine_id, "id": id}, true)
 
 
 func delete_account() -> Dictionary:
@@ -286,6 +311,47 @@ func machine_data(id: String) -> Dictionary:
 
 func now() -> int:
 	return int(Time.get_unix_time_from_system())
+
+
+## Machines whose board the player entered this week.
+func boards() -> Dictionary:
+	var w: Variant = profile.get("weekly")
+	return w.get("boards", {}) if typeof(w) == TYPE_DICTIONARY else {}
+
+
+func last_week() -> Dictionary:
+	var w: Variant = profile.get("last_week")
+	return w if typeof(w) == TYPE_DICTIONARY else {"week": -1, "boards": {}, "claimed": true}
+
+
+## True when last week's rewards are waiting.
+func week_to_claim() -> bool:
+	var lw := last_week()
+	return not bool(lw.get("claimed", true)) and not lw.get("boards", {}).is_empty()
+
+
+func name_chosen() -> bool:
+	return int(profile.get("name_set", 0)) > 0
+
+
+func machine_spins(machine_id: String) -> int:
+	return int(machine_data(machine_id).get("spins", 0))
+
+
+func mastery(machine_id: String) -> int:
+	return Economy.mastery_level(machine_spins(machine_id))
+
+
+func max_bet_index(machine_id: String) -> int:
+	return Economy.unlocked_bet_index(level, mastery(machine_id))
+
+
+func owns(item: String) -> bool:
+	return profile.get("cosmetics", {}).get("owned", ["teal"]).has(item)
+
+
+func equipped(machine_id: String) -> String:
+	return String(profile.get("cosmetics", {}).get("equipped", {}).get(machine_id, "teal"))
 
 
 func daily_status() -> Dictionary:

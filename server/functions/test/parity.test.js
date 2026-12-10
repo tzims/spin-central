@@ -34,6 +34,12 @@ test('economy scenarios match the game step by step', () => {
         res = economy.grantAdReward(p, step.now);
       } else if (step.action === 'buy') {
         res = economy.grantPurchase(p, step.args.product_id);
+      } else if (step.action === 'set_name') {
+        economy.refresh(p, sc.uid, step.now);
+        res = economy.setName(p, step.args.name, step.now);
+      } else if (step.action === 'claim_week') {
+        economy.refresh(p, sc.uid, step.now);
+        res = economy.claimWeek(p, step.args.places);
       } else {
         res = economy.handle(step.action, p, step.args, sc.uid, step.now, noRandom, true);
       }
@@ -51,4 +57,28 @@ test('helpers match the game', () => {
   vectors.xp.forEach((xp, i) => assert.equal(economy.xpNeeded(i + 1), xp, `xp level ${i + 1}`));
   for (const [uid, name] of Object.entries(vectors.names)) assert.equal(economy.guestName(uid), name);
   for (const m of vectors.missions) assert.deepEqual(economy.rollMissions(m.uid, m.day), m.list);
+});
+
+test('UK weeks, rivals, reward tiers, names and bet unlocks match the game', () => {
+  assert.ok(vectors.uk.length > 300);
+  for (const u of vectors.uk) {
+    assert.equal(economy.ukOffset(u.t), u.offset, `offset at ${u.t}`);
+    assert.equal(economy.weekOf(u.t), u.week, `week at ${u.t}`);
+    assert.equal(economy.weekStartsAt(u.week), u.start, `start of week ${u.week}`);
+  }
+  for (const r of vectors.rivals) {
+    if (r.players !== undefined) {
+      assert.equal(economy.rivalCount(r.players), r.count);
+      continue;
+    }
+    const list = economy.rivals(r.week, r.machine, r.count);
+    assert.deepEqual(norm(list), norm(r.list));
+    const pts = [];
+    for (const x of list) for (const h of [0, 13, 50, 99, 150, 167, 170]) pts.push(economy.rivalPoints(x, r.week, economy.weekStartsAt(r.week) + h * 3600 + 1234));
+    assert.deepEqual(pts, r.points);
+  }
+  for (const [rank, total, tier] of vectors.tiers) assert.equal(economy.rewardTier(rank, total), tier, `tier ${rank}/${total}`);
+  for (const [name, err] of Object.entries(vectors.check_name)) assert.equal(economy.checkName(name), err, name);
+  for (const [spins, lv] of vectors.mastery) assert.equal(economy.masteryLevel(spins), lv);
+  for (const [lv, ms, idx] of vectors.bet_index) assert.equal(economy.unlockedBetIndex(lv, ms), idx);
 });

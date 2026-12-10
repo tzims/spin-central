@@ -9,7 +9,7 @@ extends RefCounted
 ##
 ## All functions take a profile Dictionary, change it in place and return a result.
 
-const VERSION := 2
+const VERSION := 3
 const STARTING_COINS := 25000
 const TOPUP_AMOUNT := 10000
 const TOPUP_COOLDOWN_SEC := 7200
@@ -69,6 +69,54 @@ const ACHIEVEMENTS := [
 	{"id": "streak7", "name": "Full Week", "text": "Claim 7 daily rewards in a row", "reward": 10000},
 ]
 
+## ---- Weekly leaderboards
+## Every playable machine has its own board. A player can enter at most MAX_BOARDS a week, so
+## rewards are capped however many machines they play. Points come only from playing: every
+## spin on an entered machine earns POINTS_PER_TIER x (bet tier + 1), so 100 coins = 10 points
+## and each bigger bet tier earns 10 more. Weeks run Monday 00:00 to Monday 00:00 UK time.
+const MAX_BOARDS := 2
+const POINTS_PER_TIER := 10
+const PLAYABLE := ["volt_grid"]
+## Paid on each entered board after the week ends: rank 1, ranks 2-5, then by how far up the board
+## a player finished (rank as a percentage of everyone on it).
+const BOARD_REWARDS := [
+	{"id": "first", "text": "#1", "coins": 250000, "xp": 10000},
+	{"id": "top5", "text": "#2 to #5", "coins": 100000, "xp": 5000},
+	{"id": "top10", "text": "Top 10%", "coins": 50000, "xp": 2500},
+	{"id": "top25", "text": "Top 25%", "coins": 25000, "xp": 1500},
+	{"id": "top50", "text": "Top 50%", "coins": 10000, "xp": 750},
+	{"id": "entry", "text": "Everyone who scores", "coins": 2500, "xp": 250},
+]
+## Computer-controlled rivals keep the boards busy until the game has REAL_PLAYERS_TARGET players a
+## day: RIVALS_MAX of them with no players, none at the target. They're marked as rivals in the app.
+const RIVALS_MAX := 30
+const REAL_PLAYERS_TARGET := 1000
+const RIVAL_TOP := 26000 ## the best rival's final weekly score: roughly 200 spins a day at a 250 bet
+
+## ---- Machine styles (bought with coins, unlocked by level). Colours live in the app (MachineThemes).
+const COSMETICS := [
+	{"id": "teal", "name": "Volt Teal", "level": 1, "price": 0},
+	{"id": "crimson", "name": "Crimson", "level": 2, "price": 25000},
+	{"id": "emerald", "name": "Emerald", "level": 4, "price": 40000},
+	{"id": "violet", "name": "Violet", "level": 6, "price": 60000},
+	{"id": "gold", "name": "Royal Gold", "level": 8, "price": 100000},
+	{"id": "rose", "name": "Rose Quartz", "level": 10, "price": 150000},
+	{"id": "arctic", "name": "Arctic", "level": 12, "price": 200000},
+	{"id": "obsidian", "name": "Obsidian", "level": 15, "price": 300000},
+	{"id": "prismatic", "name": "Prismatic", "level": 20, "price": 500000},
+]
+
+## ---- Machine mastery: spins played on a machine. Bigger bets need both player level and mastery.
+const MASTERY_SPINS := [0, 50, 150, 400, 800, 1500, 2500, 4000, 6000, 9000]
+
+## ---- Usernames, shown on the leaderboards.
+const NAME_MIN := 3
+const NAME_MAX := 16
+const NAME_COOLDOWN_SEC := 7 * 86400 ## after the first choice, a name can change once a week
+const NAME_CHARS := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+## Checked inside names after lower-casing, removing _ and undoing number swaps (0->o, 1->i ...).
+const BLOCKED_WORDS := ["fuck", "fuk", "shit", "cunt", "nigg", "nigr", "fagg", "faggot", "bitch", "whore", "slut", "rape", "rapist", "nazi", "hitler", "wank", "twat", "retard", "kike", "spic", "chink", "paki", "porn", "pussy", "penis", "vagina", "cock", "dick", "anal", "anus", "admin", "moderator", "spincentral", "official", "support", "staff"]
+
 const ADJECTIVES := ["Neon", "Volt", "Pixel", "Turbo", "Cosmic", "Electric", "Lucky", "Nova", "Hyper", "Static", "Prism", "Laser"]
 const NOUNS := ["Fox", "Comet", "Spark", "Orbit", "Tiger", "Falcon", "Wave", "Pulse", "Rocket", "Otter", "Panda", "Dragon"]
 
@@ -86,26 +134,192 @@ static func day_of(now: int) -> int:
 	return floori(now / float(DAY_SEC))
 
 
-## Weeks start on Monday 00:00 UTC (1 Jan 1970 was a Thursday).
-## Unix time the current leaderboard week ends (Monday 00:00 UTC).
-static func week_ends_at(now: int) -> int:
-	return (week_of(now) + 1) * 7 * DAY_SEC - 3 * DAY_SEC
+# ---- UK time. Leaderboard weeks run Monday 00:00 to Monday 00:00 in London, so they follow
+# British Summer Time (last Sunday of March 01:00 UTC to last Sunday of October 01:00 UTC).
+
+## Days since 1 Jan 1970 for a calendar date.
+static func days_from_civil(y: int, m: int, d: int) -> int:
+	var yy := y - (1 if m <= 2 else 0)
+	var era := floori(yy / 400.0)
+	var yoe := yy - era * 400
+	var mp := (m + 9) % 12
+	var doy := floori((153 * mp + 2) / 5.0) + d - 1
+	var doe := yoe * 365 + floori(yoe / 4.0) - floori(yoe / 100.0) + doy
+	return era * 146097 + doe - 719468
 
 
+static func year_of_day(days: int) -> int:
+	var z := days + 719468
+	var era := floori(z / 146097.0)
+	var doe := z - era * 146097
+	var yoe := floori((doe - floori(doe / 1460.0) + floori(doe / 36524.0) - floori(doe / 146096.0)) / 365.0)
+	var doy := doe - (365 * yoe + floori(yoe / 4.0) - floori(yoe / 100.0))
+	var mp := floori((5 * doy + 2) / 153.0)
+	var m := mp + 3 if mp < 10 else mp - 9
+	return yoe + era * 400 + (1 if m <= 2 else 0)
+
+
+## The day number of the last Sunday in a month (March or October).
+static func last_sunday(y: int, m: int) -> int:
+	var last := days_from_civil(y, m + 1, 1) - 1
+	return last - (last + 4) % 7 # day 0 (1 Jan 1970) was a Thursday
+
+
+## Seconds UK clocks are ahead of UTC at unix time t: 3600 in summer, else 0.
+static func uk_offset(t: int) -> int:
+	var y := year_of_day(floori(t / float(DAY_SEC)))
+	var start := last_sunday(y, 3) * DAY_SEC + 3600
+	var end := last_sunday(y, 10) * DAY_SEC + 3600
+	return 3600 if t >= start and t < end else 0
+
+
+## Leaderboard week number. Week w starts on Monday 00:00 UK time.
 static func week_of(now: int) -> int:
-	return floori((now + 3 * DAY_SEC) / float(WEEK_SEC))
+	var local := now + uk_offset(now)
+	return floori((floori(local / float(DAY_SEC)) + 3) / 7.0)
 
 
+## Unix time week w starts (Monday 00:00 in London).
+static func week_starts_at(week: int) -> int:
+	var local := (week * 7 - 3) * DAY_SEC
+	return local - uk_offset(local - 7200)
+
+
+## Unix time the current leaderboard week ends.
+static func week_ends_at(now: int) -> int:
+	return week_starts_at(week_of(now) + 1)
+
+
+## XP to go from level to the next. Grows faster than linearly, so each level takes longer.
 static func xp_needed(level: int) -> int:
-	return int(round(500.0 * pow(level, 1.4) / 50.0)) * 50
+	return int(round(400.0 * pow(level, 1.8) / 50.0)) * 50
 
 
-static func unlocked_bet_index(level: int) -> int:
+static func mastery_level(spins: int) -> int:
+	var lv := 0
+	for need in MASTERY_SPINS:
+		if spins >= need:
+			lv += 1
+	return lv
+
+
+## Highest bet tier allowed at this player level and machine mastery.
+static func unlocked_bet_index(level: int, mastery: int = 99) -> int:
 	var m := 0
 	for i in VoltMath.BETS.size():
-		if VoltMath.BET_UNLOCK_LEVEL[i] <= level:
+		if VoltMath.BET_UNLOCK_LEVEL[i] <= level and VoltMath.BET_MASTERY[i] <= mastery:
 			m = i
 	return m
+
+
+static func machine_spins(p: Dictionary, machine_id: String) -> int:
+	var m: Variant = p["machines"].get(machine_id)
+	return int(m.get("spins", 0)) if typeof(m) == TYPE_DICTIONARY else 0
+
+
+static func points_for_bet(bet_index: int) -> int:
+	return POINTS_PER_TIER * (bet_index + 1)
+
+
+## Which BOARD_REWARDS entry a final rank earns (-1: none). 'total' is everyone on the board.
+static func reward_tier(rank: int, total: int) -> int:
+	if rank < 1 or total < 1:
+		return -1
+	if rank == 1:
+		return 0
+	if rank <= 5:
+		return 1
+	if rank * 100 <= total * 10:
+		return 2
+	if rank * 100 <= total * 25:
+		return 3
+	if rank * 100 <= total * 50:
+		return 4
+	return 5
+
+
+static func cosmetic(id: String) -> Dictionary:
+	for c in COSMETICS:
+		if c["id"] == id:
+			return c
+	return {}
+
+
+## "" if the name is allowed, else an error code.
+static func check_name(name: String) -> String:
+	if name.length() < NAME_MIN or name.length() > NAME_MAX:
+		return "name_length"
+	for ch in name:
+		if not NAME_CHARS.contains(ch):
+			return "name_chars"
+	if not "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(name[0]):
+		return "name_chars"
+	var plain := name.to_lower().replace("_", "")
+	var swaps := {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "9": "g"}
+	for k in swaps:
+		plain = plain.replace(k, swaps[k])
+	for w in BLOCKED_WORDS:
+		if plain.contains(w):
+			return "name_blocked"
+	return ""
+
+
+## Lower-case form used to keep names unique.
+static func name_key(name: String) -> String:
+	return name.to_lower()
+
+
+# ---- Rivals. Deterministic from the week and machine, so the server and app show the same ones.
+
+static func _lcg(s: int) -> int:
+	return (s * 48271) % 2147483647
+
+
+## How many rivals a board gets, given how many different people played on one day.
+static func rival_count(players: int) -> int:
+	var p := clampi(players, 0, REAL_PLAYERS_TARGET)
+	return floori((RIVALS_MAX * (REAL_PLAYERS_TARGET - p) + REAL_PLAYERS_TARGET / 2) / float(REAL_PLAYERS_TARGET))
+
+
+static func rivals(week: int, machine_id: String, count: int) -> Array:
+	var out := []
+	var s := (stable_hash(machine_id) + week * 7919) % 2147483646 + 1
+	var top := RIVAL_TOP
+	for k in count:
+		s = _lcg(s)
+		var adj: String = ADJECTIVES[s % ADJECTIVES.size()]
+		s = _lcg(s)
+		var noun: String = NOUNS[s % NOUNS.size()]
+		s = _lcg(s)
+		var num := 10 + s % 90
+		s = _lcg(s)
+		var final := floori(top * (85 + s % 31) / 100.0)
+		top = floori(top * 84 / 100.0)
+		s = _lcg(s)
+		var lvl := 2 + s % 12 + floori((count - k) / 2.0)
+		var days := []
+		for d in 7:
+			s = _lcg(s)
+			days.append(1 + s % 10)
+		out.append({"id": "rival%d" % k, "name": "%s%s%d" % [adj, noun, num], "final": final, "level": lvl, "days": days})
+	return out
+
+
+## A rival's score at time 'now': it climbs through the week at its own daily pace.
+static func rival_points(r: Dictionary, week: int, now: int) -> int:
+	var start := week_starts_at(week)
+	if now >= week_starts_at(week + 1):
+		return int(r["final"])
+	var elapsed := maxi(0, now - start)
+	var day := mini(6, floori(elapsed / float(DAY_SEC)))
+	var into := mini(DAY_SEC, elapsed - day * DAY_SEC)
+	var total := 0
+	var before := 0
+	for d in 7:
+		total += int(r["days"][d])
+		if d < day:
+			before += int(r["days"][d])
+	return floori(int(r["final"]) * (before * DAY_SEC + int(r["days"][day]) * into) / float(total * DAY_SEC))
 
 
 static func guest_name(uid: String) -> String:
@@ -165,7 +379,10 @@ static func new_profile(uid: String, now: int) -> Dictionary:
 		"created": now,
 		"machines": {},
 		"stats": {"spins": 0, "wins": 0, "biggest_win": 0, "total_won": 0, "best_x100": 0},
-		"weekly": {"week": week_of(now), "best_x100": 0},
+		"weekly": {"week": week_of(now), "boards": {}},
+		"last_week": {"week": -1, "boards": {}, "claimed": true},
+		"name_set": 0,
+		"cosmetics": {"owned": ["teal"], "equipped": {}},
 		"daily": {"streak": 0, "last_day": -1},
 		"missions": {"day": -1, "list": []},
 		"achievements": [],
@@ -196,7 +413,7 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 	var machines: Variant = d.get("machines")
 	if typeof(machines) == TYPE_DICTIONARY and typeof(machines.get(VoltMath.MACHINE_ID)) == TYPE_DICTIONARY:
 		var src: Dictionary = machines[VoltMath.MACHINE_ID]
-		var m := {"bets": {}, "grid": VoltMath.sanitize_grid(src.get("grid"))}
+		var m := {"bets": {}, "grid": VoltMath.sanitize_grid(src.get("grid")), "spins": maxi(0, int(src.get("spins", 0)))}
 		if typeof(src.get("bets")) == TYPE_DICTIONARY:
 			for b in VoltMath.BETS:
 				if src["bets"].has(str(b)):
@@ -208,7 +425,22 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 			p["stats"][k] = maxi(0, int(st.get(k, 0)))
 	var wk: Variant = d.get("weekly")
 	if typeof(wk) == TYPE_DICTIONARY:
-		p["weekly"] = {"week": int(wk.get("week", 0)), "best_x100": maxi(0, int(wk.get("best_x100", 0)))}
+		p["weekly"] = {"week": int(wk.get("week", 0)), "boards": _sanitize_boards(wk.get("boards"))}
+	var lw: Variant = d.get("last_week")
+	if typeof(lw) == TYPE_DICTIONARY:
+		p["last_week"] = {"week": int(lw.get("week", -1)), "boards": _sanitize_boards(lw.get("boards")), "claimed": bool(lw.get("claimed", true))}
+	p["name_set"] = maxi(0, int(d.get("name_set", 0)))
+	var cos: Variant = d.get("cosmetics")
+	if typeof(cos) == TYPE_DICTIONARY:
+		if typeof(cos.get("owned")) == TYPE_ARRAY:
+			for id in cos["owned"]:
+				if typeof(id) == TYPE_STRING and not cosmetic(id).is_empty() and not p["cosmetics"]["owned"].has(id):
+					p["cosmetics"]["owned"].append(id)
+		if typeof(cos.get("equipped")) == TYPE_DICTIONARY:
+			for mid in PLAYABLE:
+				var e: Variant = cos["equipped"].get(mid)
+				if typeof(e) == TYPE_STRING and p["cosmetics"]["owned"].has(e):
+					p["cosmetics"]["equipped"][mid] = e
 	var dl: Variant = d.get("daily")
 	if typeof(dl) == TYPE_DICTIONARY:
 		p["daily"] = {"streak": maxi(0, int(dl.get("streak", 0))), "last_day": int(dl.get("last_day", -1))}
@@ -250,6 +482,16 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 	return p
 
 
+static func _sanitize_boards(b: Variant) -> Dictionary:
+	var out := {}
+	if typeof(b) != TYPE_DICTIONARY:
+		return out
+	for mid in PLAYABLE:
+		if b.has(mid) and out.size() < MAX_BOARDS:
+			out[mid] = maxi(0, int(b[mid]))
+	return out
+
+
 static func is_ref_code(code: String) -> bool:
 	if code.length() != REF_CODE_LEN:
 		return false
@@ -266,7 +508,10 @@ static func refresh(p: Dictionary, uid: String, now: int) -> void:
 		p["missions"] = {"day": day, "list": roll_missions(uid, day)}
 	var wk := week_of(now)
 	if int(p["weekly"]["week"]) != wk:
-		p["weekly"] = {"week": wk, "best_x100": 0}
+		# The finished week's boards wait to be claimed (rewards are worked out from the final ranks).
+		if not p["weekly"]["boards"].is_empty():
+			p["last_week"] = {"week": int(p["weekly"]["week"]), "boards": p["weekly"]["boards"], "claimed": false}
+		p["weekly"] = {"week": wk, "boards": {}}
 
 
 static func _result() -> Dictionary:
@@ -293,6 +538,97 @@ static func _add_xp(p: Dictionary, amount: int, res: Dictionary) -> void:
 		p["xp"] = int(p["xp"]) - xp_needed(int(p["level"]))
 		p["level"] = int(p["level"]) + 1
 		res["levels"].append(p["level"])
+
+
+# ---------------------------------------------------------------- leaderboards
+
+## Enters this week's board for a machine. Up to MAX_BOARDS a week; entering again is a no-op.
+static func join_board(p: Dictionary, machine_id: String) -> Dictionary:
+	if not PLAYABLE.has(machine_id):
+		return _error("unknown_machine")
+	var boards: Dictionary = p["weekly"]["boards"]
+	if not boards.has(machine_id):
+		if boards.size() >= MAX_BOARDS:
+			return _error("board_limit")
+		boards[machine_id] = 0
+	var res := _result()
+	res["joined"] = machine_id
+	return res
+
+
+## Pays last week's leaderboard rewards. places maps machine id -> {"rank", "total"}, worked out
+## by the backend from everyone's final scores. Boards with no points earn nothing.
+static func claim_week(p: Dictionary, places: Dictionary) -> Dictionary:
+	var lw: Dictionary = p["last_week"]
+	if bool(lw["claimed"]) or lw["boards"].is_empty():
+		return _error("nothing_to_claim")
+	var res := _result()
+	var rewards := []
+	var coins := 0
+	var xp := 0
+	var keys: Array = lw["boards"].keys()
+	keys.sort()
+	for mid in keys:
+		var pts := int(lw["boards"][mid])
+		var place: Variant = places.get(mid)
+		if pts <= 0 or typeof(place) != TYPE_DICTIONARY:
+			continue
+		var tier := reward_tier(int(place.get("rank", 0)), int(place.get("total", 0)))
+		if tier < 0:
+			continue
+		var r: Dictionary = BOARD_REWARDS[tier]
+		rewards.append({"machine": mid, "points": pts, "rank": int(place["rank"]), "total": int(place["total"]), "tier": tier, "coins": r["coins"], "xp": r["xp"]})
+		coins += int(r["coins"])
+		xp += int(r["xp"])
+	lw["claimed"] = true
+	p["coins"] = int(p["coins"]) + coins
+	_add_xp(p, xp, res)
+	if int(p["level"]) >= 10:
+		_grant(p, "level10", res)
+	res["rewards"] = rewards
+	res["reward"] = coins
+	res["xp"] = xp
+	return res
+
+
+# ---------------------------------------------------------------- styles and names
+
+static func buy_cosmetic(p: Dictionary, id: String) -> Dictionary:
+	var c := cosmetic(id)
+	if c.is_empty():
+		return _error("unknown_item")
+	if p["cosmetics"]["owned"].has(id):
+		return _error("already_owned")
+	if int(p["level"]) < int(c["level"]):
+		return _error("level_locked")
+	if int(p["coins"]) < int(c["price"]):
+		return _error("not_enough_coins")
+	p["coins"] = int(p["coins"]) - int(c["price"])
+	p["cosmetics"]["owned"].append(id)
+	var res := _result()
+	res["item"] = id
+	return res
+
+
+static func equip_cosmetic(p: Dictionary, machine_id: String, id: String) -> Dictionary:
+	if not PLAYABLE.has(machine_id):
+		return _error("unknown_machine")
+	if not p["cosmetics"]["owned"].has(id):
+		return _error("not_owned")
+	p["cosmetics"]["equipped"][machine_id] = id
+	return _result()
+
+
+## Sets the player's username. The online server also makes sure nobody else has it.
+static func choose_name(p: Dictionary, name: String, now: int) -> Dictionary:
+	var err := check_name(name)
+	if err != "":
+		return _error(err)
+	if int(p["name_set"]) > 0 and now - int(p["name_set"]) < NAME_COOLDOWN_SEC and name != p["name"]:
+		return _error("name_cooldown")
+	p["name"] = name
+	p["name_set"] = now
+	return _result()
 
 
 # ---------------------------------------------------------------- daily reward
@@ -406,11 +742,11 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 		return _error("unknown_machine")
 	if bet_index < 0 or bet_index >= VoltMath.BETS.size():
 		return _error("bad_bet")
-	if bet_index > unlocked_bet_index(int(p["level"])):
+	if bet_index > unlocked_bet_index(int(p["level"]), mastery_level(machine_spins(p, machine_id))):
 		return _error("bet_locked")
 	var bet: int = VoltMath.BETS[bet_index]
 	if typeof(p["machines"].get(machine_id)) != TYPE_DICTIONARY:
-		p["machines"][machine_id] = {"bets": {}, "grid": []}
+		p["machines"][machine_id] = {"bets": {}, "grid": [], "spins": 0}
 	var m: Dictionary = p["machines"][machine_id]
 	var key := str(bet)
 	var state := VoltMath.sanitize_state(m["bets"].get(key))
@@ -421,6 +757,7 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 	var total: int = r["total_win"]
 	m["bets"][key] = r["state"]
 	m["grid"] = r["grid"]
+	m["spins"] = int(m.get("spins", 0)) + 1
 	p["coins"] = int(p["coins"]) - int(r["cost"]) + total
 
 	var res := _result()
@@ -435,7 +772,10 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 	stats["biggest_win"] = maxi(int(stats["biggest_win"]), total)
 	var x100 := floori(total * 100.0 / bet)
 	stats["best_x100"] = maxi(int(stats["best_x100"]), x100)
-	p["weekly"]["best_x100"] = maxi(int(p["weekly"]["best_x100"]), x100)
+	res["points"] = 0
+	if p["weekly"]["boards"].has(machine_id):
+		res["points"] = points_for_bet(bet_index)
+		p["weekly"]["boards"][machine_id] = int(p["weekly"]["boards"][machine_id]) + res["points"]
 
 	var cells := {}
 	var has_wild := false
@@ -515,4 +855,10 @@ static func handle(action: String, p: Dictionary, args: Dictionary, uid: String,
 			return claim_mission(p, String(args.get("id", "")))
 		"claim_topup":
 			return claim_topup(p, now)
+		"join_board":
+			return join_board(p, String(args.get("machine", "")))
+		"buy_cosmetic":
+			return buy_cosmetic(p, String(args.get("id", "")))
+		"equip_cosmetic":
+			return equip_cosmetic(p, String(args.get("machine", "")), String(args.get("id", "")))
 	return _error("unknown_action")
