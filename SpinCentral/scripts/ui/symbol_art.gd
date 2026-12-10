@@ -104,7 +104,7 @@ static func _glint(idx: int, t: float) -> float:
 static func _facet(ci: CanvasItem, pts: PackedVector2Array, col: Color, b: float, a: float) -> void:
 	var c := _shade(col, clampf(b, -1.0, 1.0))
 	c.a = a
-	ci.draw_colored_polygon(pts, c)
+	UIKit.poly(ci, pts, c)
 
 
 ## Brilliant-style facets for any outline: upper girdle, kite and star facets around a table.
@@ -137,7 +137,7 @@ static func _brilliant(ci: CanvasItem, outer: PackedVector2Array, col: Color, r:
 			var b: float = float(tri[1]) + 0.75 * face.dot(lt) + 0.9 * g
 			_facet(ci, pts, col, b, a)
 			if fire and g > 0.15:
-				ci.draw_colored_polygon(pts, Color.from_hsv(fposmod(idx * 0.137 + t * 0.15, 1.0), 0.7, 1.0, 0.55 * g * a))
+				UIKit.poly(ci, pts, Color.from_hsv(fposmod(idx * 0.137 + t * 0.15, 1.0), 0.7, 1.0, 0.55 * g * a))
 			idx += 1
 	# table: bright, lit from the light side
 	var tc := PackedColorArray()
@@ -145,7 +145,7 @@ static func _brilliant(ci: CanvasItem, outer: PackedVector2Array, col: Color, r:
 		var c := _shade(col, 0.3 + 0.4 * (p - centre).normalized().dot(lt))
 		c.a = a
 		tc.append(c)
-	ci.draw_polygon(table, tc)
+	UIKit.poly_colors(ci, table, tc)
 	# fine facet edges
 	var edge := Color(1, 1, 1, 0.16 * a)
 	var w := maxf(1.0, r * 0.018)
@@ -181,7 +181,7 @@ static func _step(ci: CanvasItem, outer: PackedVector2Array, col: Color, r: floa
 		var x := lerpf(-r * 0.25, r * 0.2, float(k)) + sin(t * 0.8) * r * 0.06
 		var band := PackedVector2Array([Vector2(x, -r), Vector2(x + r * 0.08, -r), Vector2(x + r * 0.08, r), Vector2(x, r)])
 		for piece in Geometry2D.intersect_polygons(table, band):
-			ci.draw_colored_polygon(piece, Color(1, 1, 1, refl * a))
+			UIKit.poly(ci, piece, Color(1, 1, 1, refl * a))
 	for ring in rings:
 		var rr: PackedVector2Array = ring.duplicate()
 		rr.append(ring[0])
@@ -192,8 +192,8 @@ static func _step(ci: CanvasItem, outer: PackedVector2Array, col: Color, r: floa
 static func _gem(ci: CanvasItem, sym: int, r: float, a: float, highlight: float, t: float, shine: float) -> void:
 	var outer := _outline(sym, r)
 	var col := color(sym)
-	ci.draw_colored_polygon(_scaled(outer, 1.2), Color(col, (0.08 + 0.22 * highlight) * a))
-	ci.draw_colored_polygon(_scaled(outer, 1.0, Vector2(0, r * 0.09)), Color(0, 0, 0, 0.4 * a))
+	UIKit.poly(ci, _scaled(outer, 1.2), Color(col, (0.08 + 0.22 * highlight) * a))
+	UIKit.poly(ci, _scaled(outer, 1.0, Vector2(0, r * 0.09)), Color(0, 0, 0, 0.4 * a))
 	if sym == 2:
 		_step(ci, outer, col, r, a, t)
 	else:
@@ -219,19 +219,19 @@ static func _shine(ci: CanvasItem, shape: PackedVector2Array, r: float, pos: flo
 	var w := r * 0.32
 	var band := PackedVector2Array([Vector2(x - w - r, -r * 1.3), Vector2(x + w - r, -r * 1.3), Vector2(x + w + r, r * 1.3), Vector2(x - w + r, r * 1.3)])
 	for piece in Geometry2D.intersect_polygons(shape, band):
-		ci.draw_colored_polygon(piece, Color(1, 1, 1, 0.38 * a))
+		UIKit.poly(ci, piece, Color(1, 1, 1, 0.38 * a))
 	var thin := PackedVector2Array([Vector2(x + w * 1.6 - r, -r * 1.3), Vector2(x + w * 2.0 - r, -r * 1.3), Vector2(x + w * 2.0 + r, r * 1.3), Vector2(x + w * 1.6 + r, r * 1.3)])
 	for piece in Geometry2D.intersect_polygons(shape, thin):
-		ci.draw_colored_polygon(piece, Color(1, 1, 1, 0.25 * a))
+		UIKit.poly(ci, piece, Color(1, 1, 1, 0.25 * a))
 
 
 static func _sparkle(ci: CanvasItem, p: Vector2, s: float, a: float) -> void:
 	if s < 1.5 or a <= 0.01:
 		return # too small to see (and a zero-size star can't be drawn)
 	var w := s * 0.18
-	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(w, 0), p + Vector2(0, s), p + Vector2(-w, 0)]), Color(1, 1, 1, a))
-	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-s * 0.7, 0), p + Vector2(0, w), p + Vector2(s * 0.7, 0), p + Vector2(0, -w)]), Color(1, 1, 1, a))
-	ci.draw_circle(p, s * 0.16, Color(1, 1, 1, a))
+	UIKit.poly(ci, PackedVector2Array([p + Vector2(0, -s), p + Vector2(w, 0), p + Vector2(0, s), p + Vector2(-w, 0)]), Color(1, 1, 1, a))
+	UIKit.poly(ci, PackedVector2Array([p + Vector2(-s * 0.7, 0), p + Vector2(0, w), p + Vector2(s * 0.7, 0), p + Vector2(0, -w)]), Color(1, 1, 1, a))
+	UIKit.disc(ci, p, s * 0.16, Color(1, 1, 1, a))
 
 
 ## Draws `sym` centred at `center` with radius `r`. `highlight` 0..1 brightens it for wins;
@@ -251,8 +251,8 @@ static func _volt_core(ci: CanvasItem, r: float, a: float, highlight: float, blu
 	var blue := Color("3b82ff")
 	var cyan := Color("8ff3ff")
 	for k in 4:
-		ci.draw_circle(Vector2.ZERO, r * (1.35 - k * 0.12), Color(blue, (0.05 + 0.06 * highlight) * a))
-	ci.draw_circle(Vector2(0, r * 0.08), r * 0.98, Color(0, 0, 0, 0.45 * a))
+		UIKit.disc(ci, Vector2.ZERO, r * (1.35 - k * 0.12), Color(blue, (0.05 + 0.06 * highlight) * a))
+	UIKit.disc(ci, Vector2(0, r * 0.08), r * 0.98, Color(0, 0, 0, 0.45 * a))
 	# dark glass sphere with a lit top
 	var sphere := _poly(32, r * 0.92)
 	var sc := PackedColorArray()
@@ -260,19 +260,19 @@ static func _volt_core(ci: CanvasItem, r: float, a: float, highlight: float, blu
 		var c := Color("0b1a3a").lerp(Color("2f5fd0"), clampf(0.5 + 0.6 * p.normalized().dot(LIGHT), 0.0, 1.0))
 		c.a = a
 		sc.append(c)
-	ci.draw_polygon(sphere, sc)
+	UIKit.poly_colors(ci, sphere, sc)
 	# energy core
-	ci.draw_circle(Vector2.ZERO, r * 0.58, Color(cyan, 0.35 * a))
-	ci.draw_circle(Vector2.ZERO, r * 0.44, Color(0.85, 0.97, 1.0, 0.95 * a))
+	UIKit.disc(ci, Vector2.ZERO, r * 0.58, Color(cyan, 0.35 * a))
+	UIKit.disc(ci, Vector2.ZERO, r * 0.44, Color(0.85, 0.97, 1.0, 0.95 * a))
 	# orbiting arcs
 	for k in 3:
 		var start := t * (2.4 + k * 0.7) + k * TAU / 3.0
 		ci.draw_arc(Vector2.ZERO, r * (0.74 + k * 0.06), start, start + 1.6, 18, Color(cyan, 0.9 * a), maxf(2.0, r * 0.06), true)
 	ci.draw_arc(Vector2.ZERO, r * 0.92, 0, TAU, 48, Color(cyan.lightened(0.3), 0.85 * a), maxf(1.5, r * 0.045), true)
 	var bolt := bolt_points(r * 0.42)
-	ci.draw_colored_polygon(_scaled(bolt, 1.0, Vector2(0, r * 0.03)), Color(0.2, 0.1, 0.0, 0.5 * a))
-	ci.draw_colored_polygon(bolt, Color("ffc83d", a))
-	ci.draw_colored_polygon(bolt_points(r * 0.22, Vector2(0, -r * 0.04)), Color(1, 1, 1, 0.7 * a))
+	UIKit.poly(ci, _scaled(bolt, 1.0, Vector2(0, r * 0.03)), Color(0.2, 0.1, 0.0, 0.5 * a))
+	UIKit.poly(ci, bolt, Color("ffc83d", a))
+	UIKit.poly(ci, bolt_points(r * 0.22, Vector2(0, -r * 0.04)), Color(1, 1, 1, 0.7 * a))
 	_shine(ci, sphere, r, shine, a)
 	_sparkle(ci, LIGHT * r * 0.6, r * 0.18 * (0.7 + 0.3 * sin(t * 3.7)), 0.9 * a)
 	if not blurred:

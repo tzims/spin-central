@@ -45,7 +45,7 @@ static func _rrect(ci: CanvasItem, rect: Rect2, col: Color, radius: float, borde
 
 static func _glow(ci: CanvasItem, p: Vector2, r: float, col: Color, a: float) -> void:
 	for k in 4:
-		ci.draw_circle(p, r * (1.0 + k * 0.22), Color(col, a * (0.22 - k * 0.045)))
+		UIKit.disc(ci, p, r * (1.0 + k * 0.22), Color(col, a * (0.22 - k * 0.045)))
 
 
 ## Bold display text with a two-layer outline, centred on `center`.
@@ -109,7 +109,7 @@ static func _tube(ci: CanvasItem, p0: Vector2, p1: Vector2, w: float, dark: Colo
 	if n.dot(SymbolArt.LIGHT) < 0.0:
 		n = -n
 	ci.draw_line(p0, p1, Color(dark, a), w, true)
-	ci.draw_circle(p0, w * 0.5, Color(dark, a))
+	UIKit.disc(ci, p0, w * 0.5, Color(dark, a))
 	ci.draw_line(p0 + n * w * 0.08, p1 + n * w * 0.08, Color(mid, a), w * 0.7, true)
 	ci.draw_line(p0 + n * w * 0.2, p1 + n * w * 0.2, Color(light, a), w * 0.28, true)
 	ci.draw_line(p0 + n * w * 0.3, p1 + n * w * 0.3, Color(1, 1, 1, 0.35 * a), w * 0.08, true)
@@ -138,7 +138,7 @@ static func _pickaxe(ci: CanvasItem, r: float, a: float, hl: float, t: float) ->
 		var c0 := h0.lerp(h1, u0)
 		var c1 := h0.lerp(h1, u0 + 0.05)
 		var band := PackedVector2Array([c0 + side * r * 0.1, c1 + side * r * 0.1 + d * r * 0.02, c1 - side * r * 0.1, c0 - side * r * 0.1 - d * r * 0.02])
-		ci.draw_colored_polygon(band, Color("3b2414" if k % 2 == 0 else "5c3820", a))
+		UIKit.poly(ci, band, Color("3b2414" if k % 2 == 0 else "5c3820", a))
 		ci.draw_line(c0 + side * r * 0.09, c0 - side * r * 0.04, Color("8a5a36", 0.7 * a), maxf(1.0, r * 0.015), true)
 	# the steel head, built along its own curved axis across the handle
 	var ey := (h0 - h1).normalized()
@@ -164,8 +164,8 @@ static func _pickaxe(ci: CanvasItem, r: float, a: float, hl: float, t: float) ->
 		poly.append(bot[k])
 		cols.append(Color("323a43", a))
 	var shadow := SymbolArt._scaled(poly, 1.0, Vector2(r * 0.05, r * 0.07))
-	ci.draw_colored_polygon(shadow, Color(0, 0, 0, 0.35 * a))
-	ci.draw_polygon(poly, cols)
+	UIKit.poly(ci, shadow, Color(0, 0, 0, 0.35 * a))
+	UIKit.poly_colors(ci, poly, cols)
 	# polished band, sharpened bevels and a dark outline
 	ci.draw_polyline(mid, Color(1, 1, 1, 0.5 * a), r * 0.05, true)
 	ci.draw_polyline(top, Color(1, 1, 1, 0.75 * a), maxf(1.2, r * 0.018), true)
@@ -178,10 +178,10 @@ static func _pickaxe(ci: CanvasItem, r: float, a: float, hl: float, t: float) ->
 	# socket collar where the handle passes through, with a wedge
 	var sc := h1
 	var sock := PackedVector2Array([sc - ex * r * 0.13 - ey * r * 0.17, sc + ex * r * 0.13 - ey * r * 0.17, sc + ex * r * 0.13 + ey * r * 0.17, sc - ex * r * 0.13 + ey * r * 0.17])
-	ci.draw_polygon(sock, PackedColorArray([Color("c3ccd6", a), Color("8b96a2", a), Color("2e353d", a), Color("4a535d", a)]))
+	UIKit.poly_colors(ci, sock, PackedColorArray([Color("c3ccd6", a), Color("8b96a2", a), Color("2e353d", a), Color("4a535d", a)]))
 	ci.draw_polyline(PackedVector2Array([sock[0], sock[1], sock[2], sock[3], sock[0]]), Color("15191e", 0.8 * a), maxf(1.0, r * 0.02), true)
 	ci.draw_line(sc - ey * r * 0.17 - ex * r * 0.03, sc - ey * r * 0.17 + ex * r * 0.03, Color("7a4a24", a), r * 0.05, true)
-	ci.draw_circle(sc + ey * r * 0.06, r * 0.035, Color("dfe6ee", a))
+	UIKit.disc(ci, sc + ey * r * 0.06, r * 0.035, Color("dfe6ee", a))
 	# a glint running along the blade
 	var gx := fposmod(t * 0.45, 1.7) - 0.35
 	if gx >= 0.0 and gx <= 1.0:
@@ -204,8 +204,8 @@ static func _lantern(ci: CanvasItem, r: float, a: float, hl: float, t: float) ->
 		var ang := TAU * k / 16.0
 		var rad := r * 0.17 * (1.0 + 0.35 * maxf(0.0, -sin(ang)))
 		fl.append(Vector2(cos(ang) * rad * 0.8, sin(ang) * rad + r * 0.1 - r * 0.14 * pow(maxf(0.0, -sin(ang)), 4.0) * flick))
-	ci.draw_colored_polygon(fl, Color("ff9a2e", a))
-	ci.draw_colored_polygon(SymbolArt._scaled(fl, 0.55, Vector2(0, r * 0.05)), Color("fff2b0", a))
+	UIKit.poly(ci, fl, Color("ff9a2e", a))
+	UIKit.poly(ci, SymbolArt._scaled(fl, 0.55, Vector2(0, r * 0.05)), Color("fff2b0", a))
 	# frame bars
 	for x in [-r * 0.34, 0.0, r * 0.34]:
 		ci.draw_line(Vector2(x, -r * 0.44), Vector2(x, r * 0.6), Color("3a3634", a), maxf(2.0, r * 0.05), true)
@@ -222,10 +222,10 @@ static func _nugget(ci: CanvasItem, c: Vector2, s: float, sd: float, a: float) -
 		pts.append(p)
 		var lit := clampf(0.5 + 0.75 * (p - c).normalized().dot(SymbolArt.LIGHT), 0.0, 1.0)
 		cols.append(Color(Color("7a4b06").lerp(Color("ffd84a"), lit), a))
-	ci.draw_colored_polygon(SymbolArt._scaled(pts, 1.0, Vector2(s * 0.1, s * 0.16)), Color(0, 0, 0, 0.4 * a))
-	ci.draw_polygon(pts, cols)
-	ci.draw_colored_polygon(SymbolArt._scaled(pts, 0.5, c * 0.5 + Vector2(-s * 0.18, -s * 0.2)), Color(Color("ffe98a"), 0.55 * a))
-	ci.draw_circle(c + Vector2(-s * 0.32, -s * 0.34), s * 0.16, Color(1, 1, 1, 0.85 * a))
+	UIKit.poly(ci, SymbolArt._scaled(pts, 1.0, Vector2(s * 0.1, s * 0.16)), Color(0, 0, 0, 0.4 * a))
+	UIKit.poly_colors(ci, pts, cols)
+	UIKit.poly(ci, SymbolArt._scaled(pts, 0.5, c * 0.5 + Vector2(-s * 0.18, -s * 0.2)), Color(Color("ffe98a"), 0.55 * a))
+	UIKit.disc(ci, c + Vector2(-s * 0.32, -s * 0.34), s * 0.16, Color(1, 1, 1, 0.85 * a))
 	var rim := pts.duplicate()
 	rim.append(pts[0])
 	ci.draw_polyline(rim, Color("5a3504", 0.7 * a), maxf(1.0, s * 0.08), true)
@@ -250,13 +250,13 @@ static func _cart(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> vo
 		SymbolArt._sparkle(ci, Vector2(-0.18 + k * 0.42, -0.42 + k * 0.1) * r, r * 0.22 * sin(u * PI), a)
 	# the tub: a riveted steel body, wider at the top, shaded like curved metal
 	var body := PackedVector2Array([Vector2(-r * 0.8, -r * 0.02), Vector2(r * 0.8, -r * 0.02), Vector2(r * 0.64, r * 0.56), Vector2(-r * 0.64, r * 0.56)])
-	ci.draw_colored_polygon(SymbolArt._scaled(body, 1.0, Vector2(r * 0.04, r * 0.06)), Color(0, 0, 0, 0.45 * a))
-	ci.draw_polygon(body, PackedColorArray([Color("8a939c", a), Color("5d666f", a), Color("2b3036", a), Color("3c434a", a)]))
+	UIKit.poly(ci, SymbolArt._scaled(body, 1.0, Vector2(r * 0.04, r * 0.06)), Color(0, 0, 0, 0.45 * a))
+	UIKit.poly_colors(ci, body, PackedColorArray([Color("8a939c", a), Color("5d666f", a), Color("2b3036", a), Color("3c434a", a)]))
 	# a curved sheen down the middle panel and rust stains
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(-r * 0.5, r * 0.02), Vector2(-r * 0.3, r * 0.02), Vector2(-r * 0.22, r * 0.52), Vector2(-r * 0.4, r * 0.52)]), Color(1, 1, 1, 0.12 * a))
+	UIKit.poly(ci, PackedVector2Array([Vector2(-r * 0.5, r * 0.02), Vector2(-r * 0.3, r * 0.02), Vector2(-r * 0.22, r * 0.52), Vector2(-r * 0.4, r * 0.52)]), Color(1, 1, 1, 0.12 * a))
 	for k in 5:
 		var p := Vector2(lerpf(-0.5, 0.5, _h(k * 3.1)), lerpf(0.12, 0.48, _h(k * 5.7))) * r
-		ci.draw_circle(p, r * (0.03 + 0.04 * _h(k * 9.3)), Color("6b3a1c", 0.45 * a))
+		UIKit.disc(ci, p, r * (0.03 + 0.04 * _h(k * 9.3)), Color("6b3a1c", 0.45 * a))
 	# iron straps with rivets
 	for x in [-0.36, 0.36]:
 		var top := Vector2(x * r * 1.08, -r * 0.02)
@@ -265,8 +265,8 @@ static func _cart(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> vo
 		ci.draw_line(top + Vector2(-r * 0.02, 0), bot + Vector2(-r * 0.02, 0), Color("6e7780", a), r * 0.03, true)
 		for k in 3:
 			var p := top.lerp(bot, 0.2 + k * 0.3)
-			ci.draw_circle(p, r * 0.035, Color("1a1d21", a))
-			ci.draw_circle(p + Vector2(-r * 0.01, -r * 0.01), r * 0.018, Color("c4ccd4", a))
+			UIKit.disc(ci, p, r * 0.035, Color("1a1d21", a))
+			UIKit.disc(ci, p + Vector2(-r * 0.01, -r * 0.01), r * 0.018, Color("c4ccd4", a))
 	# rolled top lip
 	ci.draw_line(Vector2(-r * 0.84, -r * 0.02), Vector2(r * 0.84, -r * 0.02), Color("23282d", a), r * 0.11, true)
 	ci.draw_line(Vector2(-r * 0.84, -r * 0.045), Vector2(r * 0.84, -r * 0.045), Color("b8c1ca", a), r * 0.035, true)
@@ -275,13 +275,13 @@ static func _cart(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> vo
 	for x in [-0.4, 0.4]:
 		var c := Vector2(x * r, r * 0.64)
 		var wr := r * 0.17
-		ci.draw_circle(c, wr, Color("1d2125", a))
+		UIKit.disc(ci, c, wr, Color("1d2125", a))
 		ci.draw_arc(c, wr * 0.86, 0, TAU, 24, Color("7c858e", a), wr * 0.2, true)
 		ci.draw_arc(c, wr * 0.86, PI * 1.05, PI * 1.6, 10, Color("d0d7de", a), wr * 0.1, true)
 		for k in 4:
 			var ang := t * 1.2 + k * TAU / 4.0
 			ci.draw_line(c, c + Vector2(cos(ang), sin(ang)) * wr * 0.75, Color("5d666f", a), maxf(1.0, wr * 0.14), true)
-		ci.draw_circle(c, wr * 0.24, Color("aab3bc", a))
+		UIKit.disc(ci, c, wr * 0.24, Color("aab3bc", a))
 
 
 ## One tongue of flame: hot at its root, fading red at the tip, swaying.
@@ -312,7 +312,7 @@ static func _tongue(ci: CanvasItem, base: Vector2, w: float, h: float, sway: flo
 	for k in range(right.size() - 1, 0, -1):
 		pts.append(right[k])
 		cols.append(lc[k])
-	ci.draw_polygon(pts, cols)
+	UIKit.poly_colors(ci, pts, cols)
 
 
 ## Ember: a fire burning on glowing coals. Tongues of flame flicker and lean, sparks fly up.
@@ -322,7 +322,7 @@ static func _ember(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> v
 	var base := Vector2(0, r * 0.56)
 	# glow on the ground under the fire
 
-	ci.draw_circle(base + Vector2(0, r * 0.12), r * 0.55, Color(Color("ff7a1a"), 0.16 * a))
+	UIKit.disc(ci, base + Vector2(0, r * 0.12), r * 0.55, Color(Color("ff7a1a"), 0.16 * a))
 	# outer red tongues, then orange, then the yellow-white heart
 	var layers := [
 		[Color("ff5a12"), Color("8a0f04"), 1.0, [-0.34, 0.0, 0.3, -0.16, 0.16]],
@@ -339,7 +339,7 @@ static func _ember(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> v
 			var w := r * float(L[2]) * 0.74
 			_tongue(ci, base + Vector2(x * r, 0), w, hgt, r * 0.22 * sin(t * 2.6 + ph) - x * r * 0.4, L[0], L[1], a)
 	# a blue root where it's hottest
-	ci.draw_colored_polygon(SymbolArt._poly(14, r * 0.14, 0.0, base + Vector2(0, -r * 0.02), Vector2(1.8, 0.6)), Color(Color("8fd4ff"), 0.45 * a))
+	UIKit.poly(ci, SymbolArt._poly(14, r * 0.14, 0.0, base + Vector2(0, -r * 0.02), Vector2(1.8, 0.6)), Color(Color("8fd4ff"), 0.45 * a))
 	# glowing coals
 	var coals := [[-0.4, 0.64, 0.17], [-0.1, 0.7, 0.19], [0.22, 0.66, 0.18], [0.48, 0.72, 0.14], [-0.62, 0.74, 0.12], [0.06, 0.78, 0.13]]
 	for k in coals.size():
@@ -347,15 +347,15 @@ static func _ember(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> v
 		var c := Vector2(cd[0], cd[1]) * r
 		var s: float = cd[2] * r
 		var rock := SymbolArt._poly(7, s, k * 0.9, c, Vector2(1.25, 0.8))
-		ci.draw_colored_polygon(rock, Color("1d1310", a))
+		UIKit.poly(ci, rock, Color("1d1310", a))
 		var heat := 0.55 + 0.45 * sin(t * 2.2 + k * 1.3)
-		ci.draw_colored_polygon(SymbolArt._scaled(rock, 0.62, c * 0.38 + Vector2(0, -s * 0.15)), Color(Color("ff5a12").lerp(Color("ffc44a"), heat * 0.5), (0.55 + 0.4 * heat) * a))
+		UIKit.poly(ci, SymbolArt._scaled(rock, 0.62, c * 0.38 + Vector2(0, -s * 0.15)), Color(Color("ff5a12").lerp(Color("ffc44a"), heat * 0.5), (0.55 + 0.4 * heat) * a))
 		ci.draw_line(c + Vector2(-s * 0.5, -s * 0.1), c + Vector2(s * 0.3, s * 0.15), Color(Color("ffd06a"), 0.6 * heat * a), maxf(1.0, s * 0.12), true)
 	# sparks drifting up out of the fire
 	for k in 5:
 		var u := fposmod(t * 0.55 + k * 0.21, 1.0)
 		var p := Vector2(sin(k * 2.3 + t * 1.5) * r * 0.35 + (u * u) * r * 0.2 * sin(k * 4.0), lerpf(-r * 0.2, -r * 1.0, u))
-		ci.draw_circle(p, r * 0.035 * (1.0 - u) + 0.8, Color(Color("ffd06a"), (1.0 - u) * a))
+		UIKit.disc(ci, p, r * 0.035 * (1.0 - u) + 0.8, Color(Color("ffd06a"), (1.0 - u) * a))
 
 
 ## Gold ore: a chunk of speckled granite split by seams of gold, with nuggets bulging out.
@@ -364,8 +364,8 @@ static func _ore(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> voi
 	var rock := PackedVector2Array()
 	for p in [Vector2(-0.76, 0.12), Vector2(-0.6, -0.36), Vector2(-0.22, -0.66), Vector2(0.24, -0.62), Vector2(0.62, -0.3), Vector2(0.78, 0.14), Vector2(0.5, 0.56), Vector2(-0.02, 0.66), Vector2(-0.5, 0.52)]:
 		rock.append(p * r)
-	ci.draw_colored_polygon(SymbolArt._scaled(rock, 1.02, Vector2(r * 0.05, r * 0.09)), Color(0, 0, 0, 0.5 * a))
-	ci.draw_colored_polygon(rock, Color("3a3438", a))
+	UIKit.poly(ci, SymbolArt._scaled(rock, 1.02, Vector2(r * 0.05, r * 0.09)), Color(0, 0, 0, 0.5 * a))
+	UIKit.poly(ci, rock, Color("3a3438", a))
 	# facets, each shaded by the way it faces the light
 	var ridge := Vector2(-0.1, -0.16) * r
 	for k in rock.size():
@@ -373,7 +373,7 @@ static func _ore(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> voi
 		var p1 := rock[(k + 1) % rock.size()]
 		var lit := ((p0 + p1) / 2.0).normalized().dot(SymbolArt.LIGHT)
 		var col := Color("2a2529").lerp(Color("8a8088"), clampf(0.45 + lit * 0.55, 0.0, 1.0))
-		ci.draw_polygon(PackedVector2Array([ridge, p0, p1]), PackedColorArray([Color(col.lightened(0.12), a), Color(col, a), Color(col.darkened(0.15), a)]))
+		UIKit.poly_colors(ci, PackedVector2Array([ridge, p0, p1]), PackedColorArray([Color(col.lightened(0.12), a), Color(col, a), Color(col.darkened(0.15), a)]))
 		ci.draw_line(ridge, p0, Color(1, 1, 1, 0.08 * a), maxf(1.0, r * 0.018), true)
 	# granite speckle and tiny quartz glints
 	for k in 46:
@@ -382,7 +382,7 @@ static func _ore(ci: CanvasItem, r: float, a: float, hl: float, t: float) -> voi
 			continue
 		var s := r * (0.012 + 0.022 * _h(k * 4.13))
 		var kind := _h(k * 6.07)
-		ci.draw_circle(p, s, Color(1, 1, 1, 0.28 * a) if kind > 0.75 else Color(0, 0, 0, 0.3 * a))
+		UIKit.disc(ci, p, s, Color(1, 1, 1, 0.28 * a) if kind > 0.75 else Color(0, 0, 0, 0.3 * a))
 	var rim := rock.duplicate()
 	rim.append(rock[0])
 	ci.draw_polyline(rim, Color("141114", 0.8 * a), maxf(1.2, r * 0.025), true)
@@ -419,10 +419,10 @@ static func _wild(ci: CanvasItem, r: float, a: float, hl: float, blurred: bool, 
 	var dc := PackedColorArray()
 	for p in disc:
 		dc.append(Color(Color("3d1208").lerp(Color("0f0605"), clampf(0.45 + p.y / r * 0.6, 0.0, 1.0)), a))
-	ci.draw_polygon(disc, dc)
+	UIKit.poly_colors(ci, disc, dc)
 	# sky lit by the eruption
-	ci.draw_circle(Vector2(0, -r * 0.3), r * 0.5, Color(LAVA, (0.18 + 0.12 * pulse) * a))
-	ci.draw_circle(Vector2(0, -r * 0.24), r * 0.28, Color(LAVA_HOT, (0.12 + 0.1 * pulse) * a))
+	UIKit.disc(ci, Vector2(0, -r * 0.3), r * 0.5, Color(LAVA, (0.18 + 0.12 * pulse) * a))
+	UIKit.disc(ci, Vector2(0, -r * 0.24), r * 0.28, Color(LAVA_HOT, (0.12 + 0.1 * pulse) * a))
 	var crater := Vector2(0, -r * 0.2)
 	# eruption plume: three flame layers bursting from the crater
 	for L in [[1.0, Color("d42a10")], [0.72, Color("ff8a1a")], [0.46, Color("ffe07a")], [0.24, Color("fff8d8")]]:
@@ -434,13 +434,13 @@ static func _wild(ci: CanvasItem, r: float, a: float, hl: float, blurred: bool, 
 			var wob := 1.0 + 0.16 * sin(t * 10.0 + j * 2.3) * up
 			var rad := r * 0.24 * k * wob
 			pts.append(crater + Vector2(cos(ang) * rad * 1.1, sin(ang) * rad * 0.55 - r * 0.62 * k * pow(up, 2.2)))
-		ci.draw_colored_polygon(pts, Color(L[1], a))
+		UIKit.poly(ci, pts, Color(L[1], a))
 	# flying lava bombs
 	for k in 6:
 		var u := fposmod(t * 0.9 + k * 0.17, 1.0)
 		var dir := (k - 2.5) * 0.17
 		var p := crater + Vector2(dir * r * 1.5 * u, -r * 0.95 * (u * 2.0 - u * u * 1.6))
-		ci.draw_circle(p, r * 0.05 * (1.1 - u * 0.6), Color(LAVA_HOT.lerp(LAVA, u), a * (1.0 - u * 0.7)))
+		UIKit.disc(ci, p, r * 0.05 * (1.1 - u * 0.6), Color(LAVA_HOT.lerp(LAVA, u), a * (1.0 - u * 0.7)))
 	# the cone, lit from the left
 	var cone := PackedVector2Array([Vector2(-0.74, 0.44), Vector2(-0.4, 0.06), Vector2(-0.2, -0.2), Vector2(-0.08, -0.15), Vector2(0.08, -0.17), Vector2(0.2, -0.21), Vector2(0.42, 0.08), Vector2(0.74, 0.44), Vector2(0, 0.5)])
 	for k in cone.size():
@@ -448,7 +448,7 @@ static func _wild(ci: CanvasItem, r: float, a: float, hl: float, blurred: bool, 
 	var cc := PackedColorArray()
 	for p in cone:
 		cc.append(Color(Color("5c3224").lerp(Color("1c0d09"), clampf(0.5 + p.x / r * 0.8, 0.0, 1.0)), a))
-	ci.draw_polygon(cone, cc)
+	UIKit.poly_colors(ci, cone, cc)
 	# ridges
 	ci.draw_polyline(PackedVector2Array([Vector2(-0.2, -0.2) * r, Vector2(-0.3, 0.06) * r, Vector2(-0.52, 0.42) * r]), Color(1, 0.8, 0.6, 0.12 * a), maxf(1.5, r * 0.03), true)
 	# glowing crater lip
@@ -470,7 +470,7 @@ static func _wild(ci: CanvasItem, r: float, a: float, hl: float, blurred: bool, 
 		ci.draw_polyline(pl, Color(LAVA_HOT, 0.85 * a), maxf(1.0, r * 0.025), true)
 		for j in 2:
 			var u := fposmod(t * 0.55 + k * 0.29 + j * 0.5, 1.0)
-			ci.draw_circle(along(pl, u), maxf(1.5, r * 0.045), Color(Color("fff4c0"), a * sin(u * PI)))
+			UIKit.disc(ci, along(pl, u), maxf(1.5, r * 0.045), Color(Color("fff4c0"), a * sin(u * PI)))
 	# medallion rims
 	ci.draw_arc(Vector2.ZERO, r * 0.86, 0, TAU, 56, Color(Color("ff9a3a"), a), maxf(2.0, r * 0.06), true)
 	ci.draw_arc(Vector2.ZERO, r * 0.93, 0, TAU, 56, Color(LAVA_HOT, (0.35 + 0.35 * pulse) * a), maxf(1.5, r * 0.03), true)
@@ -504,7 +504,7 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 	var door := outer.grow(-r * 0.1)
 	ci.draw_style_box(UIKit.box(Color(base, a), int(r * 0.13), Color(dark.darkened(0.3), a), int(maxf(1.0, r * 0.03))), door)
 	var inner := door.grow(-r * 0.08)
-	ci.draw_polygon(PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]), PackedColorArray([Color(1, 1, 1, 0.26 * a), Color(1, 1, 1, 0.1 * a), Color(0, 0, 0, 0.3 * a), Color(0, 0, 0, 0.12 * a)]))
+	UIKit.poly_colors(ci, PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]), PackedColorArray([Color(1, 1, 1, 0.26 * a), Color(1, 1, 1, 0.1 * a), Color(0, 0, 0, 0.3 * a), Color(0, 0, 0, 0.12 * a)]))
 	# tier finish
 	match tier:
 		1: # stone: cracked
@@ -514,7 +514,7 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 			for y in [-0.5, 0.26]:
 				ci.draw_rect(Rect2(inner.position.x, y * r, inner.size.x, r * 0.1), Color(dark, 0.55 * a))
 				for x in [-0.5, -0.2, 0.2, 0.5]:
-					ci.draw_circle(Vector2(x * r, (y + 0.05) * r), r * 0.03, Color(light, a))
+					UIKit.disc(ci, Vector2(x * r, (y + 0.05) * r), r * 0.03, Color(light, a))
 		3: # gold: a shine sweeping across
 			var s := fposmod(t * 0.45, 2.4) - 0.7
 			var x0 := clampf(s, -0.62, 0.62) * r
@@ -522,24 +522,24 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 			var x2 := clampf(s + 0.06, -0.62, 0.62) * r
 			var x3 := clampf(s - 0.16, -0.62, 0.62) * r
 			if x1 > x0 or x2 > x3:
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(x0, inner.position.y), Vector2(x1, inner.position.y), Vector2(x2, inner.end.y), Vector2(x3, inner.end.y)]), Color(1, 1, 1, 0.28 * a))
+				UIKit.poly(ci, PackedVector2Array([Vector2(x0, inner.position.y), Vector2(x1, inner.position.y), Vector2(x2, inner.end.y), Vector2(x3, inner.end.y)]), Color(1, 1, 1, 0.28 * a))
 		4: # crown: jewel studs
 			for p in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.3), Vector2(0.5, 0.3)]:
-				ci.draw_circle(p * r, r * 0.06, Color(Color("ff4d8a"), a))
-				ci.draw_circle(p * r + Vector2(-r * 0.02, -r * 0.02), r * 0.022, Color(1, 1, 1, 0.8 * a))
+				UIKit.disc(ci, p * r, r * 0.06, Color(Color("ff4d8a"), a))
+				UIKit.disc(ci, p * r + Vector2(-r * 0.02, -r * 0.02), r * 0.022, Color(1, 1, 1, 0.8 * a))
 	# hinges (left) and locking bolts (right)
 	for y in [-0.5, 0.14]:
 		var h := Rect2(outer.position.x - r * 0.02, y * r, r * 0.17, r * 0.22)
 		_rrect(ci, h, Color(dark.darkened(0.2), a), r * 0.04, Color(light, 0.7 * a), 1.0)
-		ci.draw_circle(h.get_center(), r * 0.035, Color(shine, a))
+		UIKit.disc(ci, h.get_center(), r * 0.035, Color(shine, a))
 	for y in [-0.42, -0.12, 0.18]:
 		_rrect(ci, Rect2(outer.end.x - r * 0.12, y * r, r * 0.14, r * 0.09), Color(light.darkened(0.1), a), r * 0.03, Color(dark, a), 1.0)
 	# rivet ring
 	for k in 12:
 		var u := float(k) / 12.0
 		var p := Vector2(cos(u * TAU), sin(u * TAU)) * Vector2(r * 0.58, r * 0.54) + Vector2(0, -r * 0.1)
-		ci.draw_circle(p, r * 0.04, Color(dark.darkened(0.2), a))
-		ci.draw_circle(p + Vector2(-r * 0.012, -r * 0.012), r * 0.022, Color(shine, 0.9 * a))
+		UIKit.disc(ci, p, r * 0.04, Color(dark.darkened(0.2), a))
+		UIKit.disc(ci, p + Vector2(-r * 0.012, -r * 0.012), r * 0.022, Color(shine, 0.9 * a))
 	# spoked handle behind the dial, turning slowly
 	var dc := Vector2(0, -r * 0.1)
 	for k in 3:
@@ -547,10 +547,10 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 		var tip := dc + Vector2(cos(ang), sin(ang)) * r * 0.44
 		ci.draw_line(dc, tip, Color(dark.darkened(0.2), a), maxf(3.0, r * 0.09), true)
 		ci.draw_line(dc, tip, Color(light, a), maxf(1.5, r * 0.035), true)
-		ci.draw_circle(tip, r * 0.075, Color(light, a))
-		ci.draw_circle(tip + Vector2(-r * 0.02, -r * 0.02), r * 0.03, Color(shine, a))
+		UIKit.disc(ci, tip, r * 0.075, Color(light, a))
+		UIKit.disc(ci, tip + Vector2(-r * 0.02, -r * 0.02), r * 0.03, Color(shine, a))
 	# combination dial with ticks
-	ci.draw_circle(dc, r * 0.3, Color(dark, a))
+	UIKit.disc(ci, dc, r * 0.3, Color(dark, a))
 	ci.draw_arc(dc, r * 0.3, 0, TAU, 40, Color(light, a), maxf(2.0, r * 0.04), true)
 	for k in 24:
 		var ang := -t * 0.3 + k * TAU / 24.0
@@ -558,8 +558,8 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 		ci.draw_line(dc + d * r * (0.2 if k % 3 == 0 else 0.23), dc + d * r * 0.27, Color(shine, 0.8 * a), maxf(1.0, r * 0.018), true)
 	for k in 4:
 		var rr := r * (0.17 - k * 0.035)
-		ci.draw_circle(dc + Vector2(-k, -k) * r * 0.008, rr, Color(base.lerp(shine, k * 0.25), a))
-	ci.draw_circle(dc + Vector2(0, -r * 0.13), r * 0.025, Color(Color("ff4d2a") if tier < 4 else Color("ffe14a"), a))
+		UIKit.disc(ci, dc + Vector2(-k, -k) * r * 0.008, rr, Color(base.lerp(shine, k * 0.25), a))
+	UIKit.disc(ci, dc + Vector2(0, -r * 0.13), r * 0.025, Color(Color("ff4d2a") if tier < 4 else Color("ffe14a"), a))
 	if tier == 4:
 		_crown(ci, Vector2(0, -r * 0.9), r * 0.42, a, t)
 	# prize plate
@@ -573,12 +573,12 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 
 static func _crown(ci: CanvasItem, p: Vector2, s: float, a: float, t: float) -> void:
 	var pts := PackedVector2Array([p + Vector2(-s, s * 0.35), p + Vector2(-s, -s * 0.3), p + Vector2(-s * 0.5, s * 0.05), p + Vector2(0, -s * 0.55), p + Vector2(s * 0.5, s * 0.05), p + Vector2(s, -s * 0.3), p + Vector2(s, s * 0.35)])
-	ci.draw_colored_polygon(pts, Color("ffcf3a", a))
+	UIKit.poly(ci, pts, Color("ffcf3a", a))
 	var rim := pts.duplicate()
 	rim.append(pts[0])
 	ci.draw_polyline(rim, Color("fff2b0", a), maxf(1.5, s * 0.08), true)
 	for q in [p + Vector2(-s, -s * 0.3), p + Vector2(0, -s * 0.55), p + Vector2(s, -s * 0.3)]:
-		ci.draw_circle(q, s * 0.12, Color("ff3d6a", a))
+		UIKit.disc(ci, q, s * 0.12, Color("ff3d6a", a))
 	SymbolArt._sparkle(ci, p + Vector2(0, -s * 0.55), s * 0.35 * maxf(0.0, sin(t * 3.0)), a)
 
 

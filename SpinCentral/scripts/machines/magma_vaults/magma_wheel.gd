@@ -232,16 +232,16 @@ func _draw() -> void:
 	var R := _radius()
 	# heat glow and rising embers
 	for k in 6:
-		draw_circle(c, R * (1.25 + k * 0.18), Color(MagmaArt.LAVA, 0.05 * a * (1.0 + 0.3 * sin(_t * 2.0))))
+		UIKit.disc(self, c, R * (1.25 + k * 0.18), Color(MagmaArt.LAVA, 0.05 * a * (1.0 + 0.3 * sin(_t * 2.0))))
 	for e in _embers:
 		var u := fposmod(e.y + _t * 0.08 * e.z, 1.0)
 		var p := Vector2(e.x * size.x + sin(_t + e.x * 9.0) * 14.0, size.y * (1.0 - u))
-		draw_circle(p, 3.0 * e.z * (1.0 - u * 0.5), Color(MagmaArt.LAVA_HOT, 0.6 * a * (1.0 - u)))
+		UIKit.disc(self, p, 3.0 * e.z * (1.0 - u * 0.5), Color(MagmaArt.LAVA_HOT, 0.6 * a * (1.0 - u)))
 	MagmaArt.outlined(self, "MAGMA WHEEL", c + Vector2(0, -R - 120.0 * _zoom), int(66 * _zoom), Color(Color("fff3b0"), a), Color(Color("3a0802"), a), Color(Color("ff6a12"), a), 12)
 	draw_string(UIKit.font(700), c + Vector2(-200, -R - 64.0 * _zoom), "Bigger slice, bigger chance", HORIZONTAL_ALIGNMENT_CENTER, 400, 20, Color(UIKit.TEXT_DIM, a))
 	# rim
-	draw_circle(c + Vector2(0, 10), R + 42.0, Color(0, 0, 0, 0.5 * a))
-	draw_circle(c, R + 40.0, Color(Color("2a1610"), a))
+	UIKit.disc(self, c + Vector2(0, 10), R + 42.0, Color(0, 0, 0, 0.5 * a))
+	UIKit.disc(self, c, R + 40.0, Color(Color("2a1610"), a))
 	draw_arc(c, R + 38.0, 0, TAU, 96, Color(Color("ffcf6a"), a), 4.0, true)
 	draw_arc(c, R + 4.0, 0, TAU, 96, Color(Color("7a4a14"), a), 8.0, true)
 	draw_arc(c, R + 9.0, 0, TAU, 96, Color(Color("ffcf6a"), 0.8 * a), 2.0, true)
@@ -260,11 +260,11 @@ func _draw() -> void:
 			var ang := lerpf(a0, a1, float(j) / steps)
 			pts.append(c + Vector2(cos(ang), sin(ang)) * R)
 			cols.append(Color(col.lightened(0.18), a))
-		draw_polygon(pts, cols)
+		UIKit.poly_colors(self, pts, cols)
 		if k == _segment and _won > 0.0:
 			var pulse := 0.5 + 0.5 * sin(_t * 10.0)
 			var glow := pts.duplicate()
-			draw_colored_polygon(glow, Color(1, 1, 1, 0.18 * pulse * _won * a))
+			UIKit.poly(self, glow, Color(1, 1, 1, 0.18 * pulse * _won * a))
 			var edge := pts.duplicate()
 			edge.append(c)
 			draw_polyline(edge, Color(Color("fff3b0"), _won * a), 5.0, true)
@@ -273,8 +273,8 @@ func _draw() -> void:
 		var ang: float = _rot + _fracs[k] * TAU - PI / 2.0
 		var d := Vector2(cos(ang), sin(ang))
 		draw_line(c + d * R * 0.24, c + d * R, Color(Color("ffcf6a"), 0.75 * a), 2.0, true)
-		draw_circle(c + d * (R - 8.0), 7.0, Color(Color("6a4410"), a))
-		draw_circle(c + d * (R - 8.0) + Vector2(-1.5, -1.5), 4.5, Color(Color("ffe9a8"), a))
+		UIKit.disc(self, c + d * (R - 8.0), 7.0, Color(Color("6a4410"), a))
+		UIKit.disc(self, c + d * (R - 8.0) + Vector2(-1.5, -1.5), 4.5, Color(Color("ffe9a8"), a))
 	# slice labels, reading outward along the radius
 	for k in n:
 		var mid: float = _rot + (_fracs[k] + _fracs[k + 1]) / 2.0 * TAU - PI / 2.0
@@ -313,11 +313,11 @@ func _draw() -> void:
 			lit = (k + int(_t * 4.0)) % 2 == 0
 		var bc := MagmaArt.LAVA_HOT if lit else Color("5a2a10")
 		if lit:
-			draw_circle(p, 13.0, Color(MagmaArt.LAVA_HOT, 0.22 * a))
-		draw_circle(p, 7.0, Color(bc, a))
-		draw_circle(p + Vector2(-2, -2), 2.5, Color(1, 1, 1, (0.9 if lit else 0.2) * a))
+			UIKit.disc(self, p, 13.0, Color(MagmaArt.LAVA_HOT, 0.22 * a))
+		UIKit.disc(self, p, 7.0, Color(bc, a))
+		UIKit.disc(self, p + Vector2(-2, -2), 2.5, Color(1, 1, 1, (0.9 if lit else 0.2) * a))
 	# hub with Ember
-	draw_circle(c, R * 0.24, Color(Color("1a0b07"), a))
+	UIKit.disc(self, c, R * 0.24, Color(Color("1a0b07"), a))
 	draw_arc(c, R * 0.24, 0, TAU, 48, Color(Color("ffcf6a"), a), 5.0, true)
 	MagmaArt.draw_symbol(self, MagmaMath.EMBER, c + Vector2(0, -R * 0.02), R * 0.17, 0.4, false, _t)
 	# pointer, flicked by each peg
@@ -328,13 +328,13 @@ func _draw() -> void:
 	var piv := Vector2(c.x, base_y)
 	for j in pts2.size():
 		pts2[j] = piv + (pts2[j] - piv).rotated(pr)
-	draw_colored_polygon(PackedVector2Array([pts2[0] + Vector2(0, 6), pts2[1] + Vector2(0, 6), pts2[2] + Vector2(0, 6)]), Color(0, 0, 0, 0.5 * a))
-	draw_polygon(pts2, PackedColorArray([Color(Color("fff3b0"), a), Color(Color("ff8a1a"), a), Color(Color("c0360c"), a)]))
+	UIKit.poly(self, PackedVector2Array([pts2[0] + Vector2(0, 6), pts2[1] + Vector2(0, 6), pts2[2] + Vector2(0, 6)]), Color(0, 0, 0, 0.5 * a))
+	UIKit.poly_colors(self, pts2, PackedColorArray([Color(Color("fff3b0"), a), Color(Color("ff8a1a"), a), Color(Color("c0360c"), a)]))
 	var outline := pts2.duplicate()
 	outline.append(pts2[0])
 	draw_polyline(outline, Color(Color("3a0802"), a), 3.0, true)
-	draw_circle(piv, 12.0, Color(Color("ffcf6a"), a))
-	draw_circle(piv, 6.0, Color(Color("7a4a14"), a))
+	UIKit.disc(self, piv, 12.0, Color(Color("ffcf6a"), a))
+	UIKit.disc(self, piv, 6.0, Color(Color("7a4a14"), a))
 	# prompt / result
 	var below := c + Vector2(0, R + 96.0)
 	if _state == "waiting":

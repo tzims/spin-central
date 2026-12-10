@@ -39,6 +39,7 @@ var bet_minus: IconButton
 var bet_plus: IconButton
 var spin_btn: SpinButton
 var auto_btn: Button
+var token_btn: TokenButton
 var mission_text: Label
 var mission_count: Label
 var mission_bar: MeterBar
@@ -190,6 +191,9 @@ func _build() -> void:
 	auto_btn.custom_minimum_size = Vector2(132, 64)
 	auto_btn.pressed.connect(_on_auto_pressed)
 	auto_box.add_child(auto_btn)
+	token_btn = TokenButton.new(MACHINE_ID)
+	token_btn.changed.connect(_on_tokens_changed)
+	auto_box.add_child(token_btn)
 	controls.add_child(auto_box)
 	v.add_child(controls)
 	v.add_child(UIKit.spacer(false, 18, true))
@@ -410,6 +414,17 @@ func _on_auto_pressed() -> void:
 		spin()
 
 
+## Token spins play at a bet no higher than Economy.TOKEN_MAX_BET_INDEX.
+func _on_tokens_changed() -> void:
+	if token_btn.active() and bet_index > Economy.TOKEN_MAX_BET_INDEX and not busy and not _in_free():
+		bet_index = Economy.TOKEN_MAX_BET_INDEX
+		_load_state_for_bet()
+		board.set_charges(state["charges"], false)
+		_sync_feature_bar()
+		_toast("Free-spin tokens play at bets up to %s" % UIKit.fmt_short(VoltMath.BETS[bet_index]))
+	_refresh()
+
+
 func _change_bet(delta: int) -> void:
 	if busy or _in_free():
 		Sfx.play("deny")
@@ -417,6 +432,10 @@ func _change_bet(delta: int) -> void:
 	var ni := bet_index + delta
 	if ni < 0 or ni >= VoltMath.BETS.size():
 		Sfx.play("deny")
+		return
+	if token_btn.active() and ni > Economy.TOKEN_MAX_BET_INDEX:
+		Sfx.play("deny")
+		_toast("Free-spin tokens play at bets up to %s" % UIKit.fmt_short(VoltMath.BETS[Economy.TOKEN_MAX_BET_INDEX]))
 		return
 	if ni > _max_bet_index():
 		Sfx.play("deny")
@@ -469,8 +488,11 @@ func spin() -> void:
 	if busy:
 		return
 	var free := _in_free()
+	var tok := not free and token_btn.active()
+	if tok and bet_index > Economy.TOKEN_MAX_BET_INDEX:
+		_on_tokens_changed()
 	var bet := current_bet()
-	if not free and not GameState.can_afford(bet):
+	if not free and not tok and not GameState.can_afford(bet):
 		auto_left = 0
 		_refresh()
 		_handle_cant_afford()
@@ -484,7 +506,7 @@ func spin() -> void:
 	_refresh()
 	board.start_spin()
 	var started := Time.get_ticks_msec()
-	var res := await GameState.spin(MACHINE_ID, bet_index, 0 if free else bet, debug_forced_grid)
+	var res := await GameState.spin(MACHINE_ID, bet_index, 0 if (free or tok) else bet, debug_forced_grid, 0, tok)
 	debug_forced_grid = []
 	if not res.get("ok", false):
 		await board.stop_on(board.current_grid(), true)
@@ -511,6 +533,7 @@ func spin() -> void:
 	GameState.reveal_coins()
 	_show_points_gain(int(res.get("points", 0)))
 	busy = false
+	token_btn.sync()
 	_refresh()
 	if _exit_after_spin:
 		_exit_after_spin = false
@@ -702,7 +725,7 @@ func _refresh() -> void:
 	var free := _shown_free() > 0
 	bet_value.text = UIKit.fmt_short(current_bet())
 	bet_minus.disabled = busy or free or bet_index == 0
-	bet_plus.disabled = busy or free or bet_index >= VoltMath.BETS.size() - 1
+	bet_plus.disabled = busy or free or bet_index >= VoltMath.BETS.size() - 1 or (token_btn.active() and bet_index >= Economy.TOKEN_MAX_BET_INDEX)
 	var ml := GameState.mastery(MACHINE_ID)
 	if ml >= Economy.MASTERY_SPINS.size():
 		mastery_label.text = "MASTERY %d  ·  MAX" % ml
@@ -721,8 +744,11 @@ func _refresh() -> void:
 		spin_btn.set_texts("FREE", "%d LEFT" % _shown_free(), UIKit.PINK)
 	elif auto_left > 0:
 		spin_btn.set_texts("STOP", "AUTO %d" % auto_left, UIKit.CYAN)
+	elif token_btn.active():
+		spin_btn.set_texts("FREE", "%d TOKENS" % GameState.tokens(MACHINE_ID), UIKit.MINT)
 	else:
 		spin_btn.set_texts("SPIN", UIKit.fmt(current_bet()), UIKit.PINK)
+	token_btn.disabled = free
 	auto_btn.text = "ON" if auto_left > 0 else "%d×" % AUTO_SPINS
 
 

@@ -32,9 +32,16 @@ func set_texts(t: String, sub: String, col: Color = UIKit.PINK) -> void:
 	queue_redraw()
 
 
+var _idle_acc := 0.0
+
+
+## The breathing glow and rim lights are slow, so 30 redraws a second look the same as 60.
 func _process(delta: float) -> void:
 	_t += delta
-	queue_redraw()
+	_idle_acc += delta
+	if _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+		_idle_acc = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -46,15 +53,15 @@ func _draw() -> void:
 	var outer: Color = th["edge"] if styled else accent
 	var inner: Color = th["light"] if styled else core
 	for k in 6:
-		draw_circle(c, r + 2.0 + k * 3.0, Color(outer, (0.07 + 0.06 * pulse) * (6 - k) / 6.0))
-	draw_circle(c, r, Color(th["body"], 1.0) if styled else Color("10141b"))
+		UIKit.disc(self, c, r + 2.0 + k * 3.0, Color(outer, (0.07 + 0.06 * pulse) * (6 - k) / 6.0))
+	UIKit.disc(self, c, r, Color(th["body"], 1.0) if styled else Color("10141b"))
 	var steps := 10
 	for k in steps:
 		var t := float(k) / steps
 		var col := outer.darkened(0.25).lerp(inner, t * 0.8) if styled else accent.lerp(core, t * 0.75)
 		if disabled:
 			col = col.lerp(Color("2a2f38"), 0.75)
-		draw_circle(c + Vector2(0, -r * 0.12 * t), (r - 10.0) * (1.0 - t * 0.45), col)
+		UIKit.disc(self, c + Vector2(0, -r * 0.12 * t), (r - 10.0) * (1.0 - t * 0.45), col)
 	if styled:
 		# a metal bezel in the style's colour, with lights chasing round it
 		draw_arc(c, r - 3.0, 0, TAU, 64, Color(outer, 0.95), 7.0, true)
@@ -65,13 +72,13 @@ func _draw() -> void:
 			var on := fposmod(k - _t * 6.0, 4.0) < 1.0
 			var lc: Color = MachineThemes.colors(theme_id, _t, k * 0.06)["light"]
 			var p := c + Vector2(cos(ang), sin(ang)) * (r - 3.0)
-			draw_circle(p, 5.0 if on else 3.0, Color(lc, 0.95 if on else 0.45))
+			UIKit.disc(self, p, 5.0 if on else 3.0, Color(lc, 0.95 if on else 0.45))
 			if on:
-				draw_circle(p, 9.0, Color(lc, 0.25))
+				UIKit.disc(self, p, 9.0, Color(lc, 0.25))
 	else:
 		draw_arc(c, r - 4.0, 0, TAU, 64, Color(1, 1, 1, 0.55), 3.0, true)
 	draw_set_transform(c + Vector2(0, -r * 0.42), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, r * 0.62, Color(1, 1, 1, 0.13))
+	UIKit.disc(self, Vector2.ZERO, r * 0.62, Color(1, 1, 1, 0.13))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var text_col := Color(1, 1, 1, 0.5 if disabled else 1.0)
 	# a soft dark shadow under the words keeps them readable on light styles

@@ -9,6 +9,12 @@ var legacy_path := "user://save.json"
 var allow_forced_grid := false
 var _profile := {}
 var _rng := RandomNumberGenerator.new()
+var _social: LocalSocial
+
+## Friends, gifts, clubs, chat and the Club Spinoff: offline these run against computer players.
+const SOCIAL := ["friends", "friend_request", "friend_respond", "friend_remove", "player_card", "gift_send", "gifts", "gift_open",
+	"clubs_browse", "clubs_top", "club_create", "club_join", "club_leave", "club_info", "club_update", "club_member", "club_request",
+	"club_invite", "my_invites", "club_chat", "club_chat_send", "club_report", "claim_spinoff"]
 
 
 func sign_in() -> Dictionary:
@@ -20,6 +26,7 @@ func sign_in() -> Dictionary:
 	elif FileAccess.file_exists(legacy_path):
 		src = JSON.parse_string(FileAccess.get_file_as_string(legacy_path)) # Stage 1 save
 	_profile = Economy.sanitize_profile(src, uid, now)
+	_social = LocalSocial.new(uid, _world_path())
 	return await call_action("profile", {})
 
 
@@ -28,7 +35,12 @@ func call_action(action: String, args: Dictionary) -> Dictionary:
 	var res: Dictionary
 	if action == "delete_account":
 		_profile = Economy.new_profile(uid, now)
+		_social.reset()
+		_social = LocalSocial.new(uid, _world_path())
 		res = {"ok": true}
+	elif action in SOCIAL:
+		Economy.refresh(_profile, uid, now)
+		res = _social.handle(action, args, _profile, now)
 	elif action == "purchase":
 		# Offline mode only accepts the test store's receipts ("mock:<product>:<id>").
 		var parts := String(args.get("jws", "")).split(":")
@@ -59,6 +71,8 @@ func call_action(action: String, args: Dictionary) -> Dictionary:
 		res = Economy.choose_name(_profile, String(args.get("name", "")), now)
 	else:
 		res = Economy.handle(action, _profile, args, uid, now, _rng, allow_forced_grid)
+		if action == "spin":
+			_social.after_spin(_profile, res, now)
 	_save()
 	res["profile"] = _profile.duplicate(true)
 	res["uid"] = uid
@@ -158,6 +172,11 @@ func _save() -> void:
 
 
 func delete_local_files() -> void:
-	for p in [path, legacy_path]:
+	for p in [path, legacy_path, _world_path()]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
+## The offline friends / clubs world sits next to the profile (one per test profile).
+func _world_path() -> String:
+	return path.replace("local_profile", "local_world")

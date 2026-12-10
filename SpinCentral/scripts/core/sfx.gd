@@ -40,10 +40,37 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
-	var t0 := Time.get_ticks_msec()
+	# Making the sounds takes about half a second, so it happens on a background thread while
+	# the app starts up instead of freezing the first screen. play() stays silent until it's done.
+	_build_started = Time.get_ticks_msec()
+	_build_task = WorkerThreadPool.add_task(_build_in_background, true, "sounds")
+
+
+var _sounds_ready := false
+var _build_started := 0
+var _build_task := -1
+
+
+## The app (or a test script) closing while the sounds are still being made waits for them first,
+## so the background thread never touches a freed node.
+func _exit_tree() -> void:
+	if _build_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_build_task)
+		_build_task = -1
+
+
+func _build_in_background() -> void:
 	_build()
+	_built.call_deferred()
+
+
+func _built() -> void:
+	if _build_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_build_task)
+		_build_task = -1
+	_sounds_ready = true
 	if OS.is_debug_build():
-		print("sounds built in %d ms" % (Time.get_ticks_msec() - t0))
+		print("sounds built in %d ms (in the background)" % (Time.get_ticks_msec() - _build_started))
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--export_sounds="): # test builds: save sounds as .wav to listen to
 				for k in ["coin0", "coin5", "coins", "coin_pile", "bigwin", "tease"]:
@@ -99,7 +126,7 @@ func _process(delta: float) -> void:
 
 
 func play(id: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
-	if not GameState.settings.get("sound", true) or not _streams.has(id):
+	if not _sounds_ready or not GameState.settings.get("sound", true) or not _streams.has(id):
 		return
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()

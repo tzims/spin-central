@@ -30,6 +30,8 @@ const LIST := [
 		"unlock_level": 10,
 		"playable": false,
 		"color": Color("5be0ff"),
+		"mastery": ["magma_vaults", 2],
+		"hints": ["Splitting wins", "Chain reactions", "Rainbow prisms"],
 	},
 	{
 		"id": "machine_4",
@@ -38,6 +40,8 @@ const LIST := [
 		"unlock_level": 15,
 		"playable": false,
 		"color": Color("2f7bff"),
+		"mastery": ["volt_grid", 4],
+		"hints": ["Orbs that grow", "Sticky multipliers", "A brand-new bonus"],
 	},
 	{
 		"id": "machine_5",
@@ -46,5 +50,33 @@ const LIST := [
 		"unlock_level": 20,
 		"playable": false,
 		"color": Color("ffcc4d"),
+		"mastery": ["magma_vaults", 4],
+		"hints": ["Star symbols", "Jackpot ladder", "A brand-new bonus"],
 	},
 ]
+
+
+static func find(id: String) -> Dictionary:
+	for m in LIST:
+		if m["id"] == id:
+			return m
+	return {}
+
+
+## What it takes to open a machine, with the player's progress on each:
+## [{"text", "have", "need", "done"}]. Every machine needs a player level; the ones still to come
+## also ask for mastery on an earlier machine, so they reward players who stick with one.
+## (Economy.MACHINE_LEVEL enforces the level; the server must also check the mastery when one of
+## these machines goes live.)
+static func requirements(m: Dictionary) -> Array:
+	var out := []
+	var lvl := int(m["unlock_level"])
+	out.append({"text": "Reach level %d" % lvl, "have": mini(GameState.level, lvl), "need": lvl, "done": GameState.level >= lvl})
+	if m.has("mastery"):
+		var mid: String = m["mastery"][0]
+		var need := int(m["mastery"][1])
+		var other := find(mid)
+		var spins_need: int = Economy.MASTERY_SPINS[need - 1]
+		var spins := GameState.machine_spins(mid)
+		out.append({"text": "Mastery %d on %s (%s spins)" % [need, String(other.get("name", mid)).capitalize(), UIKit.fmt(spins_need)], "have": mini(spins, spins_need), "need": spins_need, "done": GameState.mastery(mid) >= need})
+	return out

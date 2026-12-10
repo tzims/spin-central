@@ -9,6 +9,7 @@ var _lava: Array = []
 var _lava_t := 0.0
 var _next := 0.6
 var _clock := 0.0
+var _idle_acc := 0.0
 var _round := 0
 var _rng := RandomNumberGenerator.new()
 
@@ -58,7 +59,10 @@ func _process(delta: float) -> void:
 	if _next <= 0.0:
 		_next = 2.0
 		_roll()
-	queue_redraw()
+	_idle_acc += delta
+	if _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+		_idle_acc = 0.0
+		queue_redraw()
 
 
 func _cell_rect(i: int) -> Rect2:

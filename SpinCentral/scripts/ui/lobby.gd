@@ -7,6 +7,9 @@ signal machine_selected(id: String)
 
 var _daily_box: VBoxContainer
 var _missions_box: VBoxContainer
+var _social_box: VBoxContainer
+var _weekly_box: VBoxContainer
+var _weekly_timer_label: Label
 var _daily_timer_label: Label
 var _missions_timer_label: Label
 var _claiming := false
@@ -33,6 +36,8 @@ func _ready() -> void:
 	title.add_child(UIKit.glow(UIKit.label("CENTRAL", 84, UIKit.CYAN, 300), UIKit.CYAN, 12))
 	v.add_child(title)
 	v.add_child(UIKit.label("Original machines. Quick spins. No clutter.", 26, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER))
+	_social_box = VBoxContainer.new()
+	v.add_child(_social_box)
 
 	_daily_box = VBoxContainer.new()
 	v.add_child(_daily_box)
@@ -46,6 +51,8 @@ func _ready() -> void:
 	v.add_child(SocialView.lobby_card(self))
 	_missions_box = VBoxContainer.new()
 	v.add_child(_missions_box)
+	_weekly_box = VBoxContainer.new()
+	v.add_child(_weekly_box)
 
 	var more := VBoxContainer.new()
 	more.add_theme_constant_override("separation", 4)
@@ -85,16 +92,95 @@ func _tick() -> void:
 		_daily_timer_label.text = "Next reward in " + UIKit.fmt_duration(int(st["seconds_left"]))
 	if _missions_timer_label and is_instance_valid(_missions_timer_label):
 		_missions_timer_label.text = "New in " + UIKit.fmt_duration(int(st["seconds_left"]))
+	if _weekly_timer_label and is_instance_valid(_weekly_timer_label):
+		_weekly_timer_label.text = "New in " + UIKit.fmt_duration(_week_left())
 
 
 func _rebuild_today() -> void:
-	for box in [_daily_box, _missions_box]:
+	for box in [_daily_box, _missions_box, _weekly_box, _social_box]:
 		for ch in box.get_children():
 			ch.queue_free()
 	_daily_timer_label = null
 	_missions_timer_label = null
+	_weekly_timer_label = null
+	_social_box.add_child(_social_strip())
 	_daily_box.add_child(_daily_card())
 	_missions_box.add_child(_missions_card())
+	_weekly_box.add_child(_weekly_card())
+
+
+func _week_left() -> int:
+	return Economy.week_starts_at(Economy.week_of(GameState.now()) + 1) - GameState.now()
+
+
+# ---------------------------------------------------------------- profile, friends, club
+
+## Three big tiles near the top: Profile (banner, badges, mastery), Friends (gifts) and Club
+## (Spinoff). A dot shows when something is waiting to be collected.
+func _social_strip() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var claims := 0
+	for mid in Economy.PLAYABLE:
+		claims += GameState.mastery_claims(mid)
+	var ls: Dictionary = GameState.profile.get("last_spinoff", {})
+	var spinoff_ready := not bool(ls.get("claimed", true)) and int(ls.get("points", 0)) > 0
+	var club := GameState.club()
+	row.add_child(_tile("PROFILE", "%d badges" % GameState.profile.get("achievements", []).size(), "star", UIKit.PINK, claims, "profile"))
+	row.add_child(_tile("FRIENDS", "Gifts & friends", "heart", UIKit.GOLD, 0, "friends"))
+	row.add_child(_tile("CLUB", ("[%s]" % club["tag"]) if club["id"] != "" else "Join a club", "shield", UIKit.BLUE, 1 if spinoff_ready else 0, "club"))
+	v.add_child(row)
+	if club["id"] != "":
+		v.add_child(_spinoff_strip(club))
+	return v
+
+
+func _tile(text: String, sub: String, icon: String, col: Color, dot: int, page: String) -> Control:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", UIKit.box(UIKit.PANEL, 24, Color(col, 0.55), 2, Color(col, 0.16), 10, 12.0))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = MOUSE_FILTER_IGNORE
+	var ic := Control.new()
+	ic.custom_minimum_size = Vector2(0, 54)
+	ic.mouse_filter = MOUSE_FILTER_IGNORE
+	ic.draw.connect(func() -> void:
+		var c := ic.size / 2.0
+		UIKit.disc(ic, c, 27, Color(col, 0.18))
+		BadgeArt.draw_icon(ic, icon, c, 19, col.lerp(Color.WHITE, 0.2))
+		if dot > 0:
+			UIKit.disc(ic, c + Vector2(26, -18), 11, UIKit.PINK if col != UIKit.PINK else UIKit.GOLD)
+			UIKit.draw_text_centered(ic, str(dot), c + Vector2(26, -18), 14, Color.WHITE))
+	v.add_child(ic)
+	v.add_child(UIKit.label(text, 22, UIKit.TEXT, 900, HORIZONTAL_ALIGNMENT_CENTER))
+	var s := UIKit.label(sub, 16, UIKit.TEXT_DIM, 700, HORIZONTAL_ALIGNMENT_CENTER)
+	s.clip_text = true
+	v.add_child(s)
+	p.add_child(v)
+	Page.tappable(p, func() -> void: get_tree().call_group("ui_root", "open_page", page))
+	return p
+
+
+func _spinoff_strip(club: Dictionary) -> Control:
+	var so: Dictionary = GameState.profile.get("spinoff", {})
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.PINK, 0.08), 999, Color(UIKit.PINK, 0.4), 1, Color.TRANSPARENT, 0, 10.0))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = MOUSE_FILTER_IGNORE
+	h.add_child(UIKit.label("  CLUB SPINOFF", 19, UIKit.PINK, 900))
+	var mine := int(so.get("points", 0)) if so.get("club", "") == club["id"] else 0
+	var today := int(so.get("day_points", 0)) if int(so.get("day", -1)) == Economy.day_of(GameState.now()) else 0
+	var l := UIKit.label("You've scored %s this week · %d / %d today" % [UIKit.fmt(mine), today, Economy.SPINOFF_DAILY_CAP], 18, UIKit.TEXT, 700)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	l.clip_text = true
+	h.add_child(l)
+	p.add_child(h)
+	Page.tappable(p, func() -> void: get_tree().call_group("ui_root", "open_page", "club"))
+	return p
 
 
 # ---------------------------------------------------------------- daily reward
@@ -183,7 +269,28 @@ func _missions_card() -> Control:
 	return card
 
 
-func _mission_row(m: Dictionary) -> Control:
+func _weekly_card() -> Control:
+	var card := UIKit.panel(UIKit.PANEL, 28, Color(UIKit.GOLD, 0.45), 22.0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	card.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_child(UIKit.label("WEEKLY MISSIONS", 28, UIKit.TEXT, 900))
+	head.add_child(UIKit.spacer())
+	_weekly_timer_label = UIKit.label("New in " + UIKit.fmt_duration(_week_left()), 20, UIKit.TEXT_DIM, 700)
+	head.add_child(_weekly_timer_label)
+	v.add_child(head)
+	var claimed := 0
+	for m in GameState.weekly_missions():
+		v.add_child(_mission_row(m, true))
+		claimed += 1 if m["claimed"] else 0
+	var a := Economy.achievement("weekly_all")
+	var foot := UIKit.label("Finish all three for the %s badge" % a["name"] if claimed < 3 else "All done this week!", 19, UIKit.GOLD if claimed >= 3 else UIKit.TEXT_DIM, 700)
+	v.add_child(foot)
+	return card
+
+
+func _mission_row(m: Dictionary, weekly: bool = false) -> Control:
 	var t := Economy.mission_template(m["id"])
 	var target: int = t["target"]
 	var progress: int = m["progress"]
@@ -209,12 +316,16 @@ func _mission_row(m: Dictionary) -> Control:
 	if m["claimed"]:
 		row.add_child(UIKit.label("  DONE  ", 20, UIKit.MINT, 900))
 	elif done:
-		var b := UIKit.button("+" + UIKit.fmt_short(t["reward"]), 22, true, UIKit.MINT)
+		var b := UIKit.button("+" + UIKit.fmt_short(t["reward"]), 22, true, UIKit.GOLD if weekly else UIKit.MINT)
 		b.add_theme_color_override("font_color", UIKit.BG_DEEP)
 		b.pressed.connect(func() -> void:
 			b.disabled = true
 			var center := b.get_global_rect().get_center()
-			var res := await GameState.claim_mission(m["id"])
+			var res := {}
+			if weekly:
+				res = await GameState.claim_weekly(m["id"])
+			else:
+				res = await GameState.claim_mission(m["id"])
 			if res.get("ok", false):
 				Sfx.play("levelup")
 				get_tree().call_group("ui_root", "burst_at", center)
@@ -268,34 +379,59 @@ func _hero_card(m: Dictionary) -> Control:
 
 func _locked_card(m: Dictionary) -> Control:
 	var col: Color = m["color"]
-	var lvl: int = m["unlock_level"]
-	var card := UIKit.panel(Color(UIKit.PANEL, 0.75), 28, Color(col, 0.35), 20.0)
+	var card := UIKit.panel(Color(UIKit.PANEL, 0.75), 28, Color(col, 0.35), 16.0)
 	card.size_flags_horizontal = SIZE_EXPAND_FILL
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
+	var peek := LockedPreview.new(m)
+	peek.custom_minimum_size = Vector2(0, 150)
+	v.add_child(peek)
 	var top := HBoxContainer.new()
-	top.add_child(Glyph.new("lock", 34, Color(col, 0.9)))
+	top.add_child(UIKit.label(m["name"], 30, UIKit.TEXT, 900))
 	top.add_child(UIKit.spacer())
-	top.add_child(UIKit.label("LV %d" % lvl, 22, col, 900))
+	top.add_child(UIKit.label("LV %d" % int(m["unlock_level"]), 22, col, 900))
 	v.add_child(top)
-	v.add_child(UIKit.label(m["name"], 34, UIKit.TEXT, 900))
-	var tl := UIKit.label(m["tagline"], 20, UIKit.TEXT_DIM, 600)
-	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tl.custom_minimum_size.x = 260
-	v.add_child(tl)
-	# progress towards the unlock level
-	if GameState.level >= lvl:
-		v.add_child(MilestoneCard.mini_bar(1, 1, "Coming soon", col))
-	else:
-		var p := MilestoneCard.xp_towards(GameState.level, GameState.xp, lvl)
-		v.add_child(MilestoneCard.mini_bar(p[0], p[1], "LV %d of %d  ·  %s XP to go" % [GameState.level, lvl, UIKit.fmt_short(int(p[1]) - int(p[0]))], col))
+	# each requirement with the player's progress towards it
+	for r in Machines.requirements(m):
+		if r["done"]:
+			var ok := UIKit.label("✓ " + String(r["text"]), 18, UIKit.CYAN, 800)
+			ok.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(ok)
+		else:
+			v.add_child(MilestoneCard.mini_bar(int(r["have"]), int(r["need"]), r["text"], col))
 	UIKit.lift(card)
 	card.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			Sfx.play("deny")
-			var msg := "Reach level %d to unlock %s" % [lvl, m["name"]] if m["name"] != "???" else "A new machine unlocks at level %d" % lvl
-			if GameState.level >= lvl:
-				msg = "%s is coming in a future update" % m["name"]
-			get_tree().call_group("ui_root", "show_toast", msg))
+			Sfx.play("click")
+			show_teaser(get_tree().get_first_node_in_group("ui_root"), m))
 	return card
+
+
+## A closer look at a locked machine: a bigger preview, what's coming and what it takes to open.
+static func show_teaser(host: Node, m: Dictionary) -> void:
+	var col: Color = m["color"]
+	var md := Modal.open(host, m["name"] if m["name"] != "???" else "Mystery machine", 640)
+	var peek := LockedPreview.new(m, true)
+	peek.custom_minimum_size = Vector2(0, 300)
+	md.content.add_child(peek)
+	md.add_text(m["tagline"], 26, UIKit.TEXT)
+	if m.has("hints"):
+		var chips := HBoxContainer.new()
+		chips.add_theme_constant_override("separation", 10)
+		for h in m["hints"]:
+			var chip := PanelContainer.new()
+			chip.add_theme_stylebox_override("panel", UIKit.box(Color(col, 0.14), 999, Color(col, 0.6), 2, Color.TRANSPARENT, 0, 8.0))
+			chip.add_child(UIKit.label(" %s " % h, 19, col.lerp(Color.WHITE, 0.3), 800))
+			chips.add_child(chip)
+		md.content.add_child(chips)
+	md.content.add_child(UIKit.label("TO UNLOCK", 20, UIKit.TEXT_DIM, 900))
+	var all_done := true
+	for r in Machines.requirements(m):
+		all_done = all_done and bool(r["done"])
+		if r["done"]:
+			md.content.add_child(UIKit.label("✓  " + String(r["text"]), 22, UIKit.CYAN, 800))
+		else:
+			md.content.add_child(MilestoneCard.mini_bar(int(r["have"]), int(r["need"]), "%s  ·  %s / %s" % [r["text"], UIKit.fmt(int(r["have"])), UIKit.fmt(int(r["need"]))], col))
+	if not m["playable"]:
+		md.add_text("Arriving in a future update. Meet the requirements now and it opens for you the day it lands." if all_done else "Arriving in a future update.", 21)

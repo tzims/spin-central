@@ -188,6 +188,9 @@ func _build() -> void:
 	auto_btn.custom_minimum_size = Vector2(132, 64)
 	auto_btn.pressed.connect(_on_auto_pressed)
 	auto_box.add_child(auto_btn)
+	token_btn = TokenButton.new(MACHINE_ID)
+	token_btn.changed.connect(_on_tokens_changed)
+	auto_box.add_child(token_btn)
 	controls.add_child(auto_box)
 	v.add_child(controls)
 	v.add_child(UIKit.spacer(false, 14, true))
@@ -393,6 +396,10 @@ func _change_bet(delta: int) -> void:
 		Sfx.play("deny")
 		_toast(_bet_lock_text(ni))
 		return
+	if token_btn.active() and ni > Economy.TOKEN_MAX_BET_INDEX:
+		Sfx.play("deny")
+		_toast("Free-spin tokens play at bets up to %s" % UIKit.fmt_short(MagmaMath.BETS[Economy.TOKEN_MAX_BET_INDEX]))
+		return
 	bet_index = ni
 	GameState.set_bet_index(MACHINE_ID, bet_index)
 	board.bet = current_bet()
@@ -435,11 +442,26 @@ func _wait(t: float) -> void:
 
 # ---------------------------------------------------------------- spin flow
 
+var token_btn: TokenButton
+
+
+func _on_tokens_changed() -> void:
+	if token_btn.active() and bet_index > Economy.TOKEN_MAX_BET_INDEX and not busy:
+		bet_index = Economy.TOKEN_MAX_BET_INDEX
+		GameState.set_bet_index(MACHINE_ID, bet_index)
+		board.bet = current_bet()
+		_toast("Free-spin tokens play at bets up to %s" % UIKit.fmt_short(MagmaMath.BETS[bet_index]))
+	_refresh()
+
+
 func spin() -> void:
 	if busy:
 		return
+	var tok := token_btn.active()
+	if tok and bet_index > Economy.TOKEN_MAX_BET_INDEX:
+		_on_tokens_changed()
 	var bet := current_bet()
-	if not GameState.can_afford(bet):
+	if not tok and not GameState.can_afford(bet):
 		auto_left = 0
 		_refresh()
 		_handle_cant_afford()
@@ -454,7 +476,7 @@ func spin() -> void:
 	_refresh()
 	board.start_spin()
 	var started := Time.get_ticks_msec()
-	var res := await GameState.spin(MACHINE_ID, bet_index, bet, [], debug_seed)
+	var res := await GameState.spin(MACHINE_ID, bet_index, 0 if tok else bet, [], debug_seed, tok)
 	debug_seed = 0
 	if not res.get("ok", false):
 		var sc := MagmaMath.random_screen(RandomNumberGenerator.new())
@@ -473,6 +495,7 @@ func spin() -> void:
 	GameState.reveal_coins()
 	_show_points_gain(int(res.get("points", 0)))
 	busy = false
+	token_btn.sync()
 	_refresh()
 	if _exit_after_spin:
 		_exit_after_spin = false
@@ -772,7 +795,7 @@ func _shake(amount: float) -> void:
 func _refresh() -> void:
 	bet_value.text = UIKit.fmt_short(current_bet())
 	bet_minus.disabled = busy or bet_index == 0
-	bet_plus.disabled = busy or bet_index >= MagmaMath.BETS.size() - 1
+	bet_plus.disabled = busy or bet_index >= MagmaMath.BETS.size() - 1 or (token_btn.active() and bet_index >= Economy.TOKEN_MAX_BET_INDEX)
 	var ml := GameState.mastery(MACHINE_ID)
 	if ml >= Economy.MASTERY_SPINS.size():
 		mastery_label.text = "MASTERY %d  ·  MAX" % ml
@@ -787,6 +810,8 @@ func _refresh() -> void:
 		mastery_bar.set_value(spins - from, true, 0.3)
 	if auto_left > 0:
 		spin_btn.set_texts("STOP", "AUTO %d" % auto_left, MagmaArt.ORANGE)
+	elif token_btn.active():
+		spin_btn.set_texts("FREE", "%d TOKENS" % GameState.tokens(MACHINE_ID), UIKit.MINT)
 	else:
 		spin_btn.set_texts("SPIN", UIKit.fmt(current_bet()), MagmaArt.LAVA)
 	auto_btn.text = "ON" if auto_left > 0 else "%d×" % AUTO_SPINS

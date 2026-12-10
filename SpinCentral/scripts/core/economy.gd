@@ -9,7 +9,7 @@ extends RefCounted
 ##
 ## All functions take a profile Dictionary, change it in place and return a result.
 
-const VERSION := 3
+const VERSION := 4
 const STARTING_COINS := 25000
 const TOPUP_AMOUNT := 10000
 const TOPUP_COOLDOWN_SEC := 7200
@@ -58,16 +58,128 @@ const MISSION_POOL := [
 	],
 ]
 
+## Weekly missions: three a week (one from each tier), bigger than the daily ones. Players outside
+## a club never get the club mission.
+const WEEKLY_POOL := [
+	[
+		{"id": "w_spins400", "kind": "spins", "param": 0, "target": 400, "reward": 20000, "text": "Spin 400 times"},
+		{"id": "w_wins150", "kind": "wins", "param": 0, "target": 150, "reward": 20000, "text": "Win 150 spins"},
+	],
+	[
+		{"id": "w_feature3", "kind": "overload", "param": 0, "target": 3, "reward": 35000, "text": "Trigger 3 bonus features"},
+		{"id": "w_big25", "kind": "bigwin", "param": 25, "target": 2, "reward": 35000, "text": "Win 25x your bet twice"},
+	],
+	[
+		{"id": "w_club300", "kind": "club", "param": 0, "target": 300, "reward": 50000, "text": "Earn 300 Spinoff points for your club"},
+		{"id": "w_gift10", "kind": "gift", "param": 0, "target": 10, "reward": 40000, "text": "Send 10 gifts to friends or club mates"},
+		{"id": "w_big50", "kind": "bigwin", "param": 50, "target": 1, "reward": 60000, "text": "Win 50x your bet in one spin"},
+	],
+]
+
+## Achievements, shown as badges players can wear on their banner.
+## tier: 0 bronze, 1 silver, 2 gold, 3 platinum. icon: the badge's emblem (see BadgeArt).
+## Most are checked against running totals (see _check_achievements); "need" is that total.
 const ACHIEVEMENTS := [
-	{"id": "first_win", "name": "First Spark", "text": "Win your first spin", "reward": 1000},
-	{"id": "cluster8", "name": "Big Link", "text": "Land a cluster of 8+", "reward": 3000},
-	{"id": "mult10", "name": "Supercharged", "text": "Hit a x10+ multiplier", "reward": 4000},
-	{"id": "overload", "name": "Overloaded", "text": "Trigger Overload", "reward": 5000},
-	{"id": "vaultlock", "name": "Vault Breaker", "text": "Trigger Vault Lock", "reward": 5000},
-	{"id": "win50x", "name": "Surge", "text": "Win 50x your bet in one spin", "reward": 7500},
-	{"id": "spins500", "name": "Regular", "text": "Play 500 spins", "reward": 5000},
-	{"id": "level10", "name": "Rising Star", "text": "Reach level 10", "reward": 10000},
-	{"id": "streak7", "name": "Full Week", "text": "Claim 7 daily rewards in a row", "reward": 10000},
+	{"id": "spins100", "name": "Warmed Up", "text": "Play 100 spins", "reward": 2000, "tier": 0, "icon": "rocket", "cat": "Spinning", "stat": "spins", "need": 100},
+	{"id": "spins500", "name": "Regular", "text": "Play 500 spins", "reward": 5000, "tier": 1, "icon": "rocket", "cat": "Spinning", "stat": "spins", "need": 500},
+	{"id": "spins2500", "name": "Devoted", "text": "Play 2,500 spins", "reward": 20000, "tier": 2, "icon": "rocket", "cat": "Spinning", "stat": "spins", "need": 2500},
+	{"id": "spins10k", "name": "Spin Legend", "text": "Play 10,000 spins", "reward": 75000, "tier": 3, "icon": "rocket", "cat": "Spinning", "stat": "spins", "need": 10000},
+	{"id": "first_win", "name": "First Spark", "text": "Win your first spin", "reward": 1000, "tier": 0, "icon": "spark", "cat": "Winning"},
+	{"id": "win50x", "name": "Surge", "text": "Win 50x your bet in one spin", "reward": 7500, "tier": 1, "icon": "flame", "cat": "Winning"},
+	{"id": "win250x", "name": "Eruption", "text": "Win 250x your bet in one spin", "reward": 30000, "tier": 2, "icon": "flame", "cat": "Winning"},
+	{"id": "win1000x", "name": "Supernova", "text": "Win 1,000x your bet in one spin", "reward": 100000, "tier": 3, "icon": "star", "cat": "Winning"},
+	{"id": "won1m", "name": "Millionaire", "text": "Win 1,000,000 coins in total", "reward": 10000, "tier": 1, "icon": "coin", "cat": "Winning", "stat": "total_won", "need": 1000000},
+	{"id": "won25m", "name": "High Roller", "text": "Win 25,000,000 coins in total", "reward": 50000, "tier": 2, "icon": "coin", "cat": "Winning", "stat": "total_won", "need": 25000000},
+	{"id": "cluster8", "name": "Big Link", "text": "Land a cluster of 8+", "reward": 3000, "tier": 0, "icon": "link", "cat": "Features"},
+	{"id": "mult10", "name": "Supercharged", "text": "Hit a x10+ multiplier", "reward": 4000, "tier": 1, "icon": "bolt", "cat": "Features"},
+	{"id": "overload", "name": "Overloaded", "text": "Trigger Overload", "reward": 5000, "tier": 1, "icon": "bolt", "cat": "Features"},
+	{"id": "vaultlock", "name": "Vault Breaker", "text": "Trigger Vault Lock", "reward": 5000, "tier": 1, "icon": "vault", "cat": "Features"},
+	{"id": "features10", "name": "Feature Hunter", "text": "Trigger 10 bonus features", "reward": 15000, "tier": 1, "icon": "gem", "cat": "Features", "stat": "features", "need": 10},
+	{"id": "features100", "name": "Bonus Master", "text": "Trigger 100 bonus features", "reward": 60000, "tier": 2, "icon": "gem", "cat": "Features", "stat": "features", "need": 100},
+	{"id": "level10", "name": "Rising Star", "text": "Reach level 10", "reward": 10000, "tier": 1, "icon": "star", "cat": "Progress", "stat": "level", "need": 10},
+	{"id": "level25", "name": "Veteran", "text": "Reach level 25", "reward": 40000, "tier": 2, "icon": "shield", "cat": "Progress", "stat": "level", "need": 25},
+	{"id": "level50", "name": "Icon", "text": "Reach level 50", "reward": 120000, "tier": 3, "icon": "crown", "cat": "Progress", "stat": "level", "need": 50},
+	{"id": "streak7", "name": "Full Week", "text": "Claim 7 daily rewards in a row", "reward": 10000, "tier": 1, "icon": "calendar", "cat": "Progress", "stat": "best_streak", "need": 7},
+	{"id": "streak30", "name": "Unbroken", "text": "Claim 30 daily rewards in a row", "reward": 50000, "tier": 2, "icon": "calendar", "cat": "Progress", "stat": "best_streak", "need": 30},
+	{"id": "styles5", "name": "Collector", "text": "Own 5 machine styles", "reward": 20000, "tier": 1, "icon": "palette", "cat": "Progress", "stat": "styles", "need": 5},
+	{"id": "weekly_all", "name": "Week Done", "text": "Finish all 3 weekly missions in a week", "reward": 15000, "tier": 1, "icon": "calendar", "cat": "Progress"},
+	{"id": "mastery5", "name": "Specialist", "text": "Reach Mastery 5 on a machine", "reward": 15000, "tier": 1, "icon": "shield", "cat": "Mastery", "stat": "mastery", "need": 5},
+	{"id": "mastery10", "name": "Grandmaster", "text": "Reach Mastery 10 on a machine", "reward": 150000, "tier": 3, "icon": "crown", "cat": "Mastery", "stat": "mastery", "need": 10},
+	{"id": "volt_legend", "name": "Volt Legend", "text": "Finish every Volt Grid mastery challenge", "reward": 100000, "tier": 3, "icon": "bolt", "cat": "Mastery"},
+	{"id": "magma_legend", "name": "Magma Legend", "text": "Finish every Magma Vaults mastery challenge", "reward": 100000, "tier": 3, "icon": "flame", "cat": "Mastery"},
+	{"id": "friend1", "name": "Better Together", "text": "Add a friend", "reward": 3000, "tier": 0, "icon": "heart", "cat": "Social"},
+	{"id": "gift10", "name": "Generous", "text": "Send 10 gifts", "reward": 10000, "tier": 1, "icon": "gift", "cat": "Social", "stat": "gifts_sent", "need": 10},
+	{"id": "gift100", "name": "Big Heart", "text": "Send 100 gifts", "reward": 40000, "tier": 2, "icon": "gift", "cat": "Social", "stat": "gifts_sent", "need": 100},
+	{"id": "club_join", "name": "Team Player", "text": "Join a club", "reward": 3000, "tier": 0, "icon": "shield", "cat": "Clubs"},
+	{"id": "spinoff1", "name": "Spinoff Victor", "text": "Win a Club Spinoff", "reward": 15000, "tier": 1, "icon": "trophy", "cat": "Clubs", "stat": "spinoff_wins", "need": 1},
+	{"id": "spinoff10", "name": "Dynasty", "text": "Win 10 Club Spinoffs", "reward": 60000, "tier": 2, "icon": "trophy", "cat": "Clubs", "stat": "spinoff_wins", "need": 10},
+]
+
+## ---- Profile banners: the card friends and other players see. Each background opens at a level,
+## with an achievement or with a club rank. Players pin up to BANNER_BADGES achievement badges on it.
+const BANNERS := [
+	{"id": "night", "name": "Midnight", "level": 1},
+	{"id": "volt", "name": "Volt Surge", "level": 3},
+	{"id": "magma", "name": "Magma Flow", "level": 5},
+	{"id": "aurora", "name": "Aurora", "level": 12},
+	{"id": "galaxy", "name": "Galaxy", "level": 20},
+	{"id": "royal", "name": "Royal", "level": 1, "achievement": "level25"},
+	{"id": "inferno", "name": "Inferno", "level": 1, "achievement": "win250x"},
+	{"id": "grandmaster", "name": "Grandmaster", "level": 1, "achievement": "mastery10"},
+	{"id": "crest", "name": "Club Crest", "level": 1, "club_rank": 2},
+	{"id": "champion", "name": "Champion", "level": 1, "club_rank": 4},
+	{"id": "legend", "name": "Legend", "level": 1, "club_rank": 6},
+]
+const BANNER_BADGES := 3
+
+## ---- Machine mastery rewards. Each mastery level (spins played on a machine, MASTERY_SPINS) pays
+## once when claimed; free-spin tokens play one spin on that machine at no cost.
+const MASTERY_REWARDS := [
+	{"coins": 0, "tokens": 0}, {"coins": 5000, "tokens": 0}, {"coins": 10000, "tokens": 5}, {"coins": 20000, "tokens": 0},
+	{"coins": 35000, "tokens": 10}, {"coins": 50000, "tokens": 0}, {"coins": 75000, "tokens": 15}, {"coins": 110000, "tokens": 0},
+	{"coins": 160000, "tokens": 20}, {"coins": 250000, "tokens": 30},
+]
+## Long challenges on each machine (they take weeks of play). Finishing all three earns the
+## machine's Legend badge.
+const MASTERY_CHALLENGES := [
+	{"id": "features", "text": "Trigger the bonus feature 50 times", "target": 50, "coins": 100000, "tokens": 15},
+	{"id": "big", "text": "Win 50x your bet 10 times", "target": 10, "coins": 150000, "tokens": 20},
+	{"id": "won", "text": "Win 5,000,000 coins in total", "target": 5000000, "coins": 250000, "tokens": 25},
+]
+const MASTERY_LEGEND := {"volt_grid": "volt_legend", "magma_vaults": "magma_legend"}
+## Token spins play at the player's bet, but no higher than this bet tier.
+const TOKEN_MAX_BET_INDEX := 2
+
+## ---- Gifts between friends and club mates. The game pays for every gift: the sender loses
+## nothing, so coins never pass from one player to another (they can't be traded or sold).
+const GIFT_AMOUNT := 2500
+const GIFT_SEND_CAP := 10 ## gifts a player can send a day (one per person)
+const GIFT_OPEN_CAP := 20 ## gifts a player can open a day
+const GIFT_XP := 50 ## the sender's thank-you
+const FRIENDS_MAX := 50
+
+## ---- Clubs and the weekly Club Spinoff. Every spin by a member adds club points: more for a
+## higher bet tier, never more for winning, and each member can add at most SPINOFF_DAILY_CAP a
+## day, so the club that plays most (not the luckiest or the biggest spender) wins the week.
+const CLUB_MAX := 20
+const CLUB_CREATE_COST := 50000
+const CLUB_CREATE_LEVEL := 5
+const CLUB_REJOIN_SEC := 86400 ## wait after leaving a club before joining another
+const SPINOFF_DAILY_CAP := 400
+const SPINOFF_WIN := {"coins": 30000, "xp": 1500}
+const SPINOFF_TAKE_PART := {"coins": 8000, "xp": 400}
+const CLUB_XP_WIN := 1000
+const CLUB_XP_TAKE_PART := 250
+## Club ranks come from club XP. Each rank gives members a small XP bonus on every spin and opens
+## club-only rewards (banners and machine styles marked with club_rank).
+const CLUB_RANKS := [
+	{"name": "Bronze", "xp": 0, "xp_bonus": 0},
+	{"name": "Silver", "xp": 1000, "xp_bonus": 2},
+	{"name": "Gold", "xp": 2500, "xp_bonus": 4},
+	{"name": "Platinum", "xp": 5000, "xp_bonus": 6},
+	{"name": "Diamond", "xp": 8500, "xp_bonus": 8},
+	{"name": "Master", "xp": 13000, "xp_bonus": 9},
+	{"name": "Legend", "xp": 20000, "xp_bonus": 10},
 ]
 
 ## ---- Weekly leaderboards
@@ -107,6 +219,9 @@ const COSMETICS := [
 	{"id": "arctic", "name": "Arctic", "level": 12, "price": 200000},
 	{"id": "obsidian", "name": "Obsidian", "level": 15, "price": 300000},
 	{"id": "prismatic", "name": "Prismatic", "level": 20, "price": 500000},
+	{"id": "club_ember", "name": "Club Ember", "level": 1, "price": 0, "club_rank": 3},
+	{"id": "club_frost", "name": "Club Frost", "level": 1, "price": 0, "club_rank": 5},
+	{"id": "club_legend", "name": "Club Legend", "level": 1, "price": 0, "club_rank": 6},
 ]
 
 ## ---- Machine mastery: spins played on a machine. Bigger bets need both player level and mastery.
@@ -335,11 +450,66 @@ static func guest_name(uid: String) -> String:
 
 
 static func mission_template(id: String) -> Dictionary:
-	for tier in MISSION_POOL:
-		for t in tier:
-			if t["id"] == id:
-				return t
+	for pool in [MISSION_POOL, WEEKLY_POOL]:
+		for tier in pool:
+			for t in tier:
+				if t["id"] == id:
+					return t
 	return {}
+
+
+## This week's three weekly missions (no club mission for players outside a club).
+static func roll_weekly(uid: String, week: int, in_club: bool) -> Array:
+	var s := (stable_hash(uid) + week * 104729) % 2147483646 + 1
+	var out := []
+	for tier in WEEKLY_POOL:
+		var options := []
+		for t in tier:
+			if in_club or t["kind"] != "club":
+				options.append(t)
+		s = (s * 48271) % 2147483647
+		var t: Dictionary = options[s % options.size()]
+		out.append({"id": t["id"], "progress": 0, "claimed": false})
+	return out
+
+
+static func banner(id: String) -> Dictionary:
+	for b in BANNERS:
+		if b["id"] == id:
+			return b
+	return {}
+
+
+static func banner_unlocked(p: Dictionary, id: String) -> bool:
+	var b := banner(id)
+	if b.is_empty() or int(p["level"]) < int(b["level"]):
+		return false
+	if b.has("achievement") and not p["achievements"].has(b["achievement"]):
+		return false
+	return int(b.get("club_rank", 0)) <= int(p["club"]["best_rank"])
+
+
+static func club_rank(club_xp: int) -> int:
+	var r := 0
+	for i in CLUB_RANKS.size():
+		if club_xp >= int(CLUB_RANKS[i]["xp"]):
+			r = i
+	return r
+
+
+## Club points for one spin at a bet tier: higher stakes earn more, wins earn nothing extra.
+static func spinoff_points(bet_index: int) -> int:
+	return bet_index + 1
+
+
+static func tokens(p: Dictionary, machine_id: String) -> int:
+	return int(p["tokens"].get(machine_id, 0))
+
+
+static func mastery_record(p: Dictionary, machine_id: String) -> Dictionary:
+	if typeof(p["mastery"].get(machine_id)) != TYPE_DICTIONARY:
+		p["mastery"][machine_id] = {"features": 0, "big": 0, "won": 0, "levels": [], "done": []}
+	return p["mastery"][machine_id]
 
 
 ## The UUID attached to each App Store purchase (StoreKit appAccountToken). The server checks it
@@ -385,7 +555,7 @@ static func new_profile(uid: String, now: int) -> Dictionary:
 		"name": guest_name(uid),
 		"created": now,
 		"machines": {},
-		"stats": {"spins": 0, "wins": 0, "biggest_win": 0, "total_won": 0, "best_x100": 0},
+		"stats": {"spins": 0, "wins": 0, "biggest_win": 0, "total_won": 0, "best_x100": 0, "features": 0, "gifts_sent": 0, "spinoff_wins": 0, "best_streak": 0},
 		"weekly": {"week": week_of(now), "boards": {}},
 		"last_week": {"week": -1, "boards": {}, "claimed": true},
 		"name_set": 0,
@@ -397,7 +567,44 @@ static func new_profile(uid: String, now: int) -> Dictionary:
 		"ads": {"day": -1, "count": 0},
 		"purchases": {"count": 0, "coins": 0},
 		"social": new_social(),
+		"banner": {"bg": "night", "badges": []},
+		"mastery": {},
+		"tokens": {},
+		"weekly_missions": {"week": -1, "list": []},
+		"gifts": {"day": -1, "sent": [], "opened": 0},
+		"club": new_club_info(),
+		"spinoff": {"week": week_of(now), "club": "", "points": 0, "day": -1, "day_points": 0},
+		"last_spinoff": {"week": -1, "club": "", "points": 0, "claimed": true},
 	}
+
+
+## The player's club, as the server last saw it. Only the server changes this.
+static func new_club_info() -> Dictionary:
+	return {"id": "", "name": "", "tag": "", "rank": 0, "best_rank": 0, "left_at": 0}
+
+
+static func is_club_id(id: String) -> bool:
+	if id.length() < 1 or id.length() > 40:
+		return false
+	for ch in id:
+		if not "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-".contains(ch):
+			return false
+	return true
+
+
+static func _sanitize_mission_list(src: Variant) -> Array:
+	var list := []
+	if typeof(src) == TYPE_ARRAY:
+		for item in src:
+			if typeof(item) == TYPE_DICTIONARY and typeof(item.get("id")) == TYPE_STRING:
+				var t := mission_template(item["id"])
+				if not t.is_empty():
+					list.append({"id": item["id"], "progress": clampi(int(item.get("progress", 0)), 0, int(t["target"])), "claimed": bool(item.get("claimed", false))})
+	return list
+
+
+static func _str(v: Variant, max_len: int) -> String:
+	return String(v).left(max_len) if typeof(v) == TYPE_STRING else ""
 
 
 ## Phone link, offers opt-in and friend referrals. Only the server changes these.
@@ -456,14 +663,10 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 		p["daily"] = {"streak": maxi(0, int(dl.get("streak", 0))), "last_day": int(dl.get("last_day", -1))}
 	var ms: Variant = d.get("missions")
 	if typeof(ms) == TYPE_DICTIONARY:
-		var list := []
-		if typeof(ms.get("list")) == TYPE_ARRAY:
-			for item in ms["list"]:
-				if typeof(item) == TYPE_DICTIONARY and typeof(item.get("id")) == TYPE_STRING:
-					var t := mission_template(item["id"])
-					if not t.is_empty():
-						list.append({"id": item["id"], "progress": clampi(int(item.get("progress", 0)), 0, int(t["target"])), "claimed": bool(item.get("claimed", false))})
-		p["missions"] = {"day": int(ms.get("day", -1)), "list": list}
+		p["missions"] = {"day": int(ms.get("day", -1)), "list": _sanitize_mission_list(ms.get("list"))}
+	var wm: Variant = d.get("weekly_missions")
+	if typeof(wm) == TYPE_DICTIONARY:
+		p["weekly_missions"] = {"week": int(wm.get("week", -1)), "list": _sanitize_mission_list(wm.get("list"))}
 	var ach: Variant = d.get("achievements")
 	if typeof(ach) == TYPE_ARRAY:
 		for a in ach:
@@ -489,6 +692,64 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 			"invites": clampi(int(so.get("invites", 0)), 0, REFERRAL_CAP),
 			"ref_coins": maxi(0, int(so.get("ref_coins", 0))),
 		}
+	var cl: Variant = d.get("club")
+	if typeof(cl) == TYPE_DICTIONARY:
+		var cid := _str(cl.get("id"), 40)
+		var rank := clampi(int(cl.get("rank", 0)), 0, CLUB_RANKS.size() - 1)
+		p["club"] = {
+			"id": cid if is_club_id(cid) else "",
+			"name": _str(cl.get("name"), 24) if is_club_id(cid) else "",
+			"tag": _str(cl.get("tag"), 5) if is_club_id(cid) else "",
+			"rank": rank if is_club_id(cid) else 0,
+			"best_rank": clampi(maxi(int(cl.get("best_rank", 0)), rank if is_club_id(cid) else 0), 0, CLUB_RANKS.size() - 1),
+			"left_at": maxi(0, int(cl.get("left_at", 0))),
+		}
+	var bn: Variant = d.get("banner")
+	if typeof(bn) == TYPE_DICTIONARY:
+		var bg := _str(bn.get("bg"), 24)
+		if not banner(bg).is_empty():
+			p["banner"]["bg"] = bg
+		if typeof(bn.get("badges")) == TYPE_ARRAY:
+			for a in bn["badges"]:
+				if typeof(a) == TYPE_STRING and p["achievements"].has(a) and not p["banner"]["badges"].has(a) and p["banner"]["badges"].size() < BANNER_BADGES:
+					p["banner"]["badges"].append(a)
+	var mr: Variant = d.get("mastery")
+	if typeof(mr) == TYPE_DICTIONARY:
+		for mid in PLAYABLE:
+			var src: Variant = mr.get(mid)
+			if typeof(src) != TYPE_DICTIONARY:
+				continue
+			var rec := {"features": maxi(0, int(src.get("features", 0))), "big": maxi(0, int(src.get("big", 0))), "won": maxi(0, int(src.get("won", 0))), "levels": [], "done": []}
+			if typeof(src.get("levels")) == TYPE_ARRAY:
+				for lv in src["levels"]:
+					if (typeof(lv) == TYPE_INT or typeof(lv) == TYPE_FLOAT) and int(lv) >= 2 and int(lv) <= MASTERY_SPINS.size() and not rec["levels"].has(int(lv)):
+						rec["levels"].append(int(lv))
+			if typeof(src.get("done")) == TYPE_ARRAY:
+				for ch in MASTERY_CHALLENGES:
+					if src["done"].has(ch["id"]):
+						rec["done"].append(ch["id"])
+			p["mastery"][mid] = rec
+	var tk: Variant = d.get("tokens")
+	if typeof(tk) == TYPE_DICTIONARY:
+		for mid in PLAYABLE:
+			if int(tk.get(mid, 0)) > 0:
+				p["tokens"][mid] = int(tk[mid])
+	var gf: Variant = d.get("gifts")
+	if typeof(gf) == TYPE_DICTIONARY:
+		var sent := []
+		if typeof(gf.get("sent")) == TYPE_ARRAY:
+			for u in gf["sent"]:
+				if typeof(u) == TYPE_STRING and u.length() <= 128 and sent.size() < GIFT_SEND_CAP and not sent.has(u):
+					sent.append(u)
+		p["gifts"] = {"day": int(gf.get("day", -1)), "sent": sent, "opened": clampi(int(gf.get("opened", 0)), 0, GIFT_OPEN_CAP)}
+	var so2: Variant = d.get("spinoff")
+	if typeof(so2) == TYPE_DICTIONARY:
+		var sc := _str(so2.get("club"), 40)
+		p["spinoff"] = {"week": int(so2.get("week", p["spinoff"]["week"])), "club": sc if is_club_id(sc) else "", "points": maxi(0, int(so2.get("points", 0))), "day": int(so2.get("day", -1)), "day_points": clampi(int(so2.get("day_points", 0)), 0, SPINOFF_DAILY_CAP)}
+	var ls: Variant = d.get("last_spinoff")
+	if typeof(ls) == TYPE_DICTIONARY:
+		var lc := _str(ls.get("club"), 40)
+		p["last_spinoff"] = {"week": int(ls.get("week", -1)), "club": lc if is_club_id(lc) else "", "points": maxi(0, int(ls.get("points", 0))), "claimed": bool(ls.get("claimed", true))}
 	return p
 
 
@@ -522,6 +783,13 @@ static func refresh(p: Dictionary, uid: String, now: int) -> void:
 		if not p["weekly"]["boards"].is_empty():
 			p["last_week"] = {"week": int(p["weekly"]["week"]), "boards": p["weekly"]["boards"], "claimed": false}
 		p["weekly"] = {"week": wk, "boards": {}}
+	if int(p["weekly_missions"]["week"]) != wk:
+		p["weekly_missions"] = {"week": wk, "list": roll_weekly(uid, wk, p["club"]["id"] != "")}
+	if int(p["spinoff"]["week"]) != wk:
+		# The finished Spinoff waits to be claimed once the club's result is known.
+		if int(p["spinoff"]["points"]) > 0 and p["spinoff"]["club"] != "":
+			p["last_spinoff"] = {"week": int(p["spinoff"]["week"]), "club": p["spinoff"]["club"], "points": int(p["spinoff"]["points"]), "claimed": false}
+		p["spinoff"] = {"week": wk, "club": p["club"]["id"], "points": 0, "day": -1, "day_points": 0}
 
 
 static func _result() -> Dictionary:
@@ -540,6 +808,33 @@ static func _grant(p: Dictionary, id: String, res: Dictionary) -> void:
 	p["coins"] = int(p["coins"]) + int(a["reward"])
 	res["achievements"].append(id)
 	res["extra"] = int(res["extra"]) + int(a["reward"])
+
+
+## Used by the server's social actions (friends, clubs).
+static func grant_achievement(p: Dictionary, id: String, res: Dictionary) -> void:
+	_grant(p, id, res)
+
+
+## The running total an achievement with a "stat" is measured against.
+static func achievement_stat(p: Dictionary, stat: String) -> int:
+	match stat:
+		"level":
+			return int(p["level"])
+		"styles":
+			return p["cosmetics"]["owned"].size()
+		"mastery":
+			var best := 0
+			for mid in PLAYABLE:
+				best = maxi(best, mastery_level(machine_spins(p, mid)))
+			return best
+	return int(p["stats"].get(stat, 0))
+
+
+## Grants every total-based achievement the player has reached.
+static func _check_achievements(p: Dictionary, res: Dictionary) -> void:
+	for a in ACHIEVEMENTS:
+		if a.has("stat") and not p["achievements"].has(a["id"]) and achievement_stat(p, a["stat"]) >= int(a["need"]):
+			_grant(p, a["id"], res)
 
 
 static func _add_xp(p: Dictionary, amount: int, res: Dictionary) -> void:
@@ -595,8 +890,7 @@ static func claim_week(p: Dictionary, places: Dictionary) -> Dictionary:
 	lw["claimed"] = true
 	p["coins"] = int(p["coins"]) + coins
 	_add_xp(p, xp, res)
-	if int(p["level"]) >= 10:
-		_grant(p, "level10", res)
+	_check_achievements(p, res)
 	res["rewards"] = rewards
 	res["reward"] = coins
 	res["xp"] = xp
@@ -613,13 +907,33 @@ static func buy_cosmetic(p: Dictionary, id: String) -> Dictionary:
 		return _error("already_owned")
 	if int(p["level"]) < int(c["level"]):
 		return _error("level_locked")
+	if int(c.get("club_rank", 0)) > int(p["club"]["best_rank"]):
+		return _error("club_rank_locked")
 	if int(p["coins"]) < int(c["price"]):
 		return _error("not_enough_coins")
 	p["coins"] = int(p["coins"]) - int(c["price"])
 	p["cosmetics"]["owned"].append(id)
 	var res := _result()
 	res["item"] = id
+	_check_achievements(p, res)
 	return res
+
+
+## Sets the banner background and the badges pinned on it (up to BANNER_BADGES earned achievements).
+static func set_banner(p: Dictionary, bg: String, badges: Variant) -> Dictionary:
+	if banner(bg).is_empty():
+		return _error("unknown_banner")
+	if not banner_unlocked(p, bg):
+		return _error("banner_locked")
+	if typeof(badges) != TYPE_ARRAY or badges.size() > BANNER_BADGES:
+		return _error("bad_badges")
+	var list := []
+	for a in badges:
+		if typeof(a) != TYPE_STRING or not p["achievements"].has(a) or list.has(a):
+			return _error("bad_badges")
+		list.append(a)
+	p["banner"] = {"bg": bg, "badges": list}
+	return _result()
 
 
 static func equip_cosmetic(p: Dictionary, machine_id: String, id: String) -> Dictionary:
@@ -670,11 +984,11 @@ static func claim_daily(p: Dictionary, now: int) -> Dictionary:
 		return _error("already_claimed")
 	p["daily"] = {"streak": st["next_streak"], "last_day": day_of(now)}
 	p["coins"] = int(p["coins"]) + int(st["reward"])
+	p["stats"]["best_streak"] = maxi(int(p["stats"]["best_streak"]), int(st["next_streak"]))
 	var res := _result()
 	res["reward"] = st["reward"]
 	res["streak"] = st["next_streak"]
-	if int(st["next_streak"]) >= 7:
-		_grant(p, "streak7", res)
+	_check_achievements(p, res)
 	return res
 
 
@@ -695,6 +1009,154 @@ static func claim_mission(p: Dictionary, id: String) -> Dictionary:
 		res["reward"] = t["reward"]
 		return res
 	return _error("unknown_mission")
+
+
+static func claim_weekly(p: Dictionary, id: String) -> Dictionary:
+	for m in p["weekly_missions"]["list"]:
+		if m["id"] != id:
+			continue
+		var t := mission_template(id)
+		if m["claimed"]:
+			return _error("already_claimed")
+		if int(m["progress"]) < int(t["target"]):
+			return _error("not_complete")
+		m["claimed"] = true
+		p["coins"] = int(p["coins"]) + int(t["reward"])
+		var res := _result()
+		res["reward"] = t["reward"]
+		var all_done := true
+		for o in p["weekly_missions"]["list"]:
+			all_done = all_done and bool(o["claimed"])
+		if all_done:
+			_grant(p, "weekly_all", res)
+		return res
+	return _error("unknown_mission")
+
+
+## Adds progress of one kind to the daily and weekly missions (gifts are counted by the server).
+static func bump_missions(p: Dictionary, kind: String, amount: int, res: Dictionary) -> void:
+	for list in [p["missions"]["list"], p["weekly_missions"]["list"]]:
+		for ms in list:
+			var t := mission_template(ms["id"])
+			if ms["claimed"] or t.is_empty() or t["kind"] != kind or int(ms["progress"]) >= int(t["target"]):
+				continue
+			ms["progress"] = mini(int(t["target"]), int(ms["progress"]) + amount)
+			if int(ms["progress"]) >= int(t["target"]):
+				res["missions_done"].append(ms["id"])
+
+
+# ---------------------------------------------------------------- mastery
+
+## Claims a mastery level's reward (args level) or a finished challenge (args challenge).
+static func claim_mastery(p: Dictionary, machine_id: String, level: int, challenge: String) -> Dictionary:
+	if not PLAYABLE.has(machine_id):
+		return _error("unknown_machine")
+	var rec := mastery_record(p, machine_id)
+	var res := _result()
+	var coins := 0
+	var toks := 0
+	if challenge == "":
+		if level < 2 or level > MASTERY_SPINS.size():
+			return _error("bad_level")
+		if mastery_level(machine_spins(p, machine_id)) < level:
+			return _error("not_complete")
+		if rec["levels"].has(level):
+			return _error("already_claimed")
+		rec["levels"].append(level)
+		coins = int(MASTERY_REWARDS[level - 1]["coins"])
+		toks = int(MASTERY_REWARDS[level - 1]["tokens"])
+	else:
+		var ch := {}
+		for c in MASTERY_CHALLENGES:
+			if c["id"] == challenge:
+				ch = c
+		if ch.is_empty():
+			return _error("unknown_challenge")
+		if rec["done"].has(challenge):
+			return _error("already_claimed")
+		if int(rec[challenge]) < int(ch["target"]):
+			return _error("not_complete")
+		rec["done"].append(challenge)
+		coins = int(ch["coins"])
+		toks = int(ch["tokens"])
+		if rec["done"].size() == MASTERY_CHALLENGES.size():
+			_grant(p, MASTERY_LEGEND[machine_id], res)
+	p["coins"] = int(p["coins"]) + coins
+	if toks > 0:
+		p["tokens"][machine_id] = tokens(p, machine_id) + toks
+	res["reward"] = coins
+	res["tokens"] = toks
+	return res
+
+
+# ---------------------------------------------------------------- gifts
+
+## "" if the player can send a gift to `to_uid` today, else an error code.
+static func gift_check(p: Dictionary, to_uid: String, uid: String, now: int) -> String:
+	_roll_gift_day(p, now)
+	if to_uid == "" or to_uid == uid:
+		return "bad_target"
+	if p["gifts"]["sent"].has(to_uid):
+		return "already_sent"
+	if p["gifts"]["sent"].size() >= GIFT_SEND_CAP:
+		return "gift_limit"
+	return ""
+
+
+static func _roll_gift_day(p: Dictionary, now: int) -> void:
+	if int(p["gifts"]["day"]) != day_of(now):
+		p["gifts"] = {"day": day_of(now), "sent": [], "opened": 0}
+
+
+## Records a gift sent (the server delivers it). The sender pays nothing and earns a little XP.
+static func send_gift(p: Dictionary, to_uid: String, uid: String, now: int) -> Dictionary:
+	var err := gift_check(p, to_uid, uid, now)
+	if err != "":
+		return _error(err)
+	p["gifts"]["sent"].append(to_uid)
+	p["stats"]["gifts_sent"] = int(p["stats"]["gifts_sent"]) + 1
+	var res := _result()
+	_add_xp(p, GIFT_XP, res)
+	bump_missions(p, "gift", 1, res)
+	_check_achievements(p, res)
+	res["xp"] = GIFT_XP
+	return res
+
+
+## Opens up to `count` waiting gifts, within the daily limit. res["opened"] says how many.
+static func open_gifts(p: Dictionary, count: int, now: int) -> Dictionary:
+	_roll_gift_day(p, now)
+	var n := mini(maxi(0, count), GIFT_OPEN_CAP - int(p["gifts"]["opened"]))
+	if count > 0 and n <= 0:
+		return _error("open_limit")
+	p["gifts"]["opened"] = int(p["gifts"]["opened"]) + n
+	p["coins"] = int(p["coins"]) + n * GIFT_AMOUNT
+	var res := _result()
+	res["opened"] = n
+	res["reward"] = n * GIFT_AMOUNT
+	return res
+
+
+# ---------------------------------------------------------------- club spinoff
+
+## Pays the player's share of last week's Spinoff. outcome: {"won": bool}, from the club's result.
+static func claim_spinoff(p: Dictionary, outcome: Dictionary) -> Dictionary:
+	var ls: Dictionary = p["last_spinoff"]
+	if bool(ls["claimed"]) or int(ls["points"]) <= 0:
+		return _error("nothing_to_claim")
+	var won := bool(outcome.get("won", false))
+	var r: Dictionary = SPINOFF_WIN if won else SPINOFF_TAKE_PART
+	ls["claimed"] = true
+	p["coins"] = int(p["coins"]) + int(r["coins"])
+	if won:
+		p["stats"]["spinoff_wins"] = int(p["stats"]["spinoff_wins"]) + 1
+	var res := _result()
+	_add_xp(p, int(r["xp"]), res)
+	_check_achievements(p, res)
+	res["won"] = won
+	res["reward"] = r["coins"]
+	res["xp"] = r["xp"]
+	return res
 
 
 static func topup_seconds_left(p: Dictionary, now: int) -> int:
@@ -750,8 +1212,9 @@ static func grant_purchase(p: Dictionary, product_id: String) -> Dictionary:
 # ---------------------------------------------------------------- spin
 
 ## forced_grid (Volt Grid) and forced_seed (Magma Vaults) are only for tests and debug builds;
-## the server never accepts them.
-static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomNumberGenerator, forced_grid: Array, now: int, forced_seed: int = 0) -> Dictionary:
+## the server never accepts them. use_token plays the spin with a free-spin token (no cost, bet
+## tier at most TOKEN_MAX_BET_INDEX).
+static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomNumberGenerator, forced_grid: Array, now: int, forced_seed: int = 0, use_token: bool = false) -> Dictionary:
 	if not PLAYABLE.has(machine_id):
 		return _error("unknown_machine")
 	if int(p["level"]) < machine_level(machine_id):
@@ -760,13 +1223,17 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 		return _error("bad_bet")
 	if bet_index > unlocked_bet_index(int(p["level"]), mastery_level(machine_spins(p, machine_id))):
 		return _error("bet_locked")
+	if use_token:
+		if tokens(p, machine_id) <= 0:
+			return _error("no_tokens")
+		bet_index = mini(bet_index, TOKEN_MAX_BET_INDEX)
 	var bet: int = VoltMath.BETS[bet_index]
 	var r: Dictionary
 	if machine_id == MagmaMath.MACHINE_ID:
 		if typeof(p["machines"].get(machine_id)) != TYPE_DICTIONARY:
 			p["machines"][machine_id] = {"spins": 0, "seed": 0}
 		var mm: Dictionary = p["machines"][machine_id]
-		if int(p["coins"]) < bet:
+		if not use_token and int(p["coins"]) < bet:
 			return _error("not_enough_coins")
 		var seed := forced_seed if forced_seed > 0 else rng.randi_range(1, 2147483646)
 		r = MagmaMath.spin(bet, seed)
@@ -778,18 +1245,30 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 		var m: Dictionary = p["machines"][machine_id]
 		var key := str(bet)
 		var state := VoltMath.sanitize_state(m["bets"].get(key))
-		if int(state["free_spins"]) == 0 and int(p["coins"]) < bet:
+		if use_token and int(state["free_spins"]) > 0:
+			return _error("in_feature") # Overload spins are free already
+		if int(state["free_spins"]) == 0 and not use_token and int(p["coins"]) < bet:
 			return _error("not_enough_coins")
 		r = VoltMath.spin(bet, state, rng, forced_grid)
 		m["bets"][key] = r["state"]
 		m["grid"] = r["grid"]
 		m["spins"] = int(m.get("spins", 0)) + 1
 	var total: int = r["total_win"]
-	p["coins"] = int(p["coins"]) - int(r["cost"]) + total
+	var paid: int = 0 if use_token else int(r["cost"])
+	if use_token:
+		p["tokens"][machine_id] = tokens(p, machine_id) - 1
+		if int(p["tokens"][machine_id]) <= 0:
+			p["tokens"].erase(machine_id)
+	p["coins"] = int(p["coins"]) - paid + total
 
 	var res := _result()
 	res["spin"] = r
-	_add_xp(p, floori(int(r["cost"]) / 10.0), res)
+	res["token"] = use_token
+	res["bet"] = bet
+	# XP: 1 for every 10 coins bet, plus the club rank's bonus.
+	var xp := floori(paid / 10.0)
+	xp = floori(xp * (100 + int(CLUB_RANKS[int(p["club"]["rank"])]["xp_bonus"])) / 100.0)
+	_add_xp(p, xp, res)
 
 	var stats: Dictionary = p["stats"]
 	stats["spins"] = int(stats["spins"]) + 1
@@ -799,12 +1278,37 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 	stats["biggest_win"] = maxi(int(stats["biggest_win"]), total)
 	var x100 := floori(total * 100.0 / bet)
 	stats["best_x100"] = maxi(int(stats["best_x100"]), x100)
+	if r["triggered"]:
+		stats["features"] = int(stats["features"]) + 1
 	res["points"] = 0
 	if p["weekly"]["boards"].has(machine_id):
 		res["points"] = points_for_bet(bet_index)
 		p["weekly"]["boards"][machine_id] = int(p["weekly"]["boards"][machine_id]) + res["points"]
 
-	var cells := {}
+	# Mastery challenge progress on this machine.
+	var rec := mastery_record(p, machine_id)
+	if r["triggered"]:
+		rec["features"] = int(rec["features"]) + 1
+	if total >= bet * 50:
+		rec["big"] = int(rec["big"]) + 1
+	rec["won"] = int(rec["won"]) + total
+
+	# Club Spinoff: points for playing, capped per member per day.
+	res["club_points"] = 0
+	if p["club"]["id"] != "":
+		var so: Dictionary = p["spinoff"]
+		if so["club"] != p["club"]["id"]:
+			# changed club this week: the old club keeps what was earned for it
+			so["club"] = p["club"]["id"]
+			so["points"] = 0
+		if int(so["day"]) != day_of(now):
+			so["day"] = day_of(now)
+			so["day_points"] = 0
+		var pts := mini(spinoff_points(bet_index), SPINOFF_DAILY_CAP - int(so["day_points"]))
+		so["day_points"] = int(so["day_points"]) + pts
+		so["points"] = int(so["points"]) + pts
+		res["club_points"] = pts
+
 	var has_wild := false
 	var max_size := 0
 	var max_mult := 0
@@ -813,41 +1317,43 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 		max_size = maxi(max_size, cl["cells"].size())
 		max_mult = maxi(max_mult, int(cl["multiplier"]))
 		for i in cl["cells"]:
-			cells[i] = true
 			if int(r["grid"][i]) == VoltMath.WILD:
 				has_wild = true
 
-	for ms in p["missions"]["list"]:
-		var t := mission_template(ms["id"])
-		if ms["claimed"] or t.is_empty() or int(ms["progress"]) >= int(t["target"]):
-			continue
-		var gain := 0
-		var param := int(t["param"])
-		match t["kind"]:
-			"spins":
-				gain = 1
-			"wins":
-				gain = 1 if total > 0 else 0
-			"cluster":
-				for cl in clusters:
-					if cl["cells"].size() >= param:
-						gain += 1
-			"multiplier":
-				for cl in clusters:
-					if int(cl["multiplier"]) >= param:
-						gain += 1
-			"cores":
-				gain = int(r.get("wilds", 0))
-			"wild":
-				gain = 1 if has_wild else 0
-			"bigwin":
-				gain = 1 if total >= bet * param else 0
-			"overload":
-				gain = 1 if r["triggered"] else 0
-		if gain > 0:
-			ms["progress"] = mini(int(t["target"]), int(ms["progress"]) + gain)
-			if int(ms["progress"]) >= int(t["target"]):
-				res["missions_done"].append(ms["id"])
+	for list in [p["missions"]["list"], p["weekly_missions"]["list"]]:
+		for ms in list:
+			var t := mission_template(ms["id"])
+			if ms["claimed"] or t.is_empty() or int(ms["progress"]) >= int(t["target"]):
+				continue
+			var gain := 0
+			var param := int(t["param"])
+			match t["kind"]:
+				"spins":
+					gain = 1
+				"wins":
+					gain = 1 if total > 0 else 0
+				"cluster":
+					for cl in clusters:
+						if cl["cells"].size() >= param:
+							gain += 1
+				"multiplier":
+					for cl in clusters:
+						if int(cl["multiplier"]) >= param:
+							gain += 1
+				"cores":
+					gain = int(r.get("wilds", 0))
+				"wild":
+					gain = 1 if has_wild else 0
+				"bigwin":
+					gain = 1 if total >= bet * param else 0
+				"overload":
+					gain = 1 if r["triggered"] else 0
+				"club":
+					gain = int(res["club_points"])
+			if gain > 0:
+				ms["progress"] = mini(int(t["target"]), int(ms["progress"]) + gain)
+				if int(ms["progress"]) >= int(t["target"]):
+					res["missions_done"].append(ms["id"])
 
 	if total > 0:
 		_grant(p, "first_win", res)
@@ -859,10 +1365,11 @@ static func spin(p: Dictionary, machine_id: String, bet_index: int, rng: RandomN
 		_grant(p, "vaultlock" if machine_id == MagmaMath.MACHINE_ID else "overload", res)
 	if total >= bet * 50:
 		_grant(p, "win50x", res)
-	if int(stats["spins"]) >= 500:
-		_grant(p, "spins500", res)
-	if int(p["level"]) >= 10:
-		_grant(p, "level10", res)
+	if total >= bet * 250:
+		_grant(p, "win250x", res)
+	if total >= bet * 1000:
+		_grant(p, "win1000x", res)
+	_check_achievements(p, res)
 	return res
 
 
@@ -878,11 +1385,13 @@ static func handle(action: String, p: Dictionary, args: Dictionary, uid: String,
 			var bet_index := int(bi) if typeof(bi) == TYPE_INT or typeof(bi) == TYPE_FLOAT else -1
 			var fs: Variant = args.get("forced_seed")
 			var forced_seed := int(fs) if allow_forced_grid and (typeof(fs) == TYPE_INT or typeof(fs) == TYPE_FLOAT) else 0
-			return spin(p, String(args.get("machine", "")), bet_index, rng, forced, now, forced_seed)
+			return spin(p, String(args.get("machine", "")), bet_index, rng, forced, now, forced_seed, args.get("use_token") == true)
 		"claim_daily":
 			return claim_daily(p, now)
 		"claim_mission":
 			return claim_mission(p, String(args.get("id", "")))
+		"claim_weekly":
+			return claim_weekly(p, String(args.get("id", "")))
 		"claim_topup":
 			return claim_topup(p, now)
 		"join_board":
@@ -891,4 +1400,10 @@ static func handle(action: String, p: Dictionary, args: Dictionary, uid: String,
 			return buy_cosmetic(p, String(args.get("id", "")))
 		"equip_cosmetic":
 			return equip_cosmetic(p, String(args.get("machine", "")), String(args.get("id", "")))
+		"set_banner":
+			return set_banner(p, String(args.get("bg", "")), args.get("badges"))
+		"claim_mastery":
+			var lv: Variant = args.get("level")
+			var level := int(lv) if typeof(lv) == TYPE_INT or typeof(lv) == TYPE_FLOAT else 0
+			return claim_mastery(p, String(args.get("machine", "")), level, String(args.get("challenge", "")))
 	return _error("unknown_action")

@@ -8,6 +8,7 @@ var _arcs: Array = []
 var _arc_t := 0.0
 var _next := 0.5
 var _clock := 0.0
+var _idle_acc := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -28,7 +29,10 @@ func _process(delta: float) -> void:
 	if _next <= 0.0:
 		_next = 1.3
 		_make_cluster()
-	queue_redraw()
+	_idle_acc += delta
+	if _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+		_idle_acc = 0.0
+		queue_redraw()
 
 
 func _make_cluster() -> void:

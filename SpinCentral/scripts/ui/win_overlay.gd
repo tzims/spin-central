@@ -17,6 +17,13 @@ var _count_tween: Tween
 var _emit_acc := 0.0
 var _colors: Array = []
 var _armed := false ## taps count only once the overlay is fully up, so a quick tap can't close it early
+var _center: Control
+## Each tier the count passes (BIG -> SUPER -> MEGA -> EPIC) makes the celebration bigger:
+## a denser coin shower, a harder shake and, at MEGA and EPIC, coin fountains from the corners.
+var _level := 0
+var _trauma := 0.0 ## shake amount, 0..1; the shake is trauma squared so small hits stay subtle
+var _shake_t := 0.0
+var _last_flash := -1.0
 
 
 func _ready() -> void:
@@ -34,6 +41,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	center.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(center)
+	_center = center
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -111,8 +119,13 @@ func _pop_title() -> void:
 
 
 func _flash_screen(color: Color) -> void:
+	# At most about three bright flashes a second (photosensitivity guidance); softer with Reduce motion.
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _last_flash < 0.34:
+		return
+	_last_flash = now
 	var f := ColorRect.new()
-	f.color = Color(color.lerp(Color.WHITE, 0.6), 0.55)
+	f.color = Color(color.lerp(Color.WHITE, 0.6), 0.2 if GameState.reduce_motion() else 0.55)
 	f.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	f.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(f)
@@ -130,10 +143,12 @@ func _show_amount(v: float) -> void:
 	while _tier_shown < _tiers.size() and v >= float(_tiers[_tier_shown][0]):
 		var t: Array = _tiers[_tier_shown]
 		_tier_shown += 1
+		_level = _tier_shown
 		_set_title(t[1], t[2])
 		_pop_title()
 		_flash_screen(t[2])
-		_burst.emit(size / 2.0, 70, [t[2], UIKit.GOLD, Color.WHITE], 1100.0)
+		_burst.emit(size / 2.0, 70 + 30 * _level, [t[2], UIKit.GOLD, Color.WHITE], 1100.0 + 100.0 * _level)
+		_trauma = minf(1.0, _trauma + 0.3 + 0.12 * _level)
 		Sfx.play("megawin" if _tier_shown >= 2 else "bigwin")
 		GameState.haptic(80, 1.0)
 
@@ -142,12 +157,26 @@ func _process(delta: float) -> void:
 	_emit_acc += delta
 	if not _done and _emit_acc > 0.07:
 		_emit_acc = 0.0
-		# coin shower from the top, plus sparks from the middle
-		_burst.emit(Vector2(randf_range(0.05, 0.95) * size.x, -20.0), 3, [UIKit.GOLD, UIKit.GOLD, Color.WHITE], 380.0, -0.6)
+		# coin shower from the top (denser with every tier), plus sparks from the middle
+		for k in 1 + _level:
+			_burst.emit(Vector2(randf_range(0.05, 0.95) * size.x, -20.0), 3, [UIKit.GOLD, UIKit.GOLD, Color.WHITE], 380.0, -0.6)
 		_burst.emit(Vector2(randf_range(0.2, 0.8) * size.x, size.y * 0.45), 3, _colors, 650.0)
+		if _level >= 3: # MEGA and EPIC: coin fountains from both bottom corners
+			for x in [0.04, 0.96]:
+				_burst.emit(Vector2(x * size.x, size.y + 10.0), 2 + (_level - 3) * 2, [UIKit.GOLD, UIKit.GOLD, Color.WHITE], 900.0, 1.1)
 		if _counting:
 			# coins keep landing while the amount climbs, getting busier towards the end
 			Sfx.play("coin", randf_range(0.96, 1.06), -8.0 + _amount_progress() * 4.0)
+	# Shake the celebration (not the game) from a decaying trauma value, using smooth sines.
+	if _trauma > 0.0:
+		_trauma = maxf(0.0, _trauma - delta * 1.4)
+		_shake_t += delta * 30.0
+		var s := _trauma * _trauma * (0.0 if GameState.reduce_motion() else 1.0)
+		_center.position = Vector2(14.0 * s * sin(_shake_t * 1.7), 9.0 * s * sin(_shake_t * 2.3))
+		_center.rotation = 0.02 * s * sin(_shake_t * 1.1)
+		if _trauma == 0.0:
+			_center.position = Vector2.ZERO
+			_center.rotation = 0.0
 	if _counting:
 		_pile_acc += delta
 		if _pile_acc > 1.3:

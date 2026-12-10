@@ -23,7 +23,7 @@ func _draw() -> void:
 	var c := size / 2.0
 	var r := minf(size.x, size.y) / 2.0
 	var a := 0.35 if disabled else 1.0
-	draw_circle(c, r, Color(UIKit.PANEL_HI if is_hovered() else UIKit.PANEL, a))
+	UIKit.disc(self, c, r, Color(UIKit.PANEL_HI if is_hovered() else UIKit.PANEL, a))
 	draw_arc(c, r - 1.5, 0, TAU, 40, Color(accent, 0.8 * a), 2.5, true)
 	var col := Color(UIKit.TEXT, a)
 	var s := r * 0.42
@@ -47,7 +47,7 @@ func _draw() -> void:
 			var dots := [UIKit.CYAN, Color("ff5470"), UIKit.GOLD, Color("b18cff")]
 			for k in 4:
 				var ang := -PI * 0.75 + k * PI * 0.5
-				draw_circle(c + Vector2(cos(ang), sin(ang)) * s * 0.62, s * 0.34, Color(dots[k], a))
+				UIKit.disc(self, c + Vector2(cos(ang), sin(ang)) * s * 0.62, s * 0.34, Color(dots[k], a))
 		"info":
-			draw_circle(c + Vector2(0, -s * 0.75), w * 0.75, col)
+			UIKit.disc(self, c + Vector2(0, -s * 0.75), w * 0.75, col)
 			draw_line(c + Vector2(0, -s * 0.15), c + Vector2(0, s), col, w, true)

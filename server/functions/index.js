@@ -5,7 +5,8 @@
 // Every coin change happens here inside a Firestore transaction; the phone only displays results.
 // Actions: profile, spin, claim_daily, claim_mission, claim_topup, purchase, leaderboard, delete_account,
 // join_board, claim_week, set_name, buy_cosmetic, equip_cosmetic,
-// phone_start, phone_verify, set_marketing, referral_info, redeem_referral.
+// phone_start, phone_verify, set_marketing, referral_info, redeem_referral, claim_weekly, set_banner,
+// claim_mastery, and the friends / gifts / clubs / chat / Spinoff actions in src/clubs.js.
 // The logic lives in src/handler.js (tested without Firebase); this file connects it to Firebase.
 
 const { onRequest } = require('firebase-functions/v2/https');
@@ -62,6 +63,14 @@ const firestoreStore = {
     (await db.collection(coll).orderBy('points', 'desc').limit(n).get()).docs.map((d) => ({ id: d.id, ...d.data() })),
   countAbove: async (coll, value) => (await db.collection(coll).where('points', '>', value).count().get()).data().count,
   countAll: async (coll) => (await db.collection(coll).count().get()).data().count,
+  // Single-field queries only, so Firestore's automatic indexes cover them (clubs by xp, wins or
+  // name prefix; chat by time; a week's Spinoff members).
+  query: async (coll, { where = [], orderBy = null, limit = 1000 } = {}) => {
+    let q = db.collection(coll);
+    for (const [field, op, value] of where) q = q.where(field, op, value);
+    if (orderBy) q = q.orderBy(orderBy[0], orderBy[1]);
+    return (await q.limit(limit).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  },
 };
 
 async function uidFrom(req) {

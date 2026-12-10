@@ -18,24 +18,24 @@ func _draw() -> void:
 	var r := minf(size.x, size.y) / 2.0
 	match kind:
 		"coin":
-			draw_circle(c, r, Color(accent, 0.25))
-			draw_circle(c, r * 0.9, accent)
-			draw_circle(c, r * 0.72, accent.darkened(0.25))
+			UIKit.disc(self, c, r, Color(accent, 0.25))
+			UIKit.disc(self, c, r * 0.9, accent)
+			UIKit.disc(self, c, r * 0.72, accent.darkened(0.25))
 			draw_arc(c, r * 0.72, 0, TAU, 32, accent.lightened(0.3), 1.5, true)
-			draw_colored_polygon(SymbolArt.bolt_points(r * 0.5, c), accent.lightened(0.45))
+			UIKit.poly(self, SymbolArt.bolt_points(r * 0.5, c), accent.lightened(0.45))
 		"lock":
 			var body := Rect2(c.x - r * 0.62, c.y - r * 0.1, r * 1.24, r * 0.95)
 			draw_arc(c + Vector2(0, -r * 0.12), r * 0.4, PI, TAU, 20, accent, r * 0.16, true)
 			draw_style_box(UIKit.box(accent, int(r * 0.2)), body)
-			draw_circle(body.get_center(), r * 0.14, UIKit.BG_DEEP)
+			UIKit.disc(self, body.get_center(), r * 0.14, UIKit.BG_DEEP)
 		"bolt":
-			draw_colored_polygon(SymbolArt.bolt_points(r * 0.95, c), accent)
+			UIKit.poly(self, SymbolArt.bolt_points(r * 0.95, c), accent)
 		"trophy":
 			# cup, handles, stem and base
 			var cup := PackedVector2Array([c + Vector2(-r * 0.62, -r * 0.8), c + Vector2(r * 0.62, -r * 0.8), c + Vector2(r * 0.5, -r * 0.2), c + Vector2(r * 0.18, r * 0.12), c + Vector2(-r * 0.18, r * 0.12), c + Vector2(-r * 0.5, -r * 0.2)])
 			draw_arc(c + Vector2(-r * 0.62, -r * 0.45), r * 0.3, PI * 0.5, PI * 1.5, 12, accent, r * 0.12, true)
 			draw_arc(c + Vector2(r * 0.62, -r * 0.45), r * 0.3, -PI * 0.5, PI * 0.5, 12, accent, r * 0.12, true)
-			draw_colored_polygon(cup, accent)
+			UIKit.poly(self, cup, accent)
 			draw_rect(Rect2(c.x - r * 0.1, c.y + r * 0.1, r * 0.2, r * 0.42), accent)
 			draw_style_box(UIKit.box(accent, int(r * 0.1)), Rect2(c.x - r * 0.5, c.y + r * 0.5, r, r * 0.28))
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.72), c + Vector2(-r * 0.2, -r * 0.72), c + Vector2(-r * 0.3, -r * 0.2)]), accent.lightened(0.5))
+			UIKit.poly(self, PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.72), c + Vector2(-r * 0.2, -r * 0.72), c + Vector2(-r * 0.3, -r * 0.2)]), accent.lightened(0.5))

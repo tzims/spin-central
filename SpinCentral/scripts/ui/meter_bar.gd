@@ -11,6 +11,7 @@ var pulse_full := false
 var color_a := UIKit.BLUE
 var color_b := UIKit.PINK
 var _t := 0.0
+var _idle_acc := 0.0
 var _tween: Tween
 
 
@@ -31,7 +32,9 @@ func set_value(v: float, animate: bool = true, duration: float = 0.5) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if pulse_full or value > 0.0:
+	_idle_acc += delta
+	if (pulse_full or value > 0.0) and _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+		_idle_acc = 0.0
 		queue_redraw()
 
 
@@ -51,5 +54,5 @@ func _draw() -> void:
 	draw_style_box(UIKit.box(col, rad, Color.TRANSPARENT, 0, Color(col, 0.6), 10), fill)
 	draw_line(fill.position + Vector2(rad, 3), Vector2(fill.end.x - rad, fill.position.y + 3), Color(1, 1, 1, 0.35), 2.0, true)
 	var tip := Vector2(fill.end.x - fill.size.y / 2.0, fill.get_center().y)
-	draw_circle(tip, h * 0.55 + sin(_t * 8.0) * 1.5, Color(1, 1, 1, 0.18))
-	draw_circle(tip, h * 0.22, Color(1, 1, 1, 0.9))
+	UIKit.disc(self, tip, h * 0.55 + sin(_t * 8.0) * 1.5, Color(1, 1, 1, 0.18))
+	UIKit.disc(self, tip, h * 0.22, Color(1, 1, 1, 0.9))

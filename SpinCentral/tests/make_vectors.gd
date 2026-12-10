@@ -174,6 +174,93 @@ func _init() -> void:
 		m_steps.append({"action": action, "args": args.duplicate(true), "now": mnow, "result": res.duplicate(true), "profile": pm.duplicate(true)})
 	out["economy"].append({"uid": "magma-1", "start": T0, "steps": m_steps})
 
+	# Progression player: banners, mastery rewards and tokens, weekly missions, club Spinoff
+	# points and rank XP bonus, gifts and Spinoff claims, over a few weeks.
+	var pp := Economy.sanitize_profile(null, "prog-7", T0)
+	var p_steps := []
+	var pnow := T0
+	for k in 420:
+		pnow += rng.randi_range(5, 9000)
+		var action := "spin"
+		var args := {}
+		var roll := rng.randf()
+		if k == 0:
+			action = "set_level"
+			args = {"level": 12}
+		elif k == 1:
+			action = "set_coins"
+			args = {"coins": 3000000}
+		elif roll < 0.04:
+			action = "set_club"
+			args = {"club": [{}, {"id": "club_A1", "name": "Neon Crew", "tag": "NEON", "rank": 3}, {"id": "zz-9", "name": "Zed", "tag": "ZZ", "rank": 6}].pick_random()}
+		elif roll < 0.08:
+			action = "set_banner"
+			var ach: Array = pp["achievements"]
+			var badges := []
+			for n in rng.randi_range(0, 4):
+				badges.append(ach.pick_random() if not ach.is_empty() and rng.randf() < 0.85 else "fake")
+			args = {"bg": ["night", "volt", "magma", "aurora", "galaxy", "royal", "crest", "legend", "nope"].pick_random(), "badges": badges}
+		elif roll < 0.13:
+			action = "claim_mastery"
+			args = {"machine": ["volt_grid", "magma_vaults", "x"].pick_random()}
+			if rng.randf() < 0.7:
+				args["level"] = rng.randi_range(1, 11)
+			else:
+				args["challenge"] = ["features", "big", "won", "nope"].pick_random()
+		elif roll < 0.17:
+			action = "claim_weekly"
+			var wl: Array = pp["weekly_missions"]["list"]
+			args = {"id": wl.pick_random()["id"] if not wl.is_empty() else "none"}
+		elif roll < 0.21:
+			action = "gift_send"
+			args = {"to": ["friend-1", "friend-2", "friend-3", "prog-7", ""].pick_random() + ("" if rng.randf() < 0.5 else str(rng.randi_range(0, 12)))}
+		elif roll < 0.24:
+			action = "gift_open"
+			args = {"count": rng.randi_range(0, 9)}
+		elif roll < 0.27:
+			action = "claim_spinoff"
+			args = {"won": rng.randf() < 0.5}
+		elif roll < 0.3:
+			action = "claim_daily"
+		elif roll < 0.42:
+			args = {"machine": "magma_vaults", "bet_index": rng.randi_range(0, 4), "forced_seed": rng.randi_range(1, 2147483646), "use_token": rng.randf() < 0.3}
+		else:
+			args = {"machine": "volt_grid", "bet_index": rng.randi_range(0, 4), "forced_grid": VoltMath.random_grid(rng), "use_token": rng.randf() < 0.25}
+		var res: Dictionary
+		match action:
+			"set_coins":
+				pp["coins"] = args["coins"]
+				res = {"ok": true}
+			"set_level":
+				pp["level"] = args["level"]
+				res = {"ok": true}
+			"set_club":
+				Economy.refresh(pp, "prog-7", pnow)
+				var cd: Dictionary = args["club"]
+				var info := Economy.new_club_info()
+				info["best_rank"] = pp["club"]["best_rank"]
+				if not cd.is_empty():
+					info["id"] = cd["id"]
+					info["name"] = cd["name"]
+					info["tag"] = cd["tag"]
+					info["rank"] = cd["rank"]
+					info["best_rank"] = maxi(int(info["best_rank"]), int(cd["rank"]))
+				pp["club"] = info
+				res = {"ok": true}
+			"gift_send":
+				Economy.refresh(pp, "prog-7", pnow)
+				res = Economy.send_gift(pp, args["to"], "prog-7", pnow)
+			"gift_open":
+				Economy.refresh(pp, "prog-7", pnow)
+				res = Economy.open_gifts(pp, args["count"], pnow)
+			"claim_spinoff":
+				Economy.refresh(pp, "prog-7", pnow)
+				res = Economy.claim_spinoff(pp, {"won": args["won"]})
+			_:
+				res = Economy.handle(action, pp, args, "prog-7", pnow, rng, true)
+		p_steps.append({"action": action, "args": args.duplicate(true), "now": pnow, "result": res.duplicate(true), "profile": pp.duplicate(true)})
+	out["economy"].append({"uid": "prog-7", "start": T0, "steps": p_steps})
+
 	# Ad cap: 7 ads in one day (2 must be refused), then one the next day.
 	var pa := Economy.sanitize_profile(null, "adcap", T0)
 	var ad_steps := []

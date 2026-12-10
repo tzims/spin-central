@@ -46,6 +46,8 @@ var _t := 0.0
 var _tease := false
 var _speed: Array[float] = []
 var _teased: Array[bool] = []
+## Reels still to land when two Volt Cores are already showing: a softer anticipation frame.
+var _near: Array[bool] = []
 
 
 func _init() -> void:
@@ -71,6 +73,7 @@ func _ready() -> void:
 		_mode.append("idle")
 		_speed.append(SPEED)
 		_teased.append(false)
+		_near.append(false)
 	_charges = ChargeLayer.new()
 	_charges.board = self
 	_arcs = ArcLayer.new()
@@ -110,9 +113,17 @@ func _column_of(grid: Array, c: int) -> Array:
 
 # ---------------------------------------------------------------- drawing
 
+var _idle_acc := 0.0
+
+
 func _process(delta: float) -> void:
 	_t += delta
-	queue_redraw() # marquee lights and tease frames move every frame
+	# Marquee lights and tease frames: every frame while reels move or a tease pulses,
+	# otherwise 30 times a second.
+	_idle_acc += delta
+	if _tease or not _mode.all(func(m: String) -> bool: return m == "idle") or _idle_acc >= UIKit.IDLE_STEP:
+		_idle_acc = 0.0
+		queue_redraw()
 	for c in VoltMath.COLS:
 		if _mode[c] == "spinning":
 			_strips[c].position.y += _speed[c] * delta
@@ -141,14 +152,20 @@ func _draw() -> void:
 			var col_rect := Rect2(cell_rect(VoltMath.idx(c, 0)).position, Vector2(CELL_W, CELL_H * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))).grow(5.0)
 			var a := 0.55 + 0.45 * sin(_t * 12.0)
 			draw_style_box(UIKit.box(Color(UIKit.GOLD, 0.08 * a), 20, Color(UIKit.GOLD, a), 4, Color(UIKit.GOLD, 0.5 * a), 22), col_rect)
+	# Two Volt Cores showing: a softer electric frame on the reels still spinning.
+	for c in VoltMath.COLS:
+		if _near[c] and not _teased[c] and _mode[c] != "idle":
+			var nr := Rect2(cell_rect(VoltMath.idx(c, 0)).position, Vector2(CELL_W, CELL_H * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))).grow(4.0)
+			var na := 0.4 + 0.3 * sin(_t * 9.0 + c)
+			draw_style_box(UIKit.box(Color(UIKit.CYAN, 0.05 * na), 20, Color(UIKit.CYAN, na), 3, Color(UIKit.CYAN, 0.35 * na), 16), nr)
 	# Marquee lights running around the frame.
 	var per := 2.0 * (size.x + size.y)
 	for k in 14:
 		var d := fposmod(_t * 160.0 + k * per / 14.0, per)
 		var p := _perimeter_point(d)
 		var lit := Color(UIKit.GOLD if (_tease or free_mode) else MachineThemes.colors(theme_id, _t, k * 0.07)["light"], 0.8)
-		draw_circle(p, 7.0, Color(lit, 0.18))
-		draw_circle(p, 3.0, lit)
+		UIKit.disc(self, p, 7.0, Color(lit, 0.18))
+		UIKit.disc(self, p, 3.0, lit)
 
 
 func _perimeter_point(d: float) -> Vector2:
@@ -170,18 +187,35 @@ func _perimeter_point(d: float) -> Vector2:
 
 func _clear_strip(c: int) -> void:
 	for ch in _strips[c].get_children():
-		_strips[c].remove_child(ch)
-		ch.queue_free()
+		_release(c, ch)
 	_rows[c].clear()
+
+
+## Spinning symbols are recycled rather than freed: a reel shows about 18 new symbols a second.
+var _pool: Array[SymbolView] = []
+
+
+func _release(c: int, v: Node) -> void:
+	_strips[c].remove_child(v)
+	if v is SymbolView and (v as SymbolView).blurred and _pool.size() < 48:
+		_pool.append(v)
+	else:
+		v.queue_free()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for v in _pool:
+			v.free()
+		_pool.clear()
 
 
 func _put(c: int, k: int, sym: int, blurred: bool) -> void:
 	var rows: Dictionary = _rows[c]
 	if rows.has(k):
-		var old: SymbolView = rows[k]
-		_strips[c].remove_child(old)
-		old.queue_free()
-	var v := SymbolView.new().setup(sym, CELL, blurred)
+		_release(c, rows[k])
+	var v: SymbolView = _pool.pop_back() if blurred and not _pool.is_empty() else SymbolView.new()
+	v.setup(sym, CELL, blurred)
 	v.position = Vector2(0, k * STEP)
 	_strips[c].add_child(v)
 	rows[k] = v
@@ -208,9 +242,7 @@ func _ensure_rows(c: int) -> void:
 			_put(c, k, VoltMath.roll_symbol(_rng), true)
 	for k in rows.keys():
 		if k > top + VoltMath.ROWS + 1:
-			var v: SymbolView = rows[k]
-			_strips[c].remove_child(v)
-			v.queue_free()
+			_release(c, rows[k])
 			rows.erase(k)
 
 
@@ -223,6 +255,7 @@ func start_spin() -> void:
 		_mode[c] = "kick"
 		_speed[c] = SPEED
 		_teased[c] = false
+		_near[c] = false
 		_ensure_rows(c)
 		var tw := create_tween()
 		tw.tween_property(_strips[c], "position:y", _strips[c].position.y - 22.0, 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT).set_delay(c * 0.03)
@@ -253,6 +286,15 @@ func stop_on(final_grid: Array, quick: bool = false) -> void:
 				GameState.haptic(30, 0.5)
 				d = TEASE_TIME * (0.65 if quick else 1.0)
 			elif not free_mode and wilds == need - 2:
+				# Two Volt Cores showing: they flash, the reels still to land get a soft
+				# pulsing frame and a charge-up sound, and each lands a beat later.
+				if not _near[c]:
+					for k in range(c, VoltMath.COLS):
+						_near[k] = true
+					for i in VoltMath.CELLS:
+						if VoltMath.col_of(i) < c and is_instance_valid(_views[i]) and _views[i] is SymbolView and (_views[i] as SymbolView).symbol == VoltMath.WILD:
+							(_views[i] as SymbolView).glint()
+					Sfx.play("charge", 1.1, -4.0)
 				d = stagger + NEAR_TIME * (0.5 if quick else 1.0)
 			await get_tree().create_timer(d).timeout
 		var finals := _column_of(final_grid, c)
@@ -263,6 +305,8 @@ func stop_on(final_grid: Array, quick: bool = false) -> void:
 	if _pending > 0:
 		await all_stopped
 	_tease = false
+	for k in VoltMath.COLS:
+		_near[k] = false
 	queue_redraw()
 	_grid = final_grid.duplicate()
 

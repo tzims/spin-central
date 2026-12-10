@@ -59,6 +59,22 @@ test('economy scenarios match the game step by step', () => {
       } else if (step.action === 'claim_week') {
         economy.refresh(p, sc.uid, step.now);
         res = economy.claimWeek(p, step.args.places);
+      } else if (step.action === 'set_club') {
+        economy.refresh(p, sc.uid, step.now);
+        const cd = step.args.club;
+        const info = { ...economy.newClubInfo(), best_rank: p.club.best_rank };
+        if (cd.id) Object.assign(info, { id: cd.id, name: cd.name, tag: cd.tag, rank: cd.rank, best_rank: Math.max(info.best_rank, cd.rank) });
+        p.club = info;
+        res = { ok: true };
+      } else if (step.action === 'gift_send') {
+        economy.refresh(p, sc.uid, step.now);
+        res = economy.sendGift(p, step.args.to, sc.uid, step.now);
+      } else if (step.action === 'gift_open') {
+        economy.refresh(p, sc.uid, step.now);
+        res = economy.openGifts(p, step.args.count, step.now);
+      } else if (step.action === 'claim_spinoff') {
+        economy.refresh(p, sc.uid, step.now);
+        res = economy.claimSpinoff(p, { won: step.args.won });
       } else {
         res = economy.handle(step.action, p, step.args, sc.uid, step.now, noRandom, true);
       }

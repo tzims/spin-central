@@ -14,8 +14,11 @@ var _t := 0.0
 var _shine := -1.0 ## 0..1 while a light sweep crosses the symbol
 var _next_shine := 0.0
 var _win := 0.0 ## 1 while celebrating a win: light rays and repeated shines
+var _idle_acc := 0.0
+var _baked: Texture2D ## the ready-made motion-blurred picture while spinning
 
 
+## Also used to recycle a spinning symbol for a new one, so it resets everything.
 func setup(sym: int, cell: Vector2, is_blurred: bool = false) -> SymbolView:
 	symbol = sym
 	blurred = is_blurred
@@ -23,8 +26,19 @@ func setup(sym: int, cell: Vector2, is_blurred: bool = false) -> SymbolView:
 	pivot_offset = size / 2.0
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_t = randf() * 10.0
+	_idle_acc = randf() * UIKit.IDLE_STEP
 	_next_shine = randf_range(1.0, 6.0)
+	_flash = 0.0
+	_win = 0.0
+	_shine = -1.0
+	highlight = 0.0
+	rotation = 0.0
+	scale = Vector2.ONE
+	modulate.a = 1.0
+	_baked = SymbolBake.volt(sym) if is_blurred else null
+	material = SymbolBake.material() if _baked else null
 	set_process(not is_blurred) # idle shine and twinkle; spinning blurred symbols stay still
+	queue_redraw()
 	return self
 
 
@@ -41,7 +55,14 @@ func _process(delta: float) -> void:
 		if _next_shine <= 0.0:
 			_shine = 0.0
 			_next_shine = randf_range(0.5, 1.0) if _win > 0.0 else randf_range(3.5, 8.0)
-	queue_redraw()
+	# Wins and flashes move every frame; the idle twinkle and shine redraw 30 times a second.
+	if _flash > 0.0 or _win > 0.0 or highlight > 0.0:
+		queue_redraw()
+	else:
+		_idle_acc += delta
+		if _idle_acc >= UIKit.IDLE_STEP:
+			_idle_acc = 0.0
+			queue_redraw()
 
 
 func radius() -> float:
@@ -50,10 +71,14 @@ func radius() -> float:
 
 func _draw() -> void:
 	var c := size / 2.0 + Vector2(0, -size.y * 0.02)
+	if _baked:
+		var ext := SymbolBake.extent(radius())
+		draw_texture_rect(_baked, Rect2(c - ext / 2.0, ext), false)
+		return
 	if _flash > 0.0:
 		var k := 1.0 - _flash
 		var col := SymbolArt.color(symbol)
-		draw_circle(c, radius() * (0.8 + k * 0.9), Color(col, 0.22 * _flash))
+		UIKit.disc(self, c, radius() * (0.8 + k * 0.9), Color(col, 0.22 * _flash))
 		draw_arc(c, radius() * (0.9 + k * 1.1), 0, TAU, 40, Color(col.lightened(0.4), 0.9 * _flash), 3.0 + 5.0 * _flash, true)
 	if _win > 0.0:
 		_draw_rays(c, SymbolArt.color(symbol))
@@ -67,8 +92,8 @@ func _draw_rays(c: Vector2, col: Color) -> void:
 	for k in rays:
 		var a0 := _t * 0.9 + TAU * k / rays
 		var p := PackedVector2Array([c, c + Vector2(cos(a0 - 0.12), sin(a0 - 0.12)) * r, c + Vector2(cos(a0 + 0.12), sin(a0 + 0.12)) * r])
-		draw_colored_polygon(p, Color(col.lightened(0.4), 0.16 * _win))
-	draw_circle(c, radius() * 1.05, Color(col, 0.12 * _win))
+		UIKit.poly(self, p, Color(col.lightened(0.4), 0.16 * _win))
+	UIKit.disc(self, c, radius() * 1.05, Color(col, 0.12 * _win))
 
 
 ## Landing: a squash and settle. High symbols and Volt Cores also flash.
@@ -78,6 +103,16 @@ func land() -> void:
 	if symbol >= VoltMath.HEX:
 		_flash = 1.0
 		set_process(true)
+
+
+## A quick flash and pulse (a Volt Core building anticipation).
+func glint() -> void:
+	_flash = 1.0
+	_shine = 0.0
+	set_process(true)
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector2(1.12, 1.12), 0.12).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(self, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func celebrate() -> void:

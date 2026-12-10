@@ -172,6 +172,8 @@ func view(i: int) -> MagmaCell:
 
 
 func shake(amount: float) -> void:
+	if GameState.reduce_motion():
+		return
 	for c in MagmaMath.COLS:
 		var ch: Control = _strips[c].get_parent()
 		var base := Vector2(PAD + c * STEP_X, PAD)
@@ -184,11 +186,24 @@ func shake(amount: float) -> void:
 
 # ---------------------------------------------------------------- drawing
 
+var _idle_acc := 0.0
+var _fx_drawn := false
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_lit_empty = maxf(0.0, _lit_empty - delta)
-	queue_redraw()
-	_fx.queue_redraw()
+	# The frame (embers, cracks, tease and lock glows) redraws every frame while anything moves,
+	# otherwise 30 times a second. The effects layer only redraws while it has something to show.
+	_idle_acc += delta
+	var moving := _tease != "" or _lit_empty > 0.0 or not _mode.all(func(m: String) -> bool: return m == "idle")
+	if moving or _idle_acc >= UIKit.IDLE_STEP:
+		_idle_acc = 0.0
+		queue_redraw()
+	var fx_busy := not _paths.is_empty() or not _lava.is_empty()
+	if fx_busy or _fx_drawn:
+		_fx.queue_redraw()
+		_fx_drawn = fx_busy
 	for c in MagmaMath.COLS:
 		if _mode[c] == "spinning":
 			_strips[c].position.y += _speed[c] * delta
@@ -232,8 +247,8 @@ func _draw() -> void:
 		var d := fposmod(_t * 150.0 + k * per / 14.0, per)
 		var p := _perimeter_point(d)
 		var lit := Color(MagmaArt.LAVA_HOT if (_tease != "" or lock_mode) else th["light"], 0.8)
-		draw_circle(p, 7.0, Color(lit, 0.18))
-		draw_circle(p, 3.0, lit)
+		UIKit.disc(self, p, 7.0, Color(lit, 0.18))
+		UIKit.disc(self, p, 3.0, lit)
 
 
 ## Drawn over the symbols: winning paylines and the lava pour.
@@ -263,7 +278,7 @@ func _draw_fx() -> void:
 		_fx.draw_polyline(won, Color(col, 0.22 * a), 22.0, true)
 		_fx.draw_polyline(won, Color(col, 0.9 * a), 8.0, true)
 		_fx.draw_polyline(won, Color(1, 1, 1, 0.85 * a), 2.5, true)
-		_fx.draw_circle(MagmaArt.along(won, fposmod(_t * 0.7, 1.0)), 7.0, Color(1, 1, 1, 0.9))
+		UIKit.disc(_fx, MagmaArt.along(won, fposmod(_t * 0.7, 1.0)), 7.0, Color(1, 1, 1, 0.9))
 	for c in _lava.keys():
 		_draw_lava(c)
 
@@ -296,7 +311,7 @@ func _draw_lava(c: int) -> void:
 		var y1 := minf(y + 16.0, front)
 		var c0 := Color(_lava_col(front - y, hot, mid, deep), fade)
 		var c1 := Color(_lava_col(front - y1, hot, mid, deep), fade)
-		_fx.draw_polygon(PackedVector2Array([Vector2(cx - w + _wobble(y, c, 0.0), y), Vector2(cx + w + _wobble(y, c, 2.0), y), Vector2(cx + w + _wobble(y1, c, 2.0), y1), Vector2(cx - w + _wobble(y1, c, 0.0), y1)]), PackedColorArray([c0, c0, c1, c1]))
+		UIKit.poly_colors(_fx, PackedVector2Array([Vector2(cx - w + _wobble(y, c, 0.0), y), Vector2(cx + w + _wobble(y, c, 2.0), y), Vector2(cx + w + _wobble(y1, c, 2.0), y1), Vector2(cx - w + _wobble(y1, c, 0.0), y1)]), PackedColorArray([c0, c0, c1, c1]))
 		y = y1
 	# the bulging molten front
 	var bulge := 20.0 + 6.0 * sin(_t * 7.0 + c)
@@ -308,7 +323,7 @@ func _draw_lava(c: int) -> void:
 		var v := float(k) / 12.0
 		fp.append(Vector2(lerpf(xl, xr, v), front + bulge * sin(v * PI)))
 		fc.append(Color(hot.lerp(Color.WHITE, 0.25 * sin(v * PI)), fade))
-	_fx.draw_polygon(fp, fc)
+	UIKit.poly_colors(_fx, fp, fc)
 	# bright core stream down the middle
 	var core := PackedVector2Array()
 	y = top0
@@ -326,7 +341,7 @@ func _draw_lava(c: int) -> void:
 			continue
 		var px := cx + sin(k * 2.3 + c) * w * 0.5
 		var plate := SymbolArt._poly(7, 13.0 + (k % 3) * 5.0, k * 0.7, Vector2(px, py), Vector2(1.3, 0.7))
-		_fx.draw_colored_polygon(plate, Color(Color("4a1406").lerp(crust, cool), (0.55 + 0.4 * cool) * fade))
+		UIKit.poly(_fx, plate, Color(Color("4a1406").lerp(crust, cool), (0.55 + 0.4 * cool) * fade))
 		var rim := plate.duplicate()
 		rim.append(plate[0])
 		_fx.draw_polyline(rim, Color(hot, 0.7 * fade), 2.0, true)
@@ -334,7 +349,7 @@ func _draw_lava(c: int) -> void:
 	if u < 1.0:
 		for k in 4:
 			var dy := fposmod(_t * 900.0 + k * 37.0, 90.0)
-			_fx.draw_circle(Vector2(cx + (k - 1.5) * w * 0.4, front + bulge + dy), 6.0 - dy * 0.05, Color(hot, (1.0 - dy / 90.0) * fade))
+			UIKit.disc(_fx, Vector2(cx + (k - 1.5) * w * 0.4, front + bulge + dy), 6.0 - dy * 0.05, Color(hot, (1.0 - dy / 90.0) * fade))
 	else:
 		# splash at the bottom
 		var sa := clampf((age - LAVA_FILL) / 0.6, 0.0, 1.0)
@@ -343,12 +358,12 @@ func _draw_lava(c: int) -> void:
 				var side := -1.0 if k % 2 == 0 else 1.0
 				var sp := 0.6 + (k % 5) * 0.2
 				var p := Vector2(cx + side * (w * 0.6 + sa * 90.0 * sp), bottom + bulge * 0.4 - 120.0 * sp * (sa * 1.6 - sa * sa * 1.4))
-				_fx.draw_circle(p, 6.0 * (1.0 - sa), Color(hot, (1.0 - sa) * fade))
+				UIKit.disc(_fx, p, 6.0 * (1.0 - sa), Color(hot, (1.0 - sa) * fade))
 	for k in 6:
 		var su := fposmod(_t * 0.8 + k * 0.17, 1.0)
 		var p := Vector2(cx + sin(k * 3.1 + _t * 2.0) * w * 0.9, lerpf(front, front - 240.0, su))
 		if p.y > top0:
-			_fx.draw_circle(p, 3.0 * (1.0 - su), Color(MagmaArt.LAVA_HOT, (1.0 - su) * fade))
+			UIKit.disc(_fx, p, 3.0 * (1.0 - su), Color(MagmaArt.LAVA_HOT, (1.0 - su) * fade))
 
 
 func _wobble(y: float, c: int, phase: float) -> float:
@@ -451,18 +466,35 @@ func _perimeter_point(d: float) -> Vector2:
 
 func _clear_strip(c: int) -> void:
 	for ch in _strips[c].get_children():
-		_strips[c].remove_child(ch)
-		ch.queue_free()
+		_release(c, ch)
 	_rows[c].clear()
+
+
+## Spinning cells are recycled rather than freed: a reel shows about 15 new symbols a second.
+var _pool: Array[MagmaCell] = []
+
+
+func _release(c: int, v: Node) -> void:
+	_strips[c].remove_child(v)
+	if v is MagmaCell and (v as MagmaCell).blurred and _pool.size() < 48:
+		_pool.append(v)
+	else:
+		v.queue_free()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for v in _pool:
+			v.free()
+		_pool.clear()
 
 
 func _put(c: int, k: int, sym: int, blurred: bool, tier: int = 1, label: String = "") -> void:
 	var rows: Dictionary = _rows[c]
 	if rows.has(k):
-		var old: MagmaCell = rows[k]
-		_strips[c].remove_child(old)
-		old.queue_free()
-	var v := MagmaCell.new().setup(sym, CELL, blurred, tier, label)
+		_release(c, rows[k])
+	var v: MagmaCell = _pool.pop_back() if blurred and not _pool.is_empty() else MagmaCell.new()
+	v.setup(sym, CELL, blurred, tier, label)
 	v.position = Vector2(0, k * STEP)
 	_strips[c].add_child(v)
 	rows[k] = v
@@ -485,9 +517,7 @@ func _ensure_rows(c: int) -> void:
 			_put(c, k, _random_symbol(c), true, _rng.randi_range(1, 3))
 	for k in rows.keys():
 		if k > top + MagmaMath.ROWS + 1:
-			var v: MagmaCell = rows[k]
-			_strips[c].remove_child(v)
-			v.queue_free()
+			_release(c, rows[k])
 			rows.erase(k)
 
 

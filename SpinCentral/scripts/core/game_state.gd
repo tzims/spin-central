@@ -20,7 +20,7 @@ var is_ready := false
 var uid := ""
 var profile := {}
 var display_coins := 0
-var settings := {"sound": true, "haptics": true, "bets": {}, "age_ok": false, "age_blocked": false}
+var settings := {"sound": true, "music": true, "haptics": true, "reduce_motion": false, "bets": {}, "age_ok": false, "age_blocked": false}
 ## True until the player passes the 18+ check. Nothing signs in (no account is made) before then.
 var needs_age_check := false
 
@@ -122,12 +122,17 @@ func _read_config() -> Dictionary:
 # ---------------------------------------------------------------- actions
 
 ## Spends `cost` on the counter right away so the spin feels instant; the backend confirms.
-func spin(machine_id: String, bet_index: int, shown_cost: int, forced_grid: Array = [], forced_seed: int = 0) -> Dictionary:
+## use_token plays a free-spin token (earned from machine mastery) instead of paying.
+func spin(machine_id: String, bet_index: int, shown_cost: int, forced_grid: Array = [], forced_seed: int = 0, use_token: bool = false) -> Dictionary:
+	if use_token:
+		shown_cost = 0
 	display_coins -= shown_cost
 	display_coins_changed.emit(display_coins)
 	var args := {"machine": machine_id, "bet_index": bet_index, "forced_grid": forced_grid}
 	if forced_seed > 0:
 		args["forced_seed"] = forced_seed
+	if use_token:
+		args["use_token"] = true
 	var res := await _call("spin", args, false)
 	if res.get("ok", false):
 		if machine_id == MagmaMath.MACHINE_ID:
@@ -149,6 +154,29 @@ func claim_mission(id: String) -> Dictionary:
 
 func claim_topup() -> Dictionary:
 	return await _call("claim_topup", {}, true)
+
+
+func claim_weekly(id: String) -> Dictionary:
+	return await _call("claim_weekly", {"id": id}, true)
+
+
+func set_banner(bg: String, badges: Array) -> Dictionary:
+	return await _call("set_banner", {"bg": bg, "badges": badges}, true)
+
+
+## Claims a mastery level's reward (level >= 2) or a finished challenge (challenge id).
+func claim_mastery(machine_id: String, level: int, challenge: String = "") -> Dictionary:
+	var args := {"machine": machine_id}
+	if challenge != "":
+		args["challenge"] = challenge
+	else:
+		args["level"] = level
+	return await _call("claim_mastery", args, true)
+
+
+## Friends, gifts, clubs, chat and the Spinoff (see server/functions/src/clubs.js for each action).
+func social_call(action: String, args: Dictionary = {}) -> Dictionary:
+	return await _call(action, args, true)
 
 
 ## Sends an App Store transaction to be checked. Coins are added only if the server accepts it.
@@ -368,6 +396,36 @@ func missions() -> Array:
 	return profile.get("missions", {}).get("list", [])
 
 
+func weekly_missions() -> Array:
+	return profile.get("weekly_missions", {}).get("list", [])
+
+
+func tokens(machine_id: String) -> int:
+	return int(profile.get("tokens", {}).get(machine_id, 0))
+
+
+func club() -> Dictionary:
+	var c: Variant = profile.get("club")
+	return c if typeof(c) == TYPE_DICTIONARY else Economy.new_club_info()
+
+
+func in_club() -> bool:
+	return club()["id"] != ""
+
+
+## Mastery rewards waiting to be claimed on a machine (levels and finished challenges).
+func mastery_claims(machine_id: String) -> int:
+	var rec: Dictionary = profile.get("mastery", {}).get(machine_id, {})
+	var n := 0
+	for lv in range(2, mastery(machine_id) + 1):
+		if not rec.get("levels", []).has(lv):
+			n += 1
+	for ch in Economy.MASTERY_CHALLENGES:
+		if int(rec.get(ch["id"], 0)) >= int(ch["target"]) and not rec.get("done", []).has(ch["id"]):
+			n += 1
+	return n
+
+
 func topup_seconds_left() -> int:
 	return Economy.topup_seconds_left(profile, now())
 
@@ -388,6 +446,11 @@ func set_setting(key: String, value: Variant) -> void:
 	_save_settings()
 
 
+## Settings > Reduce motion: no screen shake and softer flashes.
+func reduce_motion() -> bool:
+	return bool(settings.get("reduce_motion", false))
+
+
 func haptic(duration_ms: int, amplitude: float = 0.5) -> void:
 	if settings.get("haptics", true) and OS.has_feature("mobile"):
 		Input.vibrate_handheld(duration_ms, amplitude)
@@ -401,6 +464,8 @@ func _load_settings() -> void:
 		return
 	settings["sound"] = bool(d.get("sound", true))
 	settings["haptics"] = bool(d.get("haptics", true))
+	settings["music"] = bool(d.get("music", true))
+	settings["reduce_motion"] = bool(d.get("reduce_motion", false))
 	if typeof(d.get("bets")) == TYPE_DICTIONARY:
 		settings["bets"] = d["bets"]
 	if d.has("seen_invites"):

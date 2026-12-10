@@ -13,6 +13,10 @@ const THEMES := {
 	"arctic": {"edge": Color("bfefff"), "light": Color("ffffff"), "body": Color(0.10, 0.14, 0.18, 0.82), "slot": Color(0.04, 0.06, 0.09, 0.6)},
 	"obsidian": {"edge": Color("6b7385"), "light": Color("ff6b3d"), "body": Color(0.03, 0.03, 0.04, 0.92), "slot": Color(0.0, 0.0, 0.0, 0.7)},
 	"prismatic": {"edge": Color.WHITE, "light": Color.WHITE, "body": Color(0.09, 0.09, 0.13, 0.82), "slot": Color(0.03, 0.03, 0.05, 0.55), "rainbow": true},
+	# club-only styles (Economy.COSMETICS club_rank): earned by a club's rank, never bought
+	"club_ember": {"edge": Color("ff7a1a"), "light": Color("ffd36b"), "body": Color(0.17, 0.08, 0.03, 0.86), "slot": Color(0.07, 0.03, 0.01, 0.62), "pulse": Color("ff3d1f")},
+	"club_frost": {"edge": Color("7fe7ff"), "light": Color("e6fbff"), "body": Color(0.06, 0.12, 0.19, 0.86), "slot": Color(0.02, 0.05, 0.09, 0.62), "pulse": Color("3d8bff")},
+	"club_legend": {"edge": Color("ffd75e"), "light": Color("ffffff"), "body": Color(0.08, 0.05, 0.14, 0.88), "slot": Color(0.03, 0.02, 0.06, 0.64), "pulse": Color("b06bff")},
 }
 
 
@@ -22,6 +26,10 @@ static func colors(id: String, t: float = 0.0, offset: float = 0.0) -> Dictionar
 	if d.get("rainbow", false):
 		d["edge"] = Color.from_hsv(fposmod(t * 0.12 + offset, 1.0), 0.6, 1.0)
 		d["light"] = Color.from_hsv(fposmod(t * 0.12 + offset + 0.5, 1.0), 0.5, 1.0)
+	elif d.has("pulse"):
+		# club styles breathe between two colours
+		var k := 0.5 + 0.5 * sin(t * 1.6 + offset * TAU)
+		d["edge"] = (d["edge"] as Color).lerp(d["pulse"], k * 0.55)
 	return d
 
 
@@ -37,13 +45,17 @@ class Swatch:
 	extends Control
 	var id := "teal"
 	var _t := 0.0
+	var _idle_acc := 0.0
 
 	func _ready() -> void:
 		mouse_filter = MOUSE_FILTER_IGNORE
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		_idle_acc += delta
+		if _idle_acc >= UIKit.IDLE_STEP and UIKit.on_screen(self):
+			_idle_acc = 0.0
+			queue_redraw()
 
 	func _draw() -> void:
 		var d := MachineThemes.colors(id, _t)
@@ -54,4 +66,4 @@ class Swatch:
 			draw_style_box(UIKit.box(d["slot"], 6), Rect2(r.position + Vector2(8 + k * (w + 4), 12), Vector2(w, r.size.y - 24)))
 		for k in 6:
 			var x := r.position.x + 8 + fposmod(_t * 30.0 + k * r.size.x / 6.0, r.size.x - 16)
-			draw_circle(Vector2(x, r.position.y + 5), 2.5, MachineThemes.colors(id, _t, k * 0.08)["light"])
+			UIKit.disc(self, Vector2(x, r.position.y + 5), 2.5, MachineThemes.colors(id, _t, k * 0.08)["light"])

@@ -25,6 +25,10 @@ func emit(at: Vector2, count: int, colors: Array, speed: float = 750.0, up_bias:
 		})
 
 
+func is_active() -> bool:
+	return not _parts.is_empty()
+
+
 func _process(delta: float) -> void:
 	if _parts.is_empty():
 		return
@@ -50,11 +54,11 @@ func _draw() -> void:
 		var s: float = p["s"]
 		if p["coin"]:
 			draw_set_transform(pos, 0.0, Vector2(absf(sin(p["l"] * 9.0)) * 0.9 + 0.1, 1.0))
-			draw_circle(Vector2.ZERO, s * 1.3, Color(UIKit.GOLD, a))
-			draw_circle(Vector2.ZERO, s * 0.8, Color(UIKit.GOLD.darkened(0.25), a))
+			UIKit.disc(self, Vector2.ZERO, s * 1.3, Color(UIKit.GOLD, a))
+			UIKit.disc(self, Vector2.ZERO, s * 0.8, Color(UIKit.GOLD.darkened(0.25), a))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
 			var v: Vector2 = p["v"]
 			draw_line(pos, pos - v * 0.025, Color(col, 0.5 * a), s * 0.7, true)
-			draw_circle(pos, s * 1.8, Color(col, 0.15 * a))
-			draw_circle(pos, s * 0.7, Color(col.lerp(Color.WHITE, 0.5), a))
+			UIKit.disc(self, pos, s * 1.8, Color(col, 0.15 * a))
+			UIKit.disc(self, pos, s * 0.7, Color(col.lerp(Color.WHITE, 0.5), a))

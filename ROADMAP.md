@@ -2,7 +2,27 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: Magma Vaults, the level 5 machine, and milestone bars (£0 spent)
+## Latest: 60fps pass, slot polish, profiles, friends, clubs and the Club Spinoff (£0 spent)
+
+| Change | Status |
+|---|---|
+| **60fps on iPhone:** symbols drawn once into motion-blur pictures, reel cells reused, idle animations at 30 updates a second, 60fps while touching or spinning and 30 when idle. Frame times on this PC (uncapped): lobby 60 → 2.6 ms, Volt spin 84 → 4.8 ms, Magma spin 108 → 7.3 ms, Vault Lock 41 → 10.3 ms. New pages run at about 1 ms | Done (check on your iPhone) |
+| **Slot checklist:** motion blur on fast reels, landing bounce, idle glints, anticipation glow when 2 Wilds have landed, Big / Super / Mega / Epic wins with bigger coin showers, screen shake and corner fountains at each tier. **Reduce motion** setting turns shake off | Done on both machines |
+| **Press states:** every button sinks and dims under the finger | Done |
+| **Level-up:** a gold medallion with rays, shockwave and what the level unlocks | Done |
+| **Locked machines:** a frosted preview with a padlock, and progress bars for each requirement (level, mastery on another machine). Tap for a closer look | Done |
+| **Profile and banner:** 11 banner backgrounds (by level, special badges and club rank) and 3 pinned badges, shown to friends and club mates | Done |
+| **Achievements:** 33 badges in 7 groups, in bronze, silver, gold and diamond, with progress rings | Done |
+| **Machine mastery:** 10 levels per machine paying coins and free-spin tokens, plus 3 long challenges (50 features, 10 wins of 50x, 5 million coins won) for a Legend badge. Tokens play free spins at up to the third bet | Done |
+| **Friends and gifts:** add by player name, requests, player cards. One free 2,500-coin gift per friend or club mate a day (10 a day). **The game pays for every gift; the sender loses nothing**, so coins still can't pass between players | Done |
+| **Clubs:** up to 20 players; leader can invite, accept, promote to officer, remove and hand over the club; emblem, colour, description, join rules and minimum level; club chat with a word filter, reporting, and posts for big wins, badges and level-ups | Done |
+| **Club Spinoff (weekly):** clubs are paired each week (or face a computer club sized to match). Every spin scores 1 point plus 1 per higher bet tier; wins add nothing; each player adds at most 400 a day. Winner's members get 30,000 coins + 1,500 XP, others who played 8,000 + 400 XP. Club XP raises club rank (Bronze → Legend): +2% to +10% XP on every spin, club-only banners and 3 club-only machine styles | Done |
+| **Club leaderboard** ranked by Spinoff wins; **weekly missions** (3 a week, plus a badge for all three) | Done |
+| Offline mode simulates friends, clubs, chat and Spinoff opponents so every screen can be tried before the server is live | Done |
+
+Tests: 110 economy, 28 Volt Grid, 37 social (offline), 34 server (including friends, gifts, clubs, Spinoff settling and account deletion).
+
+## Earlier: Magma Vaults, the level 5 machine, and milestone bars (£0 spent)
 
 | Change | Status |
 |---|---|
@@ -185,7 +205,7 @@ server/                       Firebase project
 
 These are product guardrails, not legal advice. Check App Store Review Guideline 5.3 and a UK source before launch.
 
-1. **Coins never turn into anything of value.** They can't be cashed out, gifted, traded or used for prizes. This keeps us a social game and not gambling. It's also why friend coin-gifting is left out by design.
+1. **Coins never turn into anything of value.** They can't be cashed out, traded, sold or used for prizes, and they never pass from one player to another. This keeps us a social game and not gambling. Friend gifts are paid by the game (the sender loses nothing) and capped daily, so they can't be used to move coins between accounts.
 2. **Honest randomness.** No near-miss fakery. Results come from the same maths the simulator checks. Published rules show the pays. The reel slow-down when you're one Volt Core away only reacts to reels that have already landed; the server has already decided the result and nothing is faked.
 3. **App Store:** expect the highest age rating for frequent simulated gambling. Purchases go through Apple's in-app purchase system only. Apple turns away copycat apps in crowded categories, and our original machines are the answer to that.
 4. **No pressure design:** no pop-ups on launch, no countdown sales, and no interstitial ads.

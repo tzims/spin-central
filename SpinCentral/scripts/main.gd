@@ -45,9 +45,48 @@ var _burst: Burst
 var _toast_queue: Array[String] = []
 var _top_bar: Control
 
+## ---- Frame pacing: 60 frames a second whenever anything is happening (touches, scrolling,
+## spins, features, celebrations), 30 when the screen is just sitting there. Idle decoration is
+## drawn 30 times a second anyway, so the drop can't be seen, and it halves the work (and heat).
+const FPS_ACTIVE := 60
+const FPS_IDLE := 30
+const IDLE_AFTER := 2.5 ## seconds without a touch or a spin before dropping to FPS_IDLE
+var _last_active := 0.0
+var _pace := true
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventKey \
+			or (event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask != 0):
+		_wake()
+
+
+## Back to full speed straight away (also called by screens when something starts).
+func _wake() -> void:
+	_last_active = Time.get_ticks_msec() / 1000.0
+	if _pace and Engine.max_fps != FPS_ACTIVE:
+		Engine.max_fps = FPS_ACTIVE
+
+
+func _process(_delta: float) -> void:
+	if not _pace:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if (_current != null and _current.get("busy") == true) or (_burst != null and _burst.is_active()) or _coin_tween_running() or LevelUpFx.is_showing():
+		_last_active = now
+	Engine.max_fps = FPS_ACTIVE if now - _last_active < IDLE_AFTER else FPS_IDLE
+
+
+func _coin_tween_running() -> bool:
+	return _coin_tween != null and _coin_tween.is_running()
+
 
 func _ready() -> void:
 	add_to_group("ui_root")
+	# Ready-made motion-blurred pictures of every symbol for spinning reels (see SymbolBake).
+	get_tree().create_timer(0.25).timeout.connect(func() -> void: SymbolBake.bake(self))
+	if OS.is_debug_build() and OS.get_cmdline_user_args().has("--no_pace"):
+		_pace = false
 	theme = UIKit.make_theme()
 	_bg = ColorRect.new()
 	_bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -290,6 +329,25 @@ func open_machine(id: String, animate: bool = true) -> void:
 			_swap(mv, 1, animate)
 
 
+## Profile, Friends and Club pages (back returns to the lobby).
+func open_page(name: String, animate: bool = true) -> void:
+	if not GameState.is_ready:
+		return
+	var page: Page
+	match name:
+		"profile":
+			page = ProfilePage.new()
+		"friends":
+			page = FriendsPage.new()
+		"club":
+			page = ClubPage.new()
+		_:
+			return
+	page.back_requested.connect(show_lobby)
+	Sfx.music("lobby")
+	_swap(page, 1, animate)
+
+
 func _swap(screen: Control, dir: int, animate: bool) -> void:
 	var old := _current
 	_current = screen
@@ -342,13 +400,12 @@ static func level_unlocks(level: int) -> Array:
 
 
 func _on_level_up(level: int) -> void:
-	Sfx.play("levelup")
 	burst_at(_level_label.get_global_rect().get_center())
-	var msg := "Level up! You're now level %d" % level
-	var unlocks := level_unlocks(level)
-	if not unlocks.is_empty():
-		msg += " · Unlocked: " + ", ".join(unlocks)
-	show_toast(msg)
+	_level_label.pivot_offset = _level_label.size / 2.0
+	var b := create_tween()
+	b.tween_property(_level_label, "scale", Vector2(1.35, 1.35), 0.12)
+	b.tween_property(_level_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	LevelUpFx.show_level(self, level, level_unlocks(level))
 	# a machine opening at this level gets its PLAY card straight away
 	if _current is LobbyScreen:
 		for m in Machines.LIST:
@@ -567,6 +624,7 @@ func _show_settings() -> void:
 	m.content.add_child(_toggle_row("Music", "music"))
 	m.content.add_child(_toggle_row("Sound effects", "sound"))
 	m.content.add_child(_toggle_row("Haptics", "haptics"))
+	m.content.add_child(_toggle_row("Reduce motion", "reduce_motion"))
 	if GameState.online:
 		m.content.add_child(_offers_row(m))
 	m.add_text("Spin Central uses virtual coins only. Coins have no cash value, can't be withdrawn, exchanged or transferred, and there are no real-money prizes.", 20)
@@ -583,20 +641,7 @@ func _x100(v: int) -> String:
 
 
 func _show_achievements() -> void:
-	var m := Modal.open(self, "Achievements")
-	var owned: Array = GameState.profile.get("achievements", [])
-	for a in Economy.ACHIEVEMENTS:
-		var got := owned.has(a["id"])
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		row.add_child(Glyph.new("bolt" if got else "lock", 36, UIKit.GOLD if got else Color(UIKit.TEXT_DIM, 0.5)))
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = SIZE_EXPAND_FILL
-		col.add_child(UIKit.label(a["name"], 26, UIKit.TEXT if got else UIKit.TEXT_DIM, 900))
-		col.add_child(UIKit.label(a["text"], 20, UIKit.TEXT_DIM, 600))
-		row.add_child(col)
-		row.add_child(UIKit.label(("✓ " if got else "") + UIKit.fmt_short(a["reward"]), 22, UIKit.MINT if got else UIKit.GOLD, 900))
-		m.content.add_child(row)
+	open_page("profile")
 
 
 func _confirm_delete() -> void:
@@ -677,6 +722,59 @@ func _toggle_row(text: String, key: String) -> Control:
 var _debug_started := false
 
 
+## Opens a screen or plays an effect by name, for screenshots (--ui=time:name).
+func _debug_ui(what: String) -> void:
+	var parts := what.split("/")
+	match parts[0]:
+		"levelup":
+			_on_level_up(int(parts[1]) if parts.size() > 1 else GameState.level + 1)
+		"page":
+			open_page(parts[1], false)
+		"tab":
+			if _current is Page:
+				(_current as Page)._tab_buttons[int(parts[1])].pressed.emit()
+		"banner":
+			BannerEditor.open(self)
+		"badge":
+			ProfilePage.show_badge(self, parts[1])
+		"scroll":
+			if _current is Page:
+				(_current as Page)._scroll.scroll_vertical = int(parts[1])
+		"give", "spins", "tokens", "lastspinoff":
+			# offline test profiles only: give badges / machine spins / tokens so screens have content
+			if GameState.online or not "_profile" in GameState.backend:
+				return
+			var p: Dictionary = GameState.backend._profile
+			match parts[0]:
+				"give":
+					for a in parts[1].split(","):
+						if not p["achievements"].has(a):
+							p["achievements"].append(a)
+				"spins":
+					Economy.mastery_record(p, parts[1])
+					if typeof(p["machines"].get(parts[1])) != TYPE_DICTIONARY:
+						p["machines"][parts[1]] = {}
+					p["machines"][parts[1]]["spins"] = int(parts[2])
+					var rec: Dictionary = p["mastery"][parts[1]]
+					rec["features"] = int(parts[2]) / 120
+					rec["big"] = int(parts[2]) / 400
+					rec["won"] = int(parts[2]) * 900
+				"tokens":
+					p["tokens"][parts[1]] = int(parts[2])
+				"lastspinoff":
+					p["last_spinoff"] = {"week": Economy.week_of(GameState.now()) - 1, "club": p["club"]["id"], "points": int(parts[1]), "claimed": false}
+			await GameState.social_call("friends")
+		"act":
+			# --ui=1:act/club_join/cid=botclub2
+			var args := {}
+			for kv in parts.slice(2):
+				var pair: PackedStringArray = kv.split("=")
+				args[pair[0]] = true if pair[1] == "true" else (false if pair[1] == "false" else pair[1])
+			await GameState.social_call(parts[1], args)
+		_:
+			push_warning("unknown --ui " + what)
+
+
 func _run_debug_args() -> void:
 	if not OS.is_debug_build() or _debug_started:
 		return
@@ -689,6 +787,13 @@ func _run_debug_args() -> void:
 	if args.is_empty():
 		return
 	var t0 := Time.get_ticks_msec()
+	if args.has("bench_draw"): # --bench_draw times each symbol's drawing (prints to the log)
+		var bench: Control = load("res://tools/draw_bench.gd").new()
+		bench.size = Vector2(300, 300)
+		bench.modulate.a = 0.0
+		add_child(bench)
+	if args.has("quit_after"): # --quit_after=16 closes the game after that many seconds
+		get_tree().create_timer(float(args["quit_after"])).timeout.connect(get_tree().quit)
 	if args.has("overload") and GameState.backend is LocalBackend:
 		var bet: int = VoltMath.BETS[GameState.bet_index_for(VoltMath.MACHINE_ID, 1)]
 		(GameState.backend as LocalBackend).debug_start_overload(bet)
@@ -763,6 +868,14 @@ func _run_debug_args() -> void:
 		while tt0 < float(tsp[1]):
 			events.append([tt0, "tap", "spin" if int(round(tt0 / 0.15)) % 2 == 0 else "board"])
 			tt0 += 0.15
+	if args.has("frametime"): # --frametime=3:8:idle,10:16:spin  records frame times over each window
+		for ftw in args["frametime"].split(","):
+			var fp: PackedStringArray = ftw.split(":")
+			_measure_frames(float(fp[0]), float(fp[1]), fp[2] if fp.size() > 2 else "window", t0)
+	if args.has("ui"): # --ui=2.0:levelup;4.0:profile opens a screen or plays an effect (see _debug_ui)
+		for up in args["ui"].split(";"):
+			var upp: PackedStringArray = up.split(":", true, 1)
+			events.append([float(upp[0]), "ui", upp[1]])
 	if args.has("shots"):
 		for s in args["shots"].split(","):
 			var parts: PackedStringArray = s.split(":", true, 1)
@@ -817,6 +930,8 @@ func _run_debug_args() -> void:
 						_current.spin_btn.theme_id = id)
 			"levels":
 				_show_levels()
+			"ui":
+				_debug_ui(String(e[2]))
 			"name":
 				NamePrompt.open(self, true)
 			"claim_week":
@@ -861,6 +976,36 @@ func _run_debug_args() -> void:
 				print("screenshot: ", e[2])
 	if args.has("quit"):
 		get_tree().quit()
+
+
+## Debug: average and slow frames over a time window (run with --disable-vsync to see real cost).
+func _measure_frames(from_s: float, to_s: float, label: String, t0: int) -> void:
+	while (Time.get_ticks_msec() - t0) / 1000.0 < from_s:
+		await get_tree().process_frame
+	if DisplayServer.get_name() == "headless":
+		OS.low_processor_usage_mode_sleep_usec = 0 # headless otherwise sleeps ~7 ms every frame
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var ms := PackedFloat64Array()
+	var cpu := 0.0
+	var gpu := 0.0
+	var proc := 0.0
+	var last := Time.get_ticks_usec()
+	while (Time.get_ticks_msec() - t0) / 1000.0 < to_s:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		ms.append((now - last) / 1000.0)
+		last = now
+		cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		proc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var n := maxf(1.0, ms.size())
+	ms.sort()
+	var avg := 0.0
+	for v in ms:
+		avg += v / n
+	print("FRAMES %s: n=%d avg=%.2fms p95=%.2fms max=%.2fms | render cpu=%.2fms gpu=%.2fms scripts~%.2fms draw_calls=%d objects=%d" % [label, ms.size(), avg, ms[int(ms.size() * 0.95)], ms[-1], cpu / n, gpu / n, proc / n,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_COUNT)])
 
 
 func _current_machine() -> String:

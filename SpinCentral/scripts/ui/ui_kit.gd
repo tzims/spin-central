@@ -82,6 +82,111 @@ static func glass_material() -> ShaderMaterial:
 	return _glass_material
 
 
+## Idle decoration (symbol shimmer, marquee lights, previews) redraws about 30 times a second;
+## anything moving fast (spins, wins, flashes) still redraws every frame.
+const IDLE_STEP := 1.0 / 30.0 - 0.002
+
+
+## True while `ci` is on screen: animations that can't be seen skip their redraw.
+static func on_screen(ci: Control) -> bool:
+	return ci.is_visible_in_tree() and ci.get_global_rect().intersects(ci.get_viewport_rect())
+
+
+## ---- Fast discs. A filled circle drawn as one tinted, smooth-edged image instead of a
+## many-sided polygon: about a tenth of the cost, it batches with other discs, and its
+## edge is anti-aliased. Every symbol, glow and spark uses this.
+const DISC_SIZES := [8, 16, 32, 64, 128, 256]
+static var _discs: Array[ImageTexture] = []
+
+
+static func _disc_texture(px: float) -> ImageTexture:
+	if _discs.is_empty():
+		var big := Image.create(256, 256, false, Image.FORMAT_LA8)
+		for y in 256:
+			for x in 256:
+				var d := Vector2(x + 0.5 - 128.0, y + 0.5 - 128.0).length()
+				big.set_pixel(x, y, Color(1, 1, 1, clampf(127.0 - d, 0.0, 1.0)))
+		for s in DISC_SIZES:
+			var img := big.duplicate() as Image
+			if s < 256:
+				img.resize(s, s, Image.INTERPOLATE_LANCZOS)
+			_discs.append(ImageTexture.create_from_image(img))
+	for k in DISC_SIZES.size():
+		if DISC_SIZES[k] >= px:
+			return _discs[k]
+	return _discs[_discs.size() - 1]
+
+
+## Draws a filled circle on `ci` (inside its _draw). Works with draw_set_transform.
+static func disc(ci: CanvasItem, center: Vector2, radius: float, color: Color) -> void:
+	if radius <= 0.05 or color.a <= 0.002:
+		return
+	# Picked at about twice the drawn size so it stays crisp on a phone's high-density screen.
+	ci.draw_texture_rect(_disc_texture(radius * 4.0), Rect2(center.x - radius, center.y - radius, radius * 2.0, radius * 2.0), false, color)
+
+
+## Draws a filled polygon. Triangles and four-sided shapes (gem facets, sparkles, bands) go
+## straight to the GPU as one primitive, about 12x cheaper than draw_colored_polygon, which
+## has to triangulate. Bigger shapes still use draw_colored_polygon.
+static func poly(ci: CanvasItem, pts: PackedVector2Array, color: Color) -> void:
+	var n := pts.size()
+	if n < 3 or color.a <= 0.002:
+		return
+	if n > 4:
+		ci.draw_colored_polygon(pts, color)
+		return
+	var cols := PackedColorArray()
+	cols.resize(n)
+	cols.fill(color)
+	ci.draw_primitive(_quad_order(pts), cols, PackedVector2Array())
+
+
+## Same, with a colour per corner (shaded facets and flames).
+static func poly_colors(ci: CanvasItem, pts: PackedVector2Array, colors: PackedColorArray) -> void:
+	var n := pts.size()
+	if n < 3:
+		return
+	if n > 4 or colors.size() != n:
+		ci.draw_polygon(pts, colors)
+		return
+	if n == 4:
+		var k := _reflex_corner(pts)
+		if k == 1 or k == 3:
+			pts = PackedVector2Array([pts[1], pts[2], pts[3], pts[0]])
+			colors = PackedColorArray([colors[1], colors[2], colors[3], colors[0]])
+	ci.draw_primitive(pts, colors, PackedVector2Array())
+
+
+## A quad is drawn as triangles 0-1-2 and 0-2-3, which is only right when any inward-bent
+## corner is 0 or 2, so shift the corners round if it's 1 or 3.
+static func _quad_order(pts: PackedVector2Array) -> PackedVector2Array:
+	if pts.size() == 4:
+		var k := _reflex_corner(pts)
+		if k == 1 or k == 3:
+			return PackedVector2Array([pts[1], pts[2], pts[3], pts[0]])
+	return pts
+
+
+static func _reflex_corner(pts: PackedVector2Array) -> int:
+	var signs := []
+	var pos := 0
+	for k in 4:
+		var a := pts[(k + 3) % 4]
+		var b := pts[k]
+		var c := pts[(k + 1) % 4]
+		var z := (b - a).cross(c - b)
+		signs.append(z)
+		if z > 0.0:
+			pos += 1
+	if pos == 0 or pos == 4:
+		return -1
+	var want_pos := pos < 2 # the odd one out
+	for k in 4:
+		if (float(signs[k]) > 0.0) == want_pos:
+			return k
+	return -1
+
+
 ## Makes a control "lift" and glow a little when touched or hovered.
 static func lift(c: Control, glow_color: Color = Color(1, 1, 1, 0.0)) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -221,6 +326,9 @@ static func button(text: String, font_size: int = 28, primary: bool = false, acc
 		s.content_margin_right = pad.x
 		s.content_margin_top = pad.y
 		s.content_margin_bottom = pad.y
+	# the label sinks a little while held, so a press reads as a physical push
+	pressed.content_margin_top = pad.y + 3
+	pressed.content_margin_bottom = pad.y - 3
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
@@ -238,9 +346,13 @@ static func button(text: String, font_size: int = 28, primary: bool = false, acc
 static func press_feedback(b: BaseButton, sound: bool = true) -> void:
 	b.resized.connect(func() -> void: b.pivot_offset = b.size / 2.0)
 	b.button_down.connect(func() -> void:
-		b.create_tween().tween_property(b, "scale", Vector2(0.93, 0.93), 0.06))
+		var tw := b.create_tween().set_parallel()
+		tw.tween_property(b, "scale", Vector2(0.93, 0.93), 0.06)
+		tw.tween_property(b, "self_modulate", Color(0.86, 0.86, 0.9), 0.06))
 	b.button_up.connect(func() -> void:
-		b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+		var tw := b.create_tween().set_parallel()
+		tw.tween_property(b, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "self_modulate", Color.WHITE, 0.14))
 	if sound:
 		b.pressed.connect(func() -> void:
 			Sfx.play("click")

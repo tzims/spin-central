@@ -9,6 +9,7 @@ var _title := ""
 var _width := 620.0
 var _panel: PanelContainer
 var _closing := false
+var _scroll: ScrollContainer
 ## A locked modal has no close button and ignores taps outside it (it closes itself when done).
 var locked := false
 
@@ -50,9 +51,16 @@ func _ready() -> void:
 		x.pressed.connect(close)
 		head.add_child(x)
 	v.add_child(head)
+	# Tall content scrolls inside the card instead of running off the screen.
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	v.add_child(_scroll)
 	content = VBoxContainer.new()
 	content.add_theme_constant_override("separation", 16)
-	v.add_child(content)
+	content.size_flags_horizontal = SIZE_EXPAND_FILL
+	content.minimum_size_changed.connect(_fit)
+	_scroll.add_child(content)
 	modulate.a = 0.0
 	_panel.scale = Vector2(0.92, 0.92)
 	await get_tree().process_frame
@@ -60,6 +68,11 @@ func _ready() -> void:
 	var tw := create_tween().set_parallel()
 	tw.tween_property(self, "modulate:a", 1.0, 0.16)
 	tw.tween_property(_panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _fit() -> void:
+	var max_h := get_viewport_rect().size.y - 330.0
+	_scroll.custom_minimum_size.y = minf(content.get_combined_minimum_size().y, max_h)
 
 
 func close() -> void:
