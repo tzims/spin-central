@@ -102,7 +102,9 @@ func _build() -> void:
 	head.add_child(title_box)
 	head.add_child(UIKit.spacer())
 	var style := IconButton.new("palette", 64, UIKit.CYAN)
-	style.pressed.connect(func() -> void: StyleShop.open(get_tree().root, MACHINE_ID, func(id: String) -> void: board.theme_id = id))
+	style.pressed.connect(func() -> void: StyleShop.open(get_tree().root, MACHINE_ID, func(id: String) -> void:
+		board.theme_id = id
+		spin_btn.theme_id = id))
 	head.add_child(style)
 	var info := IconButton.new("info", 64)
 	info.pressed.connect(_show_rules)
@@ -177,6 +179,7 @@ func _build() -> void:
 	controls.add_child(bet_box)
 
 	spin_btn = SpinButton.new(214)
+	spin_btn.theme_id = GameState.equipped(MACHINE_ID)
 	spin_btn.pressed.connect(_on_spin_pressed)
 	controls.add_child(spin_btn)
 

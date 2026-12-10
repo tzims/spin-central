@@ -21,7 +21,7 @@ const LIST := [
 		"unlock_level": 5,
 		"playable": true,
 		"color": Color("ff7a1a"),
-		"chips": [["20 lines", Color("ffc44d")], ["Magma Wheel", Color("ff7a1a")], ["Vault Lock", Color("ff4d6a")]],
+		"chips": [["15 lines", Color("ffc44d")], ["Magma Wheel", Color("ff7a1a")], ["Vault Lock", Color("ff4d6a")]],
 	},
 	{
 		"id": "prism_split",

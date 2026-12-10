@@ -39,21 +39,20 @@ const NAMES := ["Pickaxe", "Lantern", "Gold Ore", "Mine Cart", "Ember", "Lava Wi
 const WEIGHTS := [54, 50, 42, 32, 22, 9, 26]
 const WEIGHTS_FIRST := [54, 50, 42, 32, 22, 0, 26] ## reel 1: no wild
 
-## 20 paylines: the row (0 top, 1 middle, 2 bottom) on each reel.
+## 15 paylines: the row (0 top, 1 middle, 2 bottom) on each reel.
 const LINES := [
 	[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2],
 	[0, 0, 1, 2, 2], [2, 2, 1, 0, 0], [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [1, 0, 1, 2, 1],
 	[1, 2, 1, 0, 1], [0, 1, 0, 1, 0], [2, 1, 2, 1, 2], [1, 1, 0, 1, 1], [1, 1, 2, 1, 1],
-	[0, 1, 1, 1, 0], [2, 1, 1, 1, 2], [0, 2, 0, 2, 0], [2, 0, 2, 0, 2], [0, 2, 2, 2, 0],
 ]
 const MIN_RUN := 3
 ## Pays per line, as multiples of the whole bet, for 3, 4 and 5 in a row.
 const PAYS := [
-	[0.15, 0.5, 2.0],
-	[0.2, 0.75, 2.5],
-	[0.4, 1.25, 4.0],
-	[0.5, 2.0, 6.0],
-	[1.0, 4.0, 12.0],
+	[0.2, 0.65, 2.6],
+	[0.25, 1.0, 3.4],
+	[0.55, 1.65, 5.5],
+	[0.65, 2.65, 8.0],
+	[1.35, 5.3, 16.0],
 ]
 
 ## Vault tiers. 0 = empty.

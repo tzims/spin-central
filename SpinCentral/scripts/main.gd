@@ -269,6 +269,7 @@ func show_lobby(animate: bool = true) -> void:
 	set_parallax(0.0)
 	var lobby := LobbyScreen.new()
 	lobby.machine_selected.connect(open_machine)
+	Sfx.music("lobby")
 	_swap(lobby, -1, animate)
 
 
@@ -277,6 +278,7 @@ func open_machine(id: String, animate: bool = true) -> void:
 		"volt_grid":
 			var s := VoltGridScreen.new()
 			s.exit_requested.connect(show_lobby)
+			Sfx.music("volt")
 			_swap(s, 1, animate)
 		"magma_vaults":
 			if GameState.level < Economy.machine_level(id):
@@ -284,6 +286,7 @@ func open_machine(id: String, animate: bool = true) -> void:
 				return
 			var mv := MagmaScreen.new()
 			mv.exit_requested.connect(show_lobby)
+			Sfx.music("magma")
 			_swap(mv, 1, animate)
 
 
@@ -561,6 +564,7 @@ func _show_settings() -> void:
 		m.close()
 		_show_achievements())
 	m.content.add_child(ach)
+	m.content.add_child(_toggle_row("Music", "music"))
 	m.content.add_child(_toggle_row("Sound effects", "sound"))
 	m.content.add_child(_toggle_row("Haptics", "haptics"))
 	if GameState.online:
@@ -742,6 +746,9 @@ func _run_debug_args() -> void:
 	if args.has("scroll_at"): # --scroll_at=2.0:900
 		var sp: PackedStringArray = args["scroll_at"].split(":", true, 1)
 		events.append([float(sp[0]), "scroll", sp[1]])
+	if args.has("equip"): # --equip=2.0:violet buys (if needed) and wears a machine style on this machine
+		var ep: PackedStringArray = args["equip"].split(":", true, 1)
+		events.append([float(ep[0]), "equip", ep[1]])
 	if args.has("shop_at"):
 		events.append([float(args["shop_at"]), "shop", ""])
 	if args.has("buy_at"): # --buy_at=4.0:sc.coins.140k
@@ -750,6 +757,12 @@ func _run_debug_args() -> void:
 	if args.has("ad_at"):
 		Monetization.debug_auto_close = true
 		events.append([float(args["ad_at"]), "ad", ""])
+	if args.has("tapspam"): # --tapspam=5:40 taps the spin button and the board all through that window
+		var tsp: PackedStringArray = args["tapspam"].split(":")
+		var tt0 := float(tsp[0])
+		while tt0 < float(tsp[1]):
+			events.append([tt0, "tap", "spin" if int(round(tt0 / 0.15)) % 2 == 0 else "board"])
+			tt0 += 0.15
 	if args.has("shots"):
 		for s in args["shots"].split(","):
 			var parts: PackedStringArray = s.split(":", true, 1)
@@ -800,7 +813,8 @@ func _run_debug_args() -> void:
 			"style":
 				StyleShop.open(self, _current_machine(), func(id: String) -> void:
 					if _current is VoltGridScreen or _current is MagmaScreen:
-						_current.board.theme_id = id)
+						_current.board.theme_id = id
+						_current.spin_btn.theme_id = id)
 			"levels":
 				_show_levels()
 			"name":
@@ -815,6 +829,26 @@ func _run_debug_args() -> void:
 				var sc := _current.find_children("*", "ScrollContainer", true, false)
 				if not sc.is_empty():
 					(sc[0] as ScrollContainer).scroll_vertical = int(e[2])
+			"tap":
+				var target: Control = _current.get("spin_btn") if e[2] == "spin" else _current.get("board")
+				if target == null:
+					continue
+				var at := get_viewport().get_screen_transform() * target.get_global_rect().get_center()
+				for down in [true, false]:
+					var mb := InputEventMouseButton.new()
+					mb.button_index = MOUSE_BUTTON_LEFT
+					mb.pressed = down
+					mb.position = at
+					mb.global_position = mb.position
+					Input.parse_input_event(mb)
+				print("tap ", e[2], " busy=", _current.get("busy"))
+			"equip":
+				await GameState.buy_cosmetic(String(e[2]))
+				var er := await GameState.equip_cosmetic(_current_machine(), String(e[2]))
+				print("equip ", e[2], " ", er.get("ok", false), " ", er.get("error", ""))
+				if _current.get("board") != null:
+					_current.board.theme_id = String(e[2])
+					_current.spin_btn.theme_id = String(e[2])
 			"shop":
 				show_shop()
 			"buy":

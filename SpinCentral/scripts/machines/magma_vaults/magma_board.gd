@@ -13,7 +13,7 @@ const GAP := 8.0
 const PAD := 12.0
 const STEP_X := CELL_W + GAP
 const STEP := CELL_H + GAP
-const SPEED := 3600.0
+const SPEED := 2700.0
 const TEASE_TIME := 1.3
 const TEASE_SPEED := 650.0
 const ROWS_AHEAD := 4
@@ -53,7 +53,9 @@ var _t := 0.0
 ## Lava pouring down columns: col -> {start, cool (time it began cooling, or -1)}
 var _lava := {}
 var _lit_empty := 0.0 ## empty spaces flicker while Vault Lock respins
-var _paths: Array = [] ## winning paylines: [points, colour]
+var _paths: Array = [] ## winning paylines: [points, colour, count, line number, win]
+var _paths_t := 0.0 ## when the paylines went up: after a moment they're shown one at a time
+var _spinners: Control ## Vault Lock respins: a little reel spinning in each empty space
 
 
 func _init() -> void:
@@ -84,6 +86,11 @@ func _ready() -> void:
 	_fx.size = custom_minimum_size
 	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
+	_spinners = Control.new()
+	_spinners.mouse_filter = MOUSE_FILTER_IGNORE
+	_spinners.size = custom_minimum_size
+	add_child(_spinners)
+	move_child(_spinners, _fx.get_index())
 	_floats = Control.new()
 	_floats.mouse_filter = MOUSE_FILTER_IGNORE
 	_floats.size = custom_minimum_size
@@ -231,12 +238,28 @@ func _draw() -> void:
 
 ## Drawn over the symbols: winning paylines and the lava pour.
 func _draw_fx() -> void:
-	for path in _paths:
+	# all winning lines together first, then each in turn with what it paid
+	var focus := -1
+	if _paths.size() > 1 and _t - _paths_t > 1.4:
+		focus = int((_t - _paths_t - 1.4) / 1.1) % _paths.size()
+	for pi in _paths.size():
+		var path: Array = _paths[pi]
 		var pts: PackedVector2Array = path[0]
 		var col: Color = path[1]
 		var won: PackedVector2Array = pts.slice(0, int(path[2]))
 		var a := 0.75 + 0.25 * sin(_t * 6.0)
+		if focus >= 0 and pi != focus:
+			_fx.draw_polyline(won, Color(col, 0.12), 4.0, true)
+			continue
 		_fx.draw_polyline(pts, Color(col, 0.25), 3.0, true)
+		if focus >= 0:
+			var tag := "LINE %d  +%s" % [int(path[3]) + 1, UIKit.fmt(int(path[4]))]
+			var at := won[won.size() - 1] + Vector2(0, 62)
+			var fs := 22
+			var tw := UIKit.font(900).get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var box := Rect2(Vector2(clampf(at.x - tw / 2.0 - 14.0, 4.0, size.x - tw - 32.0), at.y - 20.0), Vector2(tw + 28.0, 40.0))
+			_fx.draw_style_box(UIKit.box(Color(0.06, 0.03, 0.02, 0.92), 999, col, 2), box)
+			_fx.draw_string(UIKit.font(900), Vector2(box.position.x + 14.0, box.position.y + 28.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 		_fx.draw_polyline(won, Color(col, 0.22 * a), 22.0, true)
 		_fx.draw_polyline(won, Color(col, 0.9 * a), 8.0, true)
 		_fx.draw_polyline(won, Color(1, 1, 1, 0.85 * a), 2.5, true)
@@ -355,6 +378,60 @@ func flicker_empty(seconds: float) -> void:
 	_lit_empty = seconds
 
 
+## One Vault Lock respin: every empty space spins its own little reel with Vaults rolling past,
+## then they stop one by one. `landed` is the server's [cell, tier, value] for new Vaults.
+## With only a few spaces left, the last one slows right down before it lands.
+func respin(landed: Array) -> void:
+	var wins := {}
+	for l in landed:
+		wins[int(l[0])] = l
+	var empties := []
+	for i in MagmaMath.CELLS:
+		if int(_tiers[i]) == 0:
+			empties.append(i)
+	if empties.is_empty():
+		return
+	empties.sort_custom(func(a: int, b: int) -> bool: return MagmaMath.col_of(a) * 10 + MagmaMath.row_of(a) < MagmaMath.col_of(b) * 10 + MagmaMath.row_of(b))
+	var reels := {}
+	for i in empties:
+		var s := RespinReel.new()
+		s.bet = bet
+		s.position = cell_rect(i).position
+		s.size = CELL
+		s.speed = 2200.0 + _rng.randf() * 300.0
+		_spinners.add_child(s)
+		reels[i] = s
+	Sfx.play("spin", 1.25, -8.0)
+	await get_tree().create_timer(0.55 if _hurry else 0.8).timeout
+	var slow_last := empties.size() <= 3
+	for k in empties.size():
+		var i: int = empties[k]
+		var s: RespinReel = reels[i]
+		var last := k == empties.size() - 1
+		if last and slow_last and not _hurry:
+			# the final space crawls past a couple more Vaults before it settles
+			Sfx.play("tease", 1.15, -3.0)
+			create_tween().tween_property(s, "speed", 520.0, 0.5).set_ease(Tween.EASE_OUT)
+			s.glow = true
+			await get_tree().create_timer(1.1).timeout
+		var w: Variant = wins.get(i)
+		var tier := 0 if w == null else int(w[1])
+		var value := 0 if w == null else int(w[2])
+		s.stop_on(tier, MagmaArt.prize_text(value, bet) if tier > 0 else "")
+		await s.stopped
+		if tier > 0:
+			Sfx.silence(["spin", "stop", "tease"])
+			Sfx.play("thud", 0.95 + randf() * 0.1)
+			GameState.haptic(40, 1.0)
+			shake(6.0)
+			set_cell(i, MagmaMath.VAULT, tier, value)
+			(_views[i] as MagmaCell).thud()
+		else:
+			Sfx.play("stop", 1.2, -12.0)
+		s.queue_free()
+		await get_tree().create_timer(0.03 if _hurry else 0.09).timeout
+
+
 func _perimeter_point(d: float) -> Vector2:
 	var w := size.x - 4.0
 	var h := size.y - 4.0
@@ -434,7 +511,7 @@ func stop_on(grid: Array, tiers: Array, values: Array, quick: bool = false) -> v
 	_tiers = tiers.duplicate()
 	_values = values.duplicate()
 	_pending = MagmaMath.COLS
-	var stagger := 0.07 if quick else 0.13
+	var stagger := 0.16 if quick else 0.26
 	var vaults := 0
 	var wilds := 0
 	for c in MagmaMath.COLS:
@@ -485,13 +562,31 @@ func _stop_column(c: int) -> void:
 	if teased:
 		tw.tween_property(strip, "position:y", target + 18.0, travel * 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
-		tw.tween_property(strip, "position:y", target + 18.0, travel).set_trans(Tween.TRANS_LINEAR)
+		# glide in the last stretch so the landing symbols can be read
+		tw.tween_property(strip, "position:y", target + 18.0, travel * 1.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var slam := _live_vault(c)
 	tw.tween_callback(func() -> void:
-		Sfx.play("stop", 0.9 + c * 0.05, -2.0)
+		if slam:
+			# the Vault takes over: reel noise cuts out and the thud lands on its own
+			Sfx.silence(["spin", "stop", "tease", "charge"])
+			Sfx.play("thud", 0.9 + c * 0.04)
+		else:
+			Sfx.play("stop", 0.9 + c * 0.05, -2.0)
 		GameState.haptic(10, 0.35))
-	tw.tween_property(strip, "position:y", target, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(strip, "position:y", target, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.finished.connect(_on_column_stopped.bind(c))
 	_tweens.append(tw)
+
+
+## True when this reel brings a Vault while six could still land this spin.
+func _live_vault(c: int) -> bool:
+	var vaults := 0
+	var here := false
+	for i in MagmaMath.idx(c + 1, 0):
+		if int(_tiers[i]) > 0:
+			vaults += 1
+			here = here or MagmaMath.col_of(i) == c
+	return here and vaults + MagmaMath.ROWS * (MagmaMath.COLS - 1 - c) >= MagmaMath.LOCK_TRIGGER
 
 
 func hurry() -> void:
@@ -526,11 +621,8 @@ func _on_column_stopped(c: int) -> void:
 		vault = vault or is_vault
 		wild = wild or int(_grid[i]) == MagmaMath.WILD
 	if vault and live:
-		Sfx.play("thud", 0.9 + c * 0.04)
 		GameState.haptic(45, 1.0)
 		shake(4.0 + vaults * 0.8)
-	elif vault:
-		Sfx.play("stop", 0.7, -4.0)
 	if wild:
 		Sfx.play("wild_land", 1.0 + wilds * 0.08, -2.0)
 		GameState.haptic(25, 0.8)
@@ -547,13 +639,14 @@ func _on_column_stopped(c: int) -> void:
 func show_lines(lines: Array) -> void:
 	var winning := {}
 	_paths.clear()
+	_paths_t = _t
 	var total := 0
 	for l in lines:
 		var rows: Array = MagmaMath.LINES[int(l["line"])]
 		var pts := PackedVector2Array()
 		for c in MagmaMath.COLS:
 			pts.append(cell_rect(MagmaMath.idx(c, rows[c])).get_center())
-		_paths.append([pts, MagmaArt.color(int(l["symbol"])), int(l["count"])])
+		_paths.append([pts, MagmaArt.color(int(l["symbol"])), int(l["count"]), int(l["line"]), int(l["win"])])
 		for i in l["cells"]:
 			winning[i] = true
 		total += int(l["win"])
@@ -599,6 +692,73 @@ func add_float(text: String, pos: Vector2, col: Color, size_px: int = 28) -> voi
 func clear_floats() -> void:
 	for ch in _floats.get_children():
 		ch.queue_free()
+
+
+## A little reel in one empty Vault Lock space: Vaults and gaps rolling past.
+class RespinReel:
+	extends Control
+	signal stopped
+	var bet := 100
+	var speed := 2200.0
+	var glow := false
+	var _scroll := 0.0
+	var _items := {} ## item number -> tier (0 = a gap)
+	var _labels := {}
+	var _state := "spin"
+	var _t := 0.0
+	var _rng := RandomNumberGenerator.new()
+
+	func _init() -> void:
+		clip_contents = true
+		mouse_filter = MOUSE_FILTER_IGNORE
+		_rng.randomize()
+
+	func _item(n: int) -> int:
+		if not _items.has(n):
+			var r := _rng.randf()
+			_items[n] = 0 if r < 0.45 else (1 if r < 0.8 else (2 if r < 0.95 else 3))
+			if int(_items[n]) > 0:
+				var x: int = [0, 1, 4, 15][int(_items[n])] * (1 + _rng.randi_range(0, 2))
+				_labels[n] = MagmaArt.prize_text(x, bet)
+		return _items[n]
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _state == "spin":
+			_scroll += speed * delta
+		queue_redraw()
+
+	## Rolls on a little, then settles on this tier (0 = stays empty) with a bounce.
+	func stop_on(tier: int, label: String) -> void:
+		_state = "stopping"
+		var h := size.y
+		var n := floori(_scroll / h) + 2
+		_items[n] = tier
+		_labels[n] = label
+		var target := n * h
+		var travel := (target + 16.0 - _scroll) / maxf(speed, 300.0)
+		var tw := create_tween()
+		tw.tween_property(self, "_scroll", target + 16.0, clampf(travel * 1.4, 0.12, 0.9)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(self, "_scroll", target, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func() -> void:
+			_state = "done"
+			stopped.emit())
+
+	func _draw() -> void:
+		var h := size.y
+		var a := 0.12 + (0.25 + 0.2 * sin(_t * 16.0) if glow else 0.0)
+		draw_style_box(UIKit.box(Color(MagmaArt.LAVA, a), 16, Color(MagmaArt.LAVA_HOT, 0.25 + (0.6 if glow else 0.0)), 2), Rect2(Vector2.ZERO, size).grow(-4.0))
+		var blurred := _state == "spin" and speed > 900.0
+		var base := floori(_scroll / h)
+		for n in range(base - 1, base + 2):
+			var y := _scroll - n * h
+			if y <= -h or y >= h:
+				continue
+			var tier := _item(n)
+			if tier <= 0:
+				continue
+			var c := Vector2(size.x / 2.0, y + h / 2.0)
+			MagmaArt.draw_symbol(self, MagmaMath.VAULT, c, minf(size.x * 0.44, h * 0.4), 0.0, blurred, _t, tier, String(_labels.get(n, "")))
 
 
 ## Fusing: the two outer Vaults slide into the middle one.

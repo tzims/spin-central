@@ -16,6 +16,7 @@ var _target := 0
 var _count_tween: Tween
 var _emit_acc := 0.0
 var _colors: Array = []
+var _armed := false ## taps count only once the overlay is fully up, so a quick tap can't close it early
 
 
 func _ready() -> void:
@@ -62,6 +63,7 @@ func run(title: String, amount: int, sub: String, color: Color, count_time: floa
 	_sub.text = sub
 	_target = amount
 	_amount.visible = amount >= 0
+	Sfx.duck_music(count_time + 2.5)
 	await get_tree().process_frame
 	_pop_title()
 	_burst.emit(size / 2.0, 110, _colors, 1200.0)
@@ -77,6 +79,9 @@ func run(title: String, amount: int, sub: String, color: Color, count_time: floa
 			_amount.punch()
 			Sfx.play("coins"))
 	get_tree().create_timer(count_time + 1.8).timeout.connect(_finish)
+	_armed = true
+	if _done:
+		return
 	await finished
 
 
@@ -158,6 +163,8 @@ func _amount_progress() -> float:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
+		if not _armed:
+			return
 		if _counting:
 			_count_tween.kill()
 			_counting = false

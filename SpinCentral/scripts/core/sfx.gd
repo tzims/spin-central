@@ -13,6 +13,12 @@ var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _rng := RandomNumberGenerator.new()
 
+## Background music: one quiet loop per place (lobby, volt, magma), made by tools/make_music.gd.
+const MUSIC_DB := -17.0
+var _music: AudioStreamPlayer
+var _music_id := ""
+var _duck_until := 0.0
+
 
 ## Every sound is normalised to this peak, then the master bus limiter keeps stacked
 ## sounds (coins over a fanfare) loud without distorting.
@@ -44,6 +50,54 @@ func _ready() -> void:
 					(_streams[k] as AudioStreamWAV).save_to_wav(a.substr(16) + "/" + k + ".wav")
 
 
+## Switches the background music, crossfading from whatever was playing.
+func music(id: String) -> void:
+	if id == _music_id:
+		return
+	_music_id = id
+	var old := _music
+	_music = null
+	if old:
+		var out := create_tween()
+		out.tween_property(old, "volume_db", -60.0, 0.9)
+		out.tween_callback(old.queue_free)
+	var path := "res://audio/music/%s.wav" % id
+	if not ResourceLoader.exists(path):
+		return
+	var s: AudioStreamWAV = load(path)
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_begin = 0
+	s.loop_end = int(round(s.get_length() * s.mix_rate))
+	_music = AudioStreamPlayer.new()
+	_music.stream = s
+	_music.volume_db = -60.0
+	add_child(_music)
+	if _music_on():
+		_music.play()
+
+
+## Lowers the music for a while (big wins, the Magma Wheel) so the moment's sounds lead.
+func duck_music(seconds: float) -> void:
+	_duck_until = maxf(_duck_until, Time.get_ticks_msec() / 1000.0 + seconds)
+
+
+func _music_on() -> bool:
+	return bool(GameState.settings.get("music", true))
+
+
+func _process(delta: float) -> void:
+	if _music == null:
+		return
+	var on := _music_on()
+	if on and not _music.playing:
+		_music.play()
+	elif not on and _music.playing:
+		_music.stop()
+	# fades in when a track starts, dips while ducked, comes back after
+	var target := MUSIC_DB - (10.0 if Time.get_ticks_msec() / 1000.0 < _duck_until else 0.0)
+	_music.volume_db = move_toward(_music.volume_db, target, delta * (40.0 if _music.volume_db < -40.0 else 14.0))
+
+
 func play(id: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
 	if not GameState.settings.get("sound", true) or not _streams.has(id):
 		return
@@ -54,9 +108,19 @@ func play(id: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
 	if id == "coin": # a different real-sounding coin each time, so fast payouts never sound robotic
 		key = "coin%d" % randi_range(0, COIN_VARIANTS - 1)
 	p.stream = _streams.get(key, _streams[id])
+	p.set_meta("id", id)
 	p.pitch_scale = pitch
 	p.volume_db = volume_db + float(LEVEL_DB.get(id, 0.0))
 	p.play()
+
+
+## Cuts off any of these sounds still playing, so a big moment (a Vault slamming down) is heard clean.
+func silence(ids: Array) -> void:
+	for p in _players:
+		if p.playing and ids.has(String(p.get_meta("id", ""))):
+			var tw := create_tween()
+			tw.tween_property(p, "volume_db", p.volume_db - 30.0, 0.05)
+			tw.tween_callback(p.stop)
 
 
 func _build() -> void:

@@ -100,10 +100,10 @@ static func _example(page: Control, bet: int, grid: Array, lit: Array, caption: 
 # ---------------------------------------------------------------- pages
 
 static func _page_lines(page: Control, bet: int) -> void:
-	_heading(page, "20 paylines")
+	_heading(page, "15 paylines")
 	_text(page, "A line pays when the same symbol lands 3, 4 or 5 times in a row along it, starting from the reel on the left.")
 	_example(page, bet, [E, O, P, C, L, C, C, W, C, O, L, P, E, O, P], [5, 6, 7, 8], "Mine cart, mine cart, Lava Wild, mine cart = 4 in a row", "", [], [5, 6, 7, 8, 9])
-	_text(page, "Every line pays, so one spin can win on several lines at once. Here are all 20:", 23, UIKit.TEXT)
+	_text(page, "Every line pays, so one spin can win on several lines at once. Here are all 15:", 23, UIKit.TEXT)
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 10)

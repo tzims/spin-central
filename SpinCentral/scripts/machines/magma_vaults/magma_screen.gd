@@ -8,7 +8,7 @@ signal exit_requested
 const MACHINE_ID := MagmaMath.MACHINE_ID
 const AUTO_SPINS := 25
 const BIG_WIN_X := 15.0
-const MIN_SPIN_TIME := 0.35
+const MIN_SPIN_TIME := 0.7
 const WIN_TIERS := [[15.0, "BIG WIN"], [40.0, "SUPER WIN"], [100.0, "MEGA WIN"], [250.0, "EPIC WIN"]]
 
 var bet_index := 1
@@ -100,7 +100,9 @@ func _build() -> void:
 	head.add_child(title_box)
 	head.add_child(UIKit.spacer())
 	var style := IconButton.new("palette", 64, MagmaArt.ORANGE)
-	style.pressed.connect(func() -> void: StyleShop.open(get_tree().root, MACHINE_ID, func(id: String) -> void: board.theme_id = id))
+	style.pressed.connect(func() -> void: StyleShop.open(get_tree().root, MACHINE_ID, func(id: String) -> void:
+		board.theme_id = id
+		spin_btn.theme_id = id))
 	head.add_child(style)
 	var info := IconButton.new("info", 64)
 	info.pressed.connect(_show_rules)
@@ -174,6 +176,8 @@ func _build() -> void:
 	controls.add_child(bet_box)
 
 	spin_btn = SpinButton.new(214)
+	spin_btn.core = MagmaArt.LAVA_HOT
+	spin_btn.theme_id = GameState.equipped(MACHINE_ID)
 	spin_btn.pressed.connect(_on_spin_pressed)
 	controls.add_child(spin_btn)
 
@@ -479,7 +483,7 @@ func spin() -> void:
 		_refresh()
 		if auto_left > 0:
 			# a feature pauses autoplay for a moment so it can sink in
-			_next_timer.start(1.2 if (r["triggered"] or not r["wheel"].is_empty()) else 0.35)
+			_next_timer.start(1.2 if (r["triggered"] or not r["wheel"].is_empty()) else (1.1 if not (r["lines"] as Array).is_empty() else 0.4))
 
 
 func _present(r: Dictionary, bet: int) -> void:
@@ -619,16 +623,11 @@ func _vault_lock(r: Dictionary, bet: int) -> void:
 	var last_tiers: Array = L["start_tiers"]
 	var shown := MagmaMath.RESPINS
 	for fr in L["frames"]:
-		# a respin is used up; empty spaces flicker like spinning reels, then new Vaults slam in
+		# a respin is used up; every empty space spins with Vaults rolling past, then they land
 		shown -= 1
 		_set_respins(shown)
-		board.flicker_empty(0.7)
-		Sfx.play("spin", 1.3, -10.0)
-		await _wait(0.75)
 		var landed: Array = fr["landed"]
-		for l in landed:
-			await board.drop_vault(int(l[0]), int(l[1]), int(l[2]))
-			await _wait(0.06)
+		await board.respin(landed)
 		if not landed.is_empty():
 			Sfx.play("retrigger", 1.0, -6.0)
 		shown = int(fr["respins"])

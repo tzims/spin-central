@@ -50,6 +50,7 @@ func run(segment: int, bet: int, auto: bool) -> void:
 	_segment = segment
 	_bet = bet
 	_wait = 1.0 if auto else AUTO_AFTER
+	Sfx.duck_music(SPIN_TIME + _wait + 4.0)
 	Sfx.play("overload", 1.1)
 	var tw := create_tween().set_parallel()
 	tw.tween_property(self, "_fade", 1.0, 0.35)
