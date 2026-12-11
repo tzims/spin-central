@@ -177,6 +177,11 @@ func _present(r: Dictionary, bet: int) -> void:
 	if ratio >= BIG_WIN_X:
 		await _big_win(total, bet)
 		win_label.set_text("WIN " + UIKit.fmt(total), true)
+	elif feature and ratio >= 1.0:
+		# the wheel or the Vaults already counted their coins: show the total, don't count it again
+		Sfx.play("win")
+		win_label.set_text("WIN " + UIKit.fmt(total), true)
+		win_label.punch(1.18)
 	else:
 		await _count_win(total, ratio)
 	hint_label.text = HINT

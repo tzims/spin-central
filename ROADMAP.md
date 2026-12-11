@@ -2,7 +2,20 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: guided tour, Starter Mission, fairer-looking wheel (£0 spent)
+## Latest: club creation fixed, second reviewer round (£0 spent)
+
+| Change | Status |
+|---|---|
+| **Creating a club works from level 5** (it needed level 10, but the pop-up's button looked open from 5). The word filter no longer blocks ordinary names ("Smash It", "Grape Escape", "Spicy Spins"); stray spaces are tidied; tapping outside the form hides the keyboard instead of losing it | Done in game and server |
+| **Tour in three short parts:** 4 taps to the first spin; bet, autospin, rules, styles and missions after the 3rd spin; every home page the first time back in the lobby. Replay from the menu | Done |
+| **Starter Mission payoff:** at level 5 a pop-up counts up 100,000 coins, then PLAY MAGMA VAULTS opens it with the 10 free spins already on | Done |
+| **Economy:** levels 1-4 quicker (400 / 900 / 1,500 / 2,200 XP), new players start at their top open bet, levels from 6 steeper, level-ups pay 8 bets (was 15). Magma Vaults now opens at level 5 on the server too (it said 3). Club treasury fills with 25 chip-ins at any level | Done in game and server |
+| **Pacing:** the Magma Wheel spins itself after 2s (was 4s) and holds coin prizes 1s; a feature's coins aren't counted up twice; after the daily reward, tomorrow's amount shows | Done |
+| **Speed:** big-win particles capped at 250 and drawn in batches; the tour looks up its targets instead of searching the whole screen | Done |
+
+Tests: 248 economy, 28 Volt Grid, 56 social, 36 server.
+
+## Earlier: guided tour, Starter Mission, fairer-looking wheel (£0 spent)
 
 | Change | Status |
 |---|---|
@@ -20,7 +33,7 @@ Three reviewers (a veteran slots player, a casino product manager, a Godot engin
 |---|---|
 | **Rewards scale with level.** Daily, missions, mastery, gifts, ads, top-ups, Spinoff and coin packs now pay in "bets" at your level, so they stay worth having at level 30. Each level-up pays 15 bets. Starting coins 60,000 | Done in game and server |
 | **First session:** straight into Volt Grid after the age check, with a coin shower. The 6th spin always lands Overload. The name is asked at the first leaderboard or club visit, and the phone at the first friend invite | Done |
-| **Clubs open at level 5** (starting one: level 10). Spinoff needs 150 points to share rewards, with club chests at 2K, 5K and 10K points. **Club treasury:** members chip in coins; when it fills (2M), everyone gets +10% XP for a week | Done in game and server |
+| **Clubs open at level 5** (starting one: level 10, now 5 too). Spinoff needs 150 points to share rewards, with club chests at 2K, 5K and 10K points. **Club treasury:** members chip in coins; when it fills (2M), everyone gets +10% XP for a week | Done in game and server |
 | **Small bets don't farm.** Only bets near your top bet count for mastery, boards and missions. Missions only ask for machines you've unlocked; new Magma missions | Done |
 | **Daily streak grace:** miss one day a week without losing your streak | Done |
 | **Starter pack** (£1.99, once): coins plus 10 free-spin tokens, offered when you run low | Done (App Store product still to create) |

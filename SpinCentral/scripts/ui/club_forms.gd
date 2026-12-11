@@ -22,17 +22,26 @@ static func create(host: Node, on_done: Callable) -> void:
 	var err := m.add_text("", 21, Color("ff8a8a"))
 	var go := UIKit.button("CREATE · %s COINS" % UIKit.fmt(Economy.CLUB_CREATE_COST), 28, true, UIKit.BLUE)
 	go.custom_minimum_size.y = 80
-	go.disabled = not GameState.can_afford(Economy.CLUB_CREATE_COST)
+	if not GameState.can_afford(Economy.CLUB_CREATE_COST):
+		go.disabled = true
+		go.text = "NEEDS %s COINS" % UIKit.fmt(Economy.CLUB_CREATE_COST)
 	m.content.add_child(go)
 	m.add_text("You'll lead the club and can pick officers.", 21)
 	go.pressed.connect(func() -> void:
-		var e := ClubRules.check_club_name(name.text)
+		# stray spaces from a phone keyboard are tidied, not treated as mistakes
+		var nm := name.text.strip_edges()
+		while nm.contains("  "):
+			nm = nm.replace("  ", " ")
+		name.text = nm
+		tag.text = tag.text.strip_edges()
+		var e := ClubRules.check_club_name(nm)
 		if e == "":
 			e = ClubRules.check_tag(tag.text)
 		if e == "":
 			e = ClubRules.check_text(desc.text, ClubRules.DESC_MAX)
 		if e != "":
 			err.text = ClubRules.error_text(e)
+			m.show_control(err)
 			return
 		go.disabled = true
 		var res := await GameState.social_call("club_create", {"name": name.text, "tag": tag.text, "desc": desc.text, "emblem": st["emblem"], "color": st["color"], "join": st["join"]})
@@ -46,7 +55,8 @@ static func create(host: Node, on_done: Callable) -> void:
 			on_done.call()
 		else:
 			go.disabled = false
-			err.text = ClubRules.error_text(String(res.get("error", ""))))
+			err.text = ClubRules.error_text(String(res.get("error", "")))
+			m.show_control(err))
 
 
 static func settings(host: Node, club: Dictionary, on_done: Callable) -> void:

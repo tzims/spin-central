@@ -27,14 +27,21 @@ func show_section(which: String) -> void:
 
 ## Called by the home screen whenever this page comes into view.
 func on_shown() -> void:
-	if Tutorial.active:
+	if Tutorial.is_active():
 		return # no pop-ups while the tour shows this page
 	var root := get_tree().get_first_node_in_group("ui_root")
 	NamePrompt.ensure(root, func() -> void:
-		if section == "club" and not GameState.in_club() and not SocialTab._prompted:
+		if section == "club" and not GameState.in_club() and not SocialTab._prompted and GameState.level >= Economy.CLUB_LEVEL:
 			SocialTab._prompted = true
-			ClubPage.show_prompt(root, func() -> void: pass, func() -> void:
+			ClubPage.show_prompt(root, _focus_search, func() -> void:
 				ClubForms.create(root, func() -> void: show_section("club"))))
+
+
+## JOIN A CLUB in the prompt: the FIND tab is already showing, so put the cursor in its search box.
+func _focus_search() -> void:
+	for e in _page.find_children("*", "LineEdit", true, false):
+		(e as LineEdit).grab_focus()
+		return
 
 
 func _switch() -> Control:

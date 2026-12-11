@@ -17,7 +17,9 @@ const TOPUP_COOLDOWN_SEC = 7200;
 const TOPUP_COOLDOWN_NEW_SEC = 3600;
 const TOPUP_NEW_LEVEL = 10;
 const DAILY_BETS = [8, 10, 12, 15, 18, 22, 40];
-const LEVEL_UP_BETS = 15;
+const LEVEL_UP_BETS = 8;
+// XP for levels 1-4 (short, to reach the Starter Mission); steeper from level 6 (mirrors economy.gd).
+const EARLY_XP = [400, 900, 1500, 2200];
 const WELCOME_SPIN = 6;
 const WELCOME_GRID = [1, 6, 2, 6, 3, 4, 0, 5, 2, 1, 3, 6, 4, 6, 0];
 
@@ -175,7 +177,7 @@ const CLUB_MAX = 20;
 const CLUB_CREATE_COST = 50000;
 // Joining a club opens at CLUB_LEVEL; starting one at CLUB_CREATE_LEVEL.
 const CLUB_LEVEL = 5;
-const CLUB_CREATE_LEVEL = 10;
+const CLUB_CREATE_LEVEL = 5;
 const CLUB_REJOIN_SEC = 86400;
 const SPINOFF_DAILY_CAP = 400;
 const SPINOFF_MIN_POINTS = 150;
@@ -186,7 +188,7 @@ const CLUB_XP_WIN = 1500;
 const CLUB_XP_TAKE_PART = 500;
 // Club treasury: members chip in their own coins; at the goal the club gets an XP boost for a week.
 const CLUB_CHIP_IN_BETS = 20;
-const CLUB_BOOST_GOAL = 2000000;
+const CLUB_BOOST_GOAL = 25; // chip-ins
 const CLUB_BOOST_SEC = 7 * 86400;
 const CLUB_BOOST_XP = 10;
 const CLUB_RANKS = [
@@ -203,7 +205,7 @@ const CLUB_RANKS = [
 const MAX_BOARDS = 2;
 const POINTS_PER_TIER = 10;
 const PLAYABLE = ['volt_grid', 'magma_vaults'];
-const MACHINE_LEVEL = { volt_grid: 1, magma_vaults: 3 };
+const MACHINE_LEVEL = { volt_grid: 1, magma_vaults: 5 };
 const machineLevel = (id) => (Object.prototype.hasOwnProperty.call(MACHINE_LEVEL, id) ? MACHINE_LEVEL[id] : 999);
 const BOARD_REWARDS = [
   { id: 'first', text: '#1', coins: 100000, xp: 10000 },
@@ -247,7 +249,26 @@ const MASTERY_SPINS = [0, 50, 150, 400, 800, 1500, 2500, 4000, 6000, 9000];
 const NAME_MIN = 3;
 const NAME_MAX = 16;
 const NAME_COOLDOWN_SEC = 7 * 86400;
-const BLOCKED_WORDS = ['fuck', 'fuk', 'shit', 'cunt', 'nigg', 'nigr', 'fagg', 'faggot', 'bitch', 'whore', 'slut', 'rape', 'rapist', 'nazi', 'hitler', 'wank', 'twat', 'retard', 'kike', 'spic', 'chink', 'paki', 'porn', 'pussy', 'penis', 'vagina', 'cock', 'dick', 'anal', 'anus', 'admin', 'moderator', 'spincentral', 'official', 'support', 'staff'];
+// Word filter (mirrored in economy.gd): BLOCKED_WORDS anywhere, BLOCKED_WHOLE only as whole words;
+// the NAME lists stop posing as staff and only apply to names and tags.
+const BLOCKED_WORDS = ['fuck', 'fuk', 'cunt', 'nigg', 'nigr', 'fagg', 'bitch', 'whore', 'slut', 'rapist', 'nazi', 'hitler', 'twat', 'retard', 'kike', 'chink', 'porn', 'pussy', 'penis', 'vagina', 'shithead', 'dickhead', 'wanker'];
+const BLOCKED_WHOLE = ['shit', 'shite', 'rape', 'wank', 'spic', 'cock', 'dick', 'anal', 'anus', 'paki', 'fag'];
+const BLOCKED_NAME_WORDS = ['spincentral', 'moderator'];
+const BLOCKED_NAME_WHOLE = ['admin', 'official', 'support', 'staff', 'mod'];
+const SWAPS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's' };
+function unswap(s) {
+  let t = s;
+  for (const [k, v] of Object.entries(SWAPS)) t = t.split(k).join(v);
+  return t;
+}
+function hasBlocked(s, names) {
+  const low = String(s).toLowerCase().replace(/[_.\-\t,!?]/g, ' ');
+  const joined = unswap(low.split(' ').join(''));
+  const subs = names ? BLOCKED_WORDS.concat(BLOCKED_NAME_WORDS) : BLOCKED_WORDS;
+  if (subs.some((w) => joined.includes(w))) return true;
+  const wholes = names ? BLOCKED_WHOLE.concat(BLOCKED_NAME_WHOLE) : BLOCKED_WHOLE;
+  return low.split(' ').filter((p) => p !== '').some((p) => wholes.includes(unswap(p)));
+}
 
 const ADJECTIVES = ['Neon', 'Volt', 'Pixel', 'Turbo', 'Cosmic', 'Electric', 'Lucky', 'Nova', 'Hyper', 'Static', 'Prism', 'Laser'];
 const NOUNS = ['Fox', 'Comet', 'Spark', 'Orbit', 'Tiger', 'Falcon', 'Wave', 'Pulse', 'Rocket', 'Otter', 'Panda', 'Dragon'];
@@ -303,7 +324,7 @@ function weekStartsAt(week) {
 }
 const weekEndsAt = (now) => weekStartsAt(weekOf(now) + 1);
 
-const xpNeeded = (level) => Math.round((400.0 * Math.pow(level, 1.8)) / 50.0) * 50;
+const xpNeeded = (level) => (level <= EARLY_XP.length ? EARLY_XP[level - 1] : Math.round((400.0 * Math.pow(level, 1.8) * (1.0 + 0.12 * Math.max(0, level - 5))) / 50.0) * 50);
 
 function masteryLevel(spins) {
   let lv = 0;
@@ -355,10 +376,7 @@ const NAME_CHARS = /^[A-Za-z][A-Za-z0-9_]*$/;
 function checkName(name) {
   if (typeof name !== 'string' || name.length < NAME_MIN || name.length > NAME_MAX) return 'name_length';
   if (!NAME_CHARS.test(name)) return 'name_chars';
-  let plain = name.toLowerCase().split('_').join('');
-  const swaps = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };
-  for (const [k, v] of Object.entries(swaps)) plain = plain.split(k).join(v);
-  for (const w of BLOCKED_WORDS) if (plain.includes(w)) return 'name_blocked';
+  if (hasBlocked(name, true)) return 'name_blocked';
   return '';
 }
 const nameKey = (name) => name.toLowerCase();
@@ -1295,7 +1313,7 @@ module.exports = {
   claimStarterMission, STARTER_MISSION_LEVEL, STARTER_MISSION_COINS, STARTER_MISSION_TOKENS,
   topupSecondsLeft, spin, handle, AD_BETS, AD_DAILY_CAP, PRODUCTS, product, adsLeft, grantAdReward, grantPurchase,
   ACHIEVEMENTS, BANNERS, FRAMES, TITLES, CLUB_RANKS, CLUB_MAX, CLUB_CREATE_COST, CLUB_CREATE_LEVEL, CLUB_LEVEL, CLUB_REJOIN_SEC, CLUB_XP_WIN, CLUB_XP_TAKE_PART,
-  SPINOFF_DAILY_CAP, GIFT_BETS, GIFT_SEND_CAP, GIFT_OPEN_CAP, FRIENDS_MAX, BLOCKED_WORDS, isClubId, newClubInfo, clubRank,
+  SPINOFF_DAILY_CAP, GIFT_BETS, GIFT_SEND_CAP, GIFT_OPEN_CAP, FRIENDS_MAX, BLOCKED_WORDS, hasBlocked, isClubId, newClubInfo, clubRank,
   grant, checkAchievements, bumpMissions, giftCheck, sendGift, openGifts, claimSpinoff, rollWeekly, bannerUnlocked, achievement,
   betUnit, levelUpCoins, topupAmount, adReward, giftAmount, missionReward, packCoins, packMultiplier, featuredStyle, stylePrice,
   spinCounts, chestBets, clubChipIn, chipInAmount, STARTER_BETS, STARTER_TOKENS, WELCOME_SPIN, SPINOFF_MIN_POINTS, SPINOFF_CHESTS,

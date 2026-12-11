@@ -172,8 +172,7 @@ func _enter_home() -> void:
 		# first spin on Volt Grid; the name is asked for at the first leaderboard visit and the
 		# phone at the first friend invite
 		GameState.set_setting("welcomed", true)
-		_welcome_shower()
-		Tutorial.start(self)
+		_start_first_tour()
 	_run_debug_args()
 
 
@@ -185,6 +184,14 @@ func _first_launch() -> bool:
 		if a.begins_with("--profile=") and not args.has("--welcome"):
 			return false # test runs land in the lobby unless --welcome is given
 	return true
+
+
+## The coin shower, then (once it has landed, so it isn't dimmed) the first part of the tour.
+func _start_first_tour() -> void:
+	_welcome_shower()
+	await get_tree().create_timer(1.8).timeout
+	if _current is HomeScreen and not Tutorial.is_active():
+		Tutorial.start(self, "first")
 
 
 func _welcome_shower() -> void:
@@ -288,7 +295,7 @@ func _build_top_bar() -> Control:
 	plus.pressed.connect(show_shop)
 	ch.add_child(plus)
 	coins.add_child(ch)
-	coins.set_meta("tour", "coins")
+	Tutorial.tag(coins, "coins")
 	bar.add_child(coins)
 
 	bar.add_child(UIKit.spacer())
@@ -319,12 +326,12 @@ func _build_top_bar() -> Control:
 	xv.add_child(_xp_text)
 	lv.add_child(xv)
 	lvl.add_child(lv)
-	lvl.set_meta("tour", "level")
+	Tutorial.tag(lvl, "level")
 	bar.add_child(lvl)
 
 	var menu := IconButton.new("menu", 64)
 	menu.pressed.connect(_show_settings)
-	menu.set_meta("tour", "menu")
+	Tutorial.tag(menu, "menu")
 	bar.add_child(menu)
 	return bar
 
@@ -337,7 +344,16 @@ func show_lobby(animate: bool = true) -> void:
 	set_parallax(0.0)
 	Sfx.music("lobby")
 	_swap(HomeScreen.new(), -1, animate)
+	_maybe_lobby_tour()
 
+
+## The last part of the tour, the first time a player who took the first part comes back here.
+func _maybe_lobby_tour() -> void:
+	if not Tutorial.seen("first") or Tutorial.seen("lobby") or Tutorial.is_active():
+		return
+	await get_tree().create_timer(0.8).timeout
+	if _current is HomeScreen and not Tutorial.is_active() and get_tree().get_nodes_in_group("modal_open").is_empty():
+		Tutorial.start(self, "lobby")
 
 ## Bottom inset (home indicator) in viewport pixels, for bars that reach the screen's edge.
 func safe_bottom() -> float:
@@ -433,6 +449,15 @@ static func level_unlocks(level: int) -> Array:
 	return MilestoneCard.level_unlocks(level)
 
 
+## After the level-up celebration, the Starter Mission reward pop-up (any autospin stops first).
+func _starter_popup() -> void:
+	if _current is MachineScreen:
+		(_current as MachineScreen).auto_left = 0
+	await get_tree().create_timer(2.4).timeout
+	if GameState.starter_mission_open() and get_tree().get_nodes_in_group("starter_popup").is_empty():
+		StarterMissionCard.show_complete(self)
+
+
 func _on_level_up(level: int) -> void:
 	burst_at(_level_label.get_global_rect().get_center())
 	_level_label.pivot_offset = _level_label.size / 2.0
@@ -441,7 +466,7 @@ func _on_level_up(level: int) -> void:
 	b.tween_property(_level_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	LevelUpFx.show_level(self, level, level_unlocks(level))
 	if level >= Economy.STARTER_MISSION_LEVEL and GameState.starter_mission_open():
-		show_toast("Starter Mission complete! Collect your reward in the lobby.")
+		_starter_popup()
 	# a machine opening at this level gets its PLAY card straight away
 	if _current is HomeScreen:
 		for id in ["play", "library", "customise"]:
@@ -658,9 +683,10 @@ func _show_settings() -> void:
 	var tour := UIKit.button("Replay the tour", 24, false, UIKit.CYAN)
 	tour.pressed.connect(func() -> void:
 		m.close()
+		GameState.set_setting("tour_machine_done", false) # shown again in the next machine
 		if not (_current is HomeScreen):
 			show_lobby(false)
-		Tutorial.start(self))
+		Tutorial.start(self, "lobby"))
 	m.content.add_child(tour)
 	if OS.is_debug_build():
 		var lab := UIKit.button("Sound Lab (test builds)", 24, false, UIKit.CYAN)
@@ -865,8 +891,8 @@ func _run_debug_args() -> void:
 	if args.has("open"):
 		open_machine(args["open"], false)
 		await get_tree().process_frame
-	if args.has("tour_from"): # --tour_from=11 starts the tour at that step (on whatever screen is open)
-		Tutorial.start(self, int(args["tour_from"]))
+	if args.has("tour"): # --tour=first|machine|lobby starts that part of the tour on whatever is open
+		Tutorial.start(self, String(args["tour"]))
 	if args.has("magma") and _current is MagmaScreen: # --magma=lock|fuse|wheel|wheel_lock|gold|jackpot|tease|big|lines: the first spin shows it
 		(_current as MagmaScreen).debug_seed = _find_magma_seed(args["magma"], (_current as MagmaScreen).current_bet())
 		(_current as MagmaScreen).debug_auto_wheel = true
@@ -902,6 +928,8 @@ func _run_debug_args() -> void:
 			events.append([float(tp[0]), "type", tp[1]])
 	if args.has("leaderboard_at"):
 		events.append([float(args["leaderboard_at"]), "leaderboard", ""])
+	if args.has("starter_at"): # --starter_at=2.0 shows the Starter Mission reward pop-up
+		events.append([float(args["starter_at"]), "starter", ""])
 	if args.has("tour_tap"): # --tour_tap=3.0;4.0 clicks the middle of whatever the tour has lit up
 		for tt in args["tour_tap"].split(";"):
 			events.append([float(tt), "tour_tap", ""])
@@ -966,6 +994,8 @@ func _run_debug_args() -> void:
 				SocialView.open_redeem(self)
 			"phone":
 				SocialView.open_phone(self, Callable(), "", true)
+			"starter":
+				StarterMissionCard.show_complete(self)
 			"tour_tap":
 				for tn in find_children("*", "Tutorial", true, false):
 					var at: Vector2 = (tn as Tutorial).hole_center()

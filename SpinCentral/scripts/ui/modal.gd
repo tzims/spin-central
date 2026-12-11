@@ -32,6 +32,11 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	dim.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and not locked:
+			# a tap outside while typing just hides the keyboard, so a half-filled form isn't lost
+			var f := get_viewport().gui_get_focus_owner()
+			if f is LineEdit or f is TextEdit:
+				f.release_focus()
+				return
 			close())
 	add_child(dim)
 	var center := CenterContainer.new()
@@ -72,8 +77,17 @@ func _ready() -> void:
 
 
 func _fit() -> void:
-	var max_h := get_viewport_rect().size.y - 330.0
+	if not is_inside_tree():
+		return
+	var max_h := get_viewport_rect().size.y - 330.0 - float(DisplayServer.virtual_keyboard_get_height()) / maxf(get_viewport().get_final_transform().get_scale().y, 0.01)
 	_scroll.custom_minimum_size.y = minf(content.get_combined_minimum_size().y, max_h)
+
+
+## Scrolls the card so `c` (an error line, say) is in view.
+func show_control(c: Control) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(c) and is_instance_valid(_scroll):
+		_scroll.ensure_control_visible(c)
 
 
 func close() -> void:

@@ -6,6 +6,7 @@ extends PanelContainer
 var _bar: MeterBar
 var _left: Label
 var _btn: Button
+var _collecting := false
 
 
 static func progress() -> Array:
@@ -54,7 +55,8 @@ func _refresh() -> void:
 	if not is_inside_tree():
 		return
 	if not GameState.starter_mission_open():
-		queue_free()
+		if not _collecting: # while collecting, the fade-out below removes the card
+			queue_free()
 		return
 	var p := progress()
 	_bar.max_value = maxf(float(p[1]), 1.0)
@@ -66,9 +68,8 @@ func _refresh() -> void:
 
 func _collect() -> void:
 	_btn.disabled = true
+	_collecting = true
 	var res := await GameState.claim_starter_mission()
-	if not is_instance_valid(self):
-		return
 	if res.get("ok", false):
 		Sfx.play("bigwin")
 		GameState.haptic(80, 1.0)
@@ -79,5 +80,50 @@ func _collect() -> void:
 		tw.tween_property(self, "modulate:a", 0.0, 0.4)
 		tw.tween_callback(queue_free)
 	else:
+		_collecting = false
 		_btn.disabled = false
 		get_tree().call_group("ui_root", "show_toast", "Couldn't collect that right now.")
+
+
+## The pop-up when a player reaches level 5 (wherever they are): COLLECT, the coins counting up,
+## then straight to Magma Vaults with the free spins switched on.
+static func show_complete(host: Control) -> void:
+	var m := Modal.open(host, "Starter Mission complete!", 620)
+	m.add_to_group("starter_popup")
+	var top := m.add_text("You reached level %d. Clubs are open too!" % Economy.STARTER_MISSION_LEVEL, 23, UIKit.TEXT)
+	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var amount := UIKit.label(UIKit.fmt(Economy.STARTER_MISSION_COINS), 64, UIKit.GOLD, 900, HORIZONTAL_ALIGNMENT_CENTER)
+	m.content.add_child(UIKit.glow(amount, UIKit.GOLD, 16))
+	var sub := m.add_text("COINS  +  %d MAGMA VAULTS FREE SPINS" % Economy.STARTER_MISSION_TOKENS, 22, UIKit.TEXT)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var btn := UIKit.button("COLLECT", 34, true, UIKit.GOLD)
+	btn.add_theme_color_override("font_color", UIKit.BG_DEEP)
+	btn.custom_minimum_size.y = 96
+	m.content.add_child(btn)
+	var later := m.add_text("", 21)
+	later.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var collected := [false]
+	btn.pressed.connect(func() -> void:
+		if collected[0]:
+			m.close()
+			MachineScreen.tokens_on_for = MagmaMath.MACHINE_ID
+			host.get_tree().call_group("ui_root", "open_machine", MagmaMath.MACHINE_ID)
+			return
+		btn.disabled = true
+		var res := await GameState.claim_starter_mission()
+		if not is_instance_valid(btn):
+			return
+		btn.disabled = false
+		if not res.get("ok", false):
+			later.text = "Couldn't collect that right now. Try again from the lobby."
+			return
+		collected[0] = true
+		Sfx.play("bigwin")
+		GameState.haptic(80, 1.0)
+		GameState.reveal_coins()
+		host.get_tree().call_group("ui_root", "burst_at", amount.get_global_rect().get_center())
+		var tw := amount.create_tween()
+		tw.tween_method(func(v: float) -> void: amount.text = UIKit.fmt(int(v)), 0.0, float(res["reward"]), 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		btn.text = "PLAY MAGMA VAULTS"
+		btn.add_theme_font_size_override("font_size", 30)
+		later.text = "or tap outside to keep playing here")

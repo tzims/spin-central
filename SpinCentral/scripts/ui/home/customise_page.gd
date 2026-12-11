@@ -69,7 +69,7 @@ func on_shown() -> void:
 	if _banner:
 		_banner.refresh(_banner_data())
 		_update_collection()
-	if not Tutorial.active:
+	if not Tutorial.is_active():
 		_reveal_next()
 
 

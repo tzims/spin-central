@@ -28,7 +28,10 @@ const TOPUP_NEW_LEVEL := 10
 ## reward. Missing one day a week doesn't break the streak (the weekly "grace" day).
 const DAILY_BETS := [8, 10, 12, 15, 18, 22, 40]
 ## Every level up pays LEVEL_UP_BETS times the biggest bet the new level opens.
-const LEVEL_UP_BETS := 15
+const LEVEL_UP_BETS := 8
+## XP for levels 1-4, kept short so a new player reaches the Starter Mission (level 5) quickly. From
+## level 6 each level grows steeper, so bigger bets and level-ups keep their worth.
+const EARLY_XP := [400, 900, 1500, 2200]
 ## The guaranteed first Overload: a new player's WELCOME_SPIN-th paid spin on Volt Grid lands
 ## 4 Volt Cores (shown as a welcome bonus), unless they found Overload on their own before that.
 const WELCOME_SPIN := 6
@@ -238,7 +241,7 @@ const CLUB_MAX := 20
 const CLUB_CREATE_COST := 50000
 ## Joining a club opens at CLUB_LEVEL; starting one at CLUB_CREATE_LEVEL.
 const CLUB_LEVEL := 5
-const CLUB_CREATE_LEVEL := 10
+const CLUB_CREATE_LEVEL := 5
 const CLUB_REJOIN_SEC := 86400 ## wait after leaving a club before joining another
 const SPINOFF_DAILY_CAP := 400
 ## A member shares the Spinoff rewards once they've earned SPINOFF_MIN_POINTS for the club that week.
@@ -255,7 +258,7 @@ const CLUB_XP_TAKE_PART := 500
 ## reaches CLUB_BOOST_GOAL the whole club gets +CLUB_BOOST_XP% XP on every spin for a week.
 ## Nobody ever receives coins from it, so coins still never pass between players.
 const CLUB_CHIP_IN_BETS := 20
-const CLUB_BOOST_GOAL := 2000000
+const CLUB_BOOST_GOAL := 25 ## chip-ins, so a club of any level fills it at the same pace
 const CLUB_BOOST_SEC := 7 * 86400
 const CLUB_BOOST_XP := 10
 ## Club ranks come from club XP. Each rank gives members a small XP bonus on every spin and opens
@@ -279,7 +282,7 @@ const MAX_BOARDS := 2
 const POINTS_PER_TIER := 10
 const PLAYABLE := ["volt_grid", "magma_vaults"]
 ## The player level each machine opens at (also shown in the lobby, see Machines).
-const MACHINE_LEVEL := {"volt_grid": 1, "magma_vaults": 3}
+const MACHINE_LEVEL := {"volt_grid": 1, "magma_vaults": 5}
 ## Paid on each entered board after the week ends: rank 1, ranks 2-5, then by how far up the board
 ## a player finished (rank as a percentage of everyone on it).
 const BOARD_REWARDS := [
@@ -330,8 +333,14 @@ const NAME_MIN := 3
 const NAME_MAX := 16
 const NAME_COOLDOWN_SEC := 7 * 86400 ## after the first choice, a name can change once a week
 const NAME_CHARS := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
-## Checked inside names after lower-casing, removing _ and undoing number swaps (0->o, 1->i ...).
-const BLOCKED_WORDS := ["fuck", "fuk", "shit", "cunt", "nigg", "nigr", "fagg", "faggot", "bitch", "whore", "slut", "rape", "rapist", "nazi", "hitler", "wank", "twat", "retard", "kike", "spic", "chink", "paki", "porn", "pussy", "penis", "vagina", "cock", "dick", "anal", "anus", "admin", "moderator", "spincentral", "official", "support", "staff"]
+## Word filter for names, tags, descriptions and chat. Text is lower-cased and number swaps undone
+## (0->o, 1->i ...). BLOCKED_WORDS are caught anywhere ("xxfuckxx"); BLOCKED_WHOLE only as a whole
+## word, so ordinary names like "Smash It", "Grape Escape" or "Spicy Spins" pass. The NAME lists stop
+## players and clubs posing as staff, and don't apply to chat.
+const BLOCKED_WORDS := ["fuck", "fuk", "cunt", "nigg", "nigr", "fagg", "bitch", "whore", "slut", "rapist", "nazi", "hitler", "twat", "retard", "kike", "chink", "porn", "pussy", "penis", "vagina", "shithead", "dickhead", "wanker"]
+const BLOCKED_WHOLE := ["shit", "shite", "rape", "wank", "spic", "cock", "dick", "anal", "anus", "paki", "fag"]
+const BLOCKED_NAME_WORDS := ["spincentral", "moderator"]
+const BLOCKED_NAME_WHOLE := ["admin", "official", "support", "staff", "mod"]
 
 const ADJECTIVES := ["Neon", "Volt", "Pixel", "Turbo", "Cosmic", "Electric", "Lucky", "Nova", "Hyper", "Static", "Prism", "Laser"]
 const NOUNS := ["Fox", "Comet", "Spark", "Orbit", "Tiger", "Falcon", "Wave", "Pulse", "Rocket", "Otter", "Panda", "Dragon"]
@@ -408,7 +417,9 @@ static func week_ends_at(now: int) -> int:
 
 ## XP to go from level to the next. Grows faster than linearly, so each level takes longer.
 static func xp_needed(level: int) -> int:
-	return int(round(400.0 * pow(level, 1.8) / 50.0)) * 50
+	if level <= EARLY_XP.size():
+		return EARLY_XP[level - 1]
+	return int(round(400.0 * pow(level, 1.8) * (1.0 + 0.12 * maxf(0.0, level - 5.0)) / 50.0)) * 50
 
 
 static func mastery_level(spins: int) -> int:
@@ -544,14 +555,36 @@ static func check_name(name: String) -> String:
 			return "name_chars"
 	if not "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(name[0]):
 		return "name_chars"
-	var plain := name.to_lower().replace("_", "")
-	var swaps := {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "9": "g"}
-	for k in swaps:
-		plain = plain.replace(k, swaps[k])
-	for w in BLOCKED_WORDS:
-		if plain.contains(w):
-			return "name_blocked"
+	if has_blocked(name, true):
+		return "name_blocked"
 	return ""
+
+
+const _SWAPS := {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "9": "g", "@": "a", "$": "s"}
+
+
+static func _unswap(s: String) -> String:
+	var t := s
+	for k in _SWAPS:
+		t = t.replace(k, _SWAPS[k])
+	return t
+
+
+## True if `s` contains a blocked word. `names` adds the staff-impersonation words.
+static func has_blocked(s: String, names: bool) -> bool:
+	var low := s.to_lower()
+	for sep in ["_", ".", "-", "\t", ",", "!", "?"]:
+		low = low.replace(sep, " ")
+	var joined := _unswap(low.replace(" ", ""))
+	var subs: Array = BLOCKED_WORDS + (BLOCKED_NAME_WORDS if names else [])
+	for w in subs:
+		if joined.contains(w):
+			return true
+	var wholes: Array = BLOCKED_WHOLE + (BLOCKED_NAME_WHOLE if names else [])
+	for part in low.split(" ", false):
+		if wholes.has(_unswap(part)):
+			return true
+	return false
 
 
 ## Lower-case form used to keep names unique.

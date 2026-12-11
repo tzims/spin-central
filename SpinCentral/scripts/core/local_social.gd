@@ -122,7 +122,7 @@ func _all_club_ids() -> Array:
 func _public(cid: String, c: Dictionary) -> Dictionary:
 	return {"id": cid, "name": c["name"], "tag": c["tag"], "emblem": int(c["emblem"]), "color": int(c["color"]), "desc": c["desc"], "join": c["join"],
 		"min_level": int(c["min_level"]), "members": c["members"].size(), "max": Economy.CLUB_MAX, "xp": int(c["xp"]), "rank": int(c["rank"]),
-		"wins": int(c["wins"]), "losses": int(c["losses"]), "treasury": int(c.get("treasury", 0)), "boost_goal": Economy.CLUB_BOOST_GOAL,
+		"wins": int(c["wins"]), "losses": int(c["losses"]), "chips": int(c.get("chips", 0)), "boost_goal": Economy.CLUB_BOOST_GOAL,
 		"boost_until": int(c.get("boost_until", 0)), "boost_xp": Economy.CLUB_BOOST_XP}
 
 
@@ -558,10 +558,10 @@ func _handle(action: String, args: Dictionary, p: Dictionary, now: int) -> Dicti
 			var r := Economy.club_chip_in(p)
 			if not r["ok"]:
 				return r
-			c["treasury"] = int(c.get("treasury", 0)) + int(r["amount"])
+			c["chips"] = int(c.get("chips", 0)) + 1
 			_post(cid, now * 1000, _uid, p["name"], "event", "%s chipped in %s coins" % [p["name"], _fmt(int(r["amount"]))])
-			if int(c["treasury"]) >= Economy.CLUB_BOOST_GOAL:
-				c["treasury"] = 0
+			if int(c["chips"]) >= Economy.CLUB_BOOST_GOAL:
+				c["chips"] = 0
 				c["boost_until"] = now + Economy.CLUB_BOOST_SEC
 				_post(cid, now * 1000 + 1, "club", c["name"], "event", "Treasury full! Everyone gets +%d%% XP for a week" % Economy.CLUB_BOOST_XP)
 			p["club"]["boost_until"] = int(c.get("boost_until", 0))

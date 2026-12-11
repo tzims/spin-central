@@ -50,13 +50,7 @@ const keep = (raw) => ({ _t: (raw && raw._t) || 0, _d: (raw && raw._d) || 0, _c:
 
 // ---------------------------------------------------------------- rules (mirrored in club_rules.gd)
 
-function plain(s) {
-  let t = s.toLowerCase().replace(/[\s_.\-]/g, '');
-  const swaps = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's' };
-  for (const [k, v] of Object.entries(swaps)) t = t.split(k).join(v);
-  return t;
-}
-const blocked = (s) => economy.BLOCKED_WORDS.some((w) => plain(s).includes(w));
+const blocked = (s, names = true) => economy.hasBlocked(s, names);
 
 function checkClubName(name) {
   if (typeof name !== 'string' || name.trim() !== name || name.length < 3 || name.length > 20) return 'club_name_length';
@@ -76,7 +70,7 @@ function checkText(text, max) {
   const t = text.trim();
   if (t.length > max) return 'text_length';
   if (/[\u0000-\u001f]/.test(t)) return 'text';
-  if (blocked(t)) return 'text_blocked';
+  if (blocked(t, false)) return 'text_blocked';
   return '';
 }
 
@@ -134,7 +128,7 @@ function clubPublic(cid, c) {
   return {
     id: cid, name: c.name, tag: c.tag, emblem: c.emblem, color: c.color, desc: c.desc, join: c.join, min_level: c.min_level,
     members: Object.keys(c.members || {}).length, max: economy.CLUB_MAX, xp: c.xp, rank: c.rank, wins: c.wins, losses: c.losses,
-    treasury: toInt(c.treasury ?? 0), boost_goal: economy.CLUB_BOOST_GOAL, boost_until: toInt(c.boost_until ?? 0), boost_xp: economy.CLUB_BOOST_XP,
+    chips: toInt(c.chips ?? 0), boost_goal: economy.CLUB_BOOST_GOAL, boost_until: toInt(c.boost_until ?? 0), boost_xp: economy.CLUB_BOOST_XP,
   };
 }
 
@@ -708,9 +702,9 @@ async function processClubs({ store, uid, action, args, nowMs, randInt }) {
       if (boosting) return fail('boost_active');
       const r = economy.clubChipIn(p);
       if (!r.ok) return r;
-      c.treasury = toInt(c.treasury ?? 0) + r.amount;
-      if (c.treasury >= economy.CLUB_BOOST_GOAL) {
-        c.treasury = 0;
+      c.chips = toInt(c.chips ?? 0) + 1;
+      if (c.chips >= economy.CLUB_BOOST_GOAL) {
+        c.chips = 0;
         c.boost_until = now + economy.CLUB_BOOST_SEC;
         chatEvent(tx, cid, nowMs + 1, 'club', c.name, `Treasury full! Everyone gets +${economy.CLUB_BOOST_XP}% XP for a week`);
       }

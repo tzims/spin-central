@@ -112,10 +112,17 @@ func _world() -> void:
 	few["last_spinoff"] = {"week": 1, "club": "c", "points": Economy.SPINOFF_MIN_POINTS - 1, "claimed": false}
 	var fr := Economy.claim_spinoff(few, {"won": true, "us": 99999})
 	check(fr["ok"] and fr.get("too_few", false) and int(fr["reward"]) == 0 and int(few["coins"]) == Economy.STARTING_COINS, "under 150 points gets no share")
+	# Word filter: ordinary names pass, rude words and posing as staff don't; chat may say "support".
+	for ok_name in ["Smash It", "Grape Escape", "Spicy Spins", "Peacock Club", "Swanky Slots", "Spin Staffers", "Badminton Crew"]:
+		check(ClubRules.check_club_name(ok_name) == "", "club name allowed: " + ok_name)
+	for bad_name in ["Fuck Club", "Big Dick Spins", "Admin Team", "SpinCentral Crew", "Sh1t Club", "Official Spins"]:
+		check(ClubRules.check_club_name(bad_name) == "club_name_blocked", "club name blocked: " + bad_name)
+	check(ClubRules.check_text("thanks for the support team", 140) == "", "chat can say support")
+	check(Economy.check_name("Grape_Escape") == "" and Economy.check_name("Admin_1") == "name_blocked", "player names use the same filter")
 	# Club treasury: chipping in costs the player, and filling it boosts XP
 	var tre := s.handle("club_chip_in", {}, p, later)
 	check(tre["ok"] and int(tre["amount"]) == Economy.chip_in_amount(int(p["level"])), "chip in to the club treasury")
-	s.club(cid)["treasury"] = Economy.CLUB_BOOST_GOAL - 1
+	s.club(cid)["chips"] = Economy.CLUB_BOOST_GOAL - 1
 	check(s.handle("club_chip_in", {}, p, later)["ok"] and int(p["club"]["boost_until"]) > later, "full treasury starts the XP boost")
 	check(s.handle("club_chip_in", {}, p, later)["error"] == "boost_active", "no chipping in during a boost")
 	check(s.handle("claim_spinoff", {}, p, later)["error"] == "nothing_to_claim", "claim once")

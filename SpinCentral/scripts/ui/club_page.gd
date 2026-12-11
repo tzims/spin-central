@@ -166,9 +166,10 @@ static func show_prompt(host: Node, on_join: Callable, on_create: Callable) -> M
 		m.close()
 		on_join.call())
 	m.content.add_child(join)
-	var make := UIKit.button("CREATE A CLUB · %s" % UIKit.fmt_short(Economy.CLUB_CREATE_COST) if not locked else "CREATE A CLUB · LV %d" % Economy.CLUB_LEVEL, 26, false, UIKit.BLUE)
+	var make_locked := GameState.level < Economy.CLUB_CREATE_LEVEL
+	var make := UIKit.button("CREATE A CLUB · %s" % UIKit.fmt_short(Economy.CLUB_CREATE_COST) if not make_locked else "CREATE A CLUB · LV %d" % Economy.CLUB_CREATE_LEVEL, 26, false, UIKit.BLUE)
 	make.custom_minimum_size.y = 78
-	make.disabled = locked
+	make.disabled = make_locked
 	make.pressed.connect(func() -> void:
 		m.close()
 		on_create.call())
@@ -484,8 +485,8 @@ func _treasury_card(c: Dictionary) -> void:
 		var left := till - GameState.now()
 		v.add_child(UIKit.label("XP boost on · %dd %dh left" % [left / 86400, (left % 86400) / 3600], 22, UIKit.MINT, 800))
 	else:
-		var have := int(c.get("treasury", 0))
-		v.add_child(MilestoneCard.mini_bar(have, goal, "%s / %s coins" % [UIKit.fmt_short(have), UIKit.fmt_short(goal)], UIKit.GOLD))
+		var have := int(c.get("chips", 0))
+		v.add_child(MilestoneCard.mini_bar(have, goal, "%d / %d chip-ins" % [have, goal], UIKit.GOLD))
 		var amount := Economy.chip_in_amount(GameState.level)
 		var b := UIKit.button("CHIP IN %s" % UIKit.fmt_short(amount), 24, true, UIKit.GOLD)
 		b.add_theme_color_override("font_color", UIKit.BG_DEEP)

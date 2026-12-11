@@ -20,22 +20,8 @@ const _ADJ := ["Neon", "Volt", "Pixel", "Turbo", "Cosmic", "Electric", "Lucky", 
 const _NOUN := ["Foxes", "Comets", "Sparks", "Orbits", "Tigers", "Falcons", "Waves", "Pulses", "Rockets", "Otters", "Pandas", "Dragons"]
 
 
-static func _plain(s: String) -> String:
-	var t := s.to_lower()
-	for ch in [" ", "_", ".", "-", "\t"]:
-		t = t.replace(ch, "")
-	var swaps := {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "9": "g", "@": "a", "$": "s"}
-	for k in swaps:
-		t = t.replace(k, swaps[k])
-	return t
-
-
-static func blocked(s: String) -> bool:
-	var p := _plain(s)
-	for w in Economy.BLOCKED_WORDS:
-		if p.contains(w):
-			return true
-	return false
+static func blocked(s: String, names: bool = true) -> bool:
+	return Economy.has_blocked(s, names)
 
 
 static func check_club_name(name: String) -> String:
@@ -69,7 +55,7 @@ static func check_text(text: String, max_len: int) -> String:
 	for ch in t:
 		if ch.unicode_at(0) < 32:
 			return "text"
-	if blocked(t):
+	if blocked(t, false):
 		return "text_blocked"
 	return ""
 

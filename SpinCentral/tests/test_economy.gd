@@ -218,9 +218,9 @@ func _init() -> void:
 	# Missions only for open machines; Magma missions progress on Magma.
 	for d in 40:
 		for m in Economy.roll_missions(UID, d, 1):
-			check(not Economy.mission_template(m["id"]).has("machine") or Economy.mission_template(m["id"])["machine"] == "volt_grid", "no Magma missions before level 3")
+			check(not Economy.mission_template(m["id"]).has("machine") or Economy.mission_template(m["id"])["machine"] == "volt_grid", "no Magma missions before level 5")
 	var mg := Economy.new_profile(UID, T0)
-	mg["level"] = 3
+	mg["level"] = 5
 	mg["missions"] = {"day": Economy.day_of(T0), "list": [{"id": "magma30", "progress": 0, "claimed": false}, {"id": "cores15", "progress": 0, "claimed": false}, {"id": "wheel1", "progress": 0, "claimed": false}]}
 	var mgs := Economy.spin(mg, "magma_vaults", 0, rng, [], T0)
 	check(mgs["ok"] and mg["missions"]["list"][0]["progress"] == 1, "Magma spins count for Magma missions")

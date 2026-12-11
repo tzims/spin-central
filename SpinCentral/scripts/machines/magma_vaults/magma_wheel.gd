@@ -7,7 +7,7 @@ extends Control
 const SPIN_TIME := 3.5 ## tap while it spins to land it straight away
 const TURNS := 3
 const BULBS := 30
-const AUTO_AFTER := 4.0 ## seconds before it spins by itself if nobody taps
+const AUTO_AFTER := 2.0 ## seconds before it spins by itself if nobody taps
 
 var _segment := 0
 var _bet := 100
@@ -206,7 +206,8 @@ func _land() -> void:
 	tw.tween_property(self, "_won", 1.0, 0.3)
 	_banner = [title, sub, col]
 	var held := 0.0
-	while held < 2.0 and not _skip_land:
+	var hold := 1.0 if kind == "coins" else 2.0 # a coin prize is told quickly; features get a moment
+	while held < hold and not _skip_land:
 		await get_tree().process_frame
 		held += get_process_delta_time()
 	_state = "closing"

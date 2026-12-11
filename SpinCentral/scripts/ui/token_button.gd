@@ -26,6 +26,11 @@ func _ready() -> void:
 		sync()
 		changed.emit())
 	GameState.profile_changed.connect(_on_profile)
+	if MachineScreen.tokens_on_for == machine_id and GameState.tokens(machine_id) > 0:
+		# arriving from a free-spins reward: they're switched on, ready to use
+		MachineScreen.tokens_on_for = ""
+		on = true
+		changed.emit.call_deferred()
 	sync()
 
 
@@ -46,7 +51,7 @@ func sync() -> void:
 	if n <= 0:
 		on = false
 	visible = n > 0
-	text = "%s %d" % ["USING" if on else "TOKENS", n]
+	text = "%s %d" % ["USING" if on else "FREE SPINS", n]
 	var col := UIKit.MINT
 	for s in ["normal", "hover", "pressed", "disabled"]:
 		add_theme_stylebox_override(s, UIKit.box(col if on else Color(col, 0.12), 999, col, 2, Color(col, 0.35) if on else Color.TRANSPARENT, 10 if on else 0, 8.0))

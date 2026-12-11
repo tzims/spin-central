@@ -11,7 +11,7 @@ const TIPS := [
 	"Every machine has a hidden bonus feature. Find out how to trigger it in its guide.",
 	"Collect your daily reward on the Rewards page. The streak grows every day.",
 	"Earn badges, frames and titles, then show them off on your banner in Customise.",
-	"Join a club at level 10 and win the weekly Club Spinoff together.",
+	"Join a club at level %d and win the weekly Club Spinoff together." % Economy.CLUB_LEVEL,
 	"Swipe left and right, or use the bar at the bottom, to move between pages.",
 ]
 const STEPS := [

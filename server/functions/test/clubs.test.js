@@ -173,7 +173,7 @@ test('Club Spinoff: points come from playing (capped), clubs pair up, results se
   const chip = await w.call('a', 'club_chip_in');
   assert.equal(chip.ok, true);
   assert.equal(chip.amount, economy.chipInAmount(10));
-  w.store.docs.get(`clubs/${ca}`).treasury = economy.CLUB_BOOST_GOAL - 1;
+  w.store.docs.get(`clubs/${ca}`).chips = economy.CLUB_BOOST_GOAL - 1;
   const full = await w.call('a', 'club_chip_in');
   assert.ok(full.profile.club.boost_until > 0, 'boost starts');
   assert.equal((await w.call('a', 'club_chip_in')).error, 'boost_active');
@@ -225,4 +225,14 @@ test('club rules', () => {
   assert.equal(clubs.can('owner', 'kick', 'officer'), true);
   assert.equal(clubs.can('officer', 'kick', 'officer'), false);
   assert.equal(clubs.can('member', 'invite', 'member'), false);
+});
+
+test('word filter: ordinary names pass, rude words and staff names do not', () => {
+  for (const n of ['Smash It', 'Grape Escape', 'Spicy Spins', 'Peacock Club', 'Swanky Slots', 'Spin Staffers', 'Badminton Crew']) {
+    assert.equal(economy.hasBlocked(n, true), false, n);
+  }
+  for (const n of ['Fuck Club', 'Big Dick Spins', 'Admin Team', 'SpinCentral Crew', 'Sh1t Club', 'Official Spins']) {
+    assert.equal(economy.hasBlocked(n, true), true, n);
+  }
+  assert.equal(economy.hasBlocked('thanks for the support team', false), false);
 });

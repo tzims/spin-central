@@ -8,7 +8,7 @@ const LIST := [
 	{
 		"id": "volt_grid",
 		"name": "VOLT GRID",
-		"tagline": "Link touching symbols and charge the grid. 4 Volt Cores trigger Overload.",
+		"tagline": "Link touching symbols and charge the grid. Land enough Volt Cores and Overload strikes.",
 		"unlock_level": 1,
 		"playable": true,
 		"color": Color("2ee6cf"),

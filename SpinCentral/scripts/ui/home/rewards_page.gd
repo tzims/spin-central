@@ -155,6 +155,10 @@ func _claim_daily(b: Button) -> void:
 		GameState.haptic(40, 0.8)
 		get_tree().call_group("ui_root", "burst_at", center)
 		_show(tab)
+		# the reason to come back: what tomorrow's reward is
+		var day := int(GameState.daily_status()["streak"]) + 1
+		var amount := int(Economy.DAILY_BETS[mini(day, Economy.DAILY_BETS.size()) - 1]) * Economy.bet_unit(GameState.level)
+		toast("Come back tomorrow for Day %d: %s coins!" % [day, UIKit.fmt(amount)])
 	else:
 		if is_instance_valid(b):
 			b.disabled = false

@@ -24,7 +24,7 @@ func _ready() -> void:
 	scroll.add_child(v)
 	if GameState.starter_mission_open():
 		var smc := StarterMissionCard.new()
-		smc.set_meta("tour", "starter")
+		Tutorial.tag(smc, "starter")
 		v.add_child(smc)
 	_club_box = VBoxContainer.new()
 	v.add_child(_club_box)
@@ -42,19 +42,20 @@ func _ready() -> void:
 	_carousel.custom_minimum_size.y = 640
 	_carousel.size_flags_vertical = SIZE_EXPAND_FILL
 	_carousel.changed.connect(_on_machine)
-	_carousel.set_meta("tour", "machines")
+	Tutorial.tag(_carousel, "machines")
 	v.add_child(_carousel)
 	v.add_child(_dots())
 
 	_play = UIKit.button("PLAY", 44, true, UIKit.GOLD)
 	_play.custom_minimum_size.y = 112
-	_play.set_meta("tour", "play")
+	Tutorial.tag(_play, "play")
 	_play.add_theme_color_override("font_color", UIKit.BG_DEEP)
 	_play.add_theme_color_override("font_disabled_color", Color(UIKit.TEXT, 0.6))
 	_play.pressed.connect(func() -> void: _carousel.activate(_carousel.index))
 	v.add_child(_play)
 	_breathe()
-	v.add_child(MilestoneCard.new())
+	if not GameState.starter_mission_open(): # the Starter Mission card is the goal until then
+		v.add_child(MilestoneCard.new())
 	v.add_child(UIKit.spacer(false, 10, true))
 	_on_machine(_carousel.index)
 	GameState.profile_changed.connect(_refresh_club)
