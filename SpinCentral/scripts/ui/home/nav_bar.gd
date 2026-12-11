@@ -33,6 +33,7 @@ func _ready() -> void:
 		b.size_flags_stretch_ratio = STRETCH_ON if i == current else 1.0
 		b.on = 1.0 if i == current else 0.0
 		b.tapped.connect(func() -> void: selected.emit(i))
+		b.set_meta("tour", "nav_" + String(tabs[i]["id"]))
 		_row.add_child(b)
 		_buttons.append(b)
 

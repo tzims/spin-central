@@ -146,6 +146,7 @@ func _build_layout() -> void:
 	var title_box := VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", 2)
 	title_box.mouse_filter = MOUSE_FILTER_STOP
+	title_box.set_meta("tour", "rules")
 	title_label = UIKit.glow(UIKit.label(_title_text(), 44, UIKit.TEXT, 900, HORIZONTAL_ALIGNMENT_CENTER), accent, 18)
 	title_box.add_child(title_label)
 	var pill := PanelContainer.new()
@@ -161,6 +162,7 @@ func _build_layout() -> void:
 	head.add_child(title_box)
 	head.add_child(UIKit.spacer())
 	var style := IconButton.new("palette", 64, accent)
+	style.set_meta("tour", "style")
 	style.pressed.connect(func() -> void: StyleShop.open(get_tree().root, machine_id, _on_style))
 	head.add_child(style)
 	v.add_child(head)
@@ -168,6 +170,7 @@ func _build_layout() -> void:
 	# One strip: today's mission and the weekly board take turns; the feature bar covers both.
 	var holder := Control.new()
 	holder.custom_minimum_size.y = 76
+	holder.set_meta("tour", "missions")
 	holder.add_child(_build_mission_strip())
 	holder.add_child(_build_board_bar())
 	feature_bar = _make_feature_bar()
@@ -180,6 +183,7 @@ func _build_layout() -> void:
 	bc.size_flags_vertical = SIZE_EXPAND_FILL
 	bc.name = "BoardBox"
 	var b := _make_board()
+	b.set_meta("tour", "board")
 	bc.add_child(b)
 	# a bought style also fills the screen behind the machine with its own scene
 	var amb := MachineThemes.Ambience.new()
@@ -200,6 +204,7 @@ func _build_layout() -> void:
 	controls.alignment = BoxContainer.ALIGNMENT_CENTER
 	controls.add_theme_constant_override("separation", 22)
 	var bet_box := VBoxContainer.new()
+	bet_box.set_meta("tour", "bet")
 	bet_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	bet_box.add_child(UIKit.label("BET", 22, UIKit.TEXT_DIM, 800, HORIZONTAL_ALIGNMENT_CENTER))
 	var bet_row := HBoxContainer.new()
@@ -217,11 +222,13 @@ func _build_layout() -> void:
 	controls.add_child(bet_box)
 
 	spin_btn = SpinButton.new(214)
+	spin_btn.set_meta("tour", "spin")
 	spin_btn.theme_id = GameState.equipped(machine_id)
 	spin_btn.pressed.connect(_on_spin_pressed)
 	controls.add_child(spin_btn)
 
 	var auto_box := VBoxContainer.new()
+	auto_box.set_meta("tour", "auto")
 	auto_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	auto_box.add_child(UIKit.label("AUTO", 22, UIKit.TEXT_DIM, 800, HORIZONTAL_ALIGNMENT_CENTER))
 	auto_btn = UIKit.button("%d×" % AUTO_SPINS, 28, false, accent)

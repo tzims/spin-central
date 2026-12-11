@@ -17,8 +17,8 @@ extends RefCounted
 ##   one of the next tier holding all three prizes plus half again; three Gold Vaults fuse into a
 ##   Crown Vault, which also wins a jackpot. Filling all 15 spaces wins the Grand. When the
 ##   respins run out every Vault pays.
-## - MAGMA WHEEL (3+ Lava Wilds anywhere): lava pours down the reels and the wheel spins. Each
-##   slice's size is its exact chance. Prizes: coins, the Mini / Minor / Major jackpot,
+## - MAGMA WHEEL (3+ Lava Wilds anywhere): lava pours down the reels and the wheel spins. Slices
+##   are all the same size; each one's weight sets how often it comes up. Prizes: coins, the Mini / Minor / Major jackpot,
 ##   Vault Lock, or Gold Vaults (Vault Lock where every Vault is Gold). A wheel Vault Lock keeps
 ##   the Vaults on screen and drops in new ones until there are 6.
 
@@ -76,8 +76,8 @@ const JACKPOT_WEIGHTS := [70, 25, 5] ## which jackpot a Crown Vault wins
 const GRAND_X := 1000
 const MAX_WIN_X := 5000 ## a single spin pays at most this many times the bet
 
-## Magma Wheel: slices in order round the wheel. Each slice's weight (out of 1,000) is both its
-## chance and its share of the wheel. kind: coins (x bet), jackpot (index), lock, gold.
+## Magma Wheel: slices in order round the wheel. Each slice's weight (out of 1,000) is its
+## chance; on screen every slice is the same size. kind: coins (x bet), jackpot (index), lock, gold.
 const WHEEL_TRIGGER := 3
 const WHEEL := [
 	["coins", 6, 75], ["lock", 0, 95], ["coins", 8, 70], ["jackpot", 0, 45],

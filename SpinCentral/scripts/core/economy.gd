@@ -59,6 +59,11 @@ const PRODUCTS := [
 	{"id": "sc.starter", "coins": 0, "name": "Starter pack", "ref_price": "£1.99", "starter": true},
 ]
 const STARTER_BETS := 30
+## The Starter Mission: a new player's first goal, reach level 5 (clubs open, Magma Vaults is
+## already open, bets up to 1,000). Collected once; the card then goes away.
+const STARTER_MISSION_LEVEL := 5
+const STARTER_MISSION_COINS := 100000
+const STARTER_MISSION_TOKENS := 10 ## free spins on Magma Vaults
 const STARTER_TOKENS := 10
 
 ## Three missions a day: one from each tier. "bets" is the reward in bet units (see mission_reward).
@@ -743,6 +748,7 @@ static func new_profile(uid: String, now: int) -> Dictionary:
 		"cosmetics": {"owned": ["teal"], "equipped": {}},
 		"daily": {"streak": 0, "last_day": -1, "grace": -1},
 		"welcome_done": false,
+		"starter_mission": false,
 		"missions": {"day": -1, "list": []},
 		"achievements": [],
 		"last_topup": 0,
@@ -845,6 +851,7 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 		p["daily"] = {"streak": maxi(0, int(dl.get("streak", 0))), "last_day": int(dl.get("last_day", -1)), "grace": int(dl.get("grace", -1))}
 	# players from before the welcome bonus never get it
 	p["welcome_done"] = bool(d.get("welcome_done", true))
+	p["starter_mission"] = bool(d.get("starter_mission", false))
 	var ms: Variant = d.get("missions")
 	if typeof(ms) == TYPE_DICTIONARY:
 		p["missions"] = {"day": int(ms.get("day", -1)), "list": _sanitize_mission_list(ms.get("list"))}
@@ -1445,6 +1452,21 @@ static func claim_topup(p: Dictionary, now: int) -> Dictionary:
 	return res
 
 
+## Collects the Starter Mission reward once the player reaches STARTER_MISSION_LEVEL.
+static func claim_starter_mission(p: Dictionary) -> Dictionary:
+	if bool(p["starter_mission"]):
+		return _error("already_claimed")
+	if int(p["level"]) < STARTER_MISSION_LEVEL:
+		return _error("not_ready")
+	p["starter_mission"] = true
+	p["coins"] = int(p["coins"]) + STARTER_MISSION_COINS
+	p["tokens"][MagmaMath.MACHINE_ID] = tokens(p, MagmaMath.MACHINE_ID) + STARTER_MISSION_TOKENS
+	var res := _result()
+	res["reward"] = STARTER_MISSION_COINS
+	res["tokens"] = STARTER_MISSION_TOKENS
+	return res
+
+
 # ---------------------------------------------------------------- ads and purchases
 # These are never called from a player request directly. Online, the server calls them only
 # after Google (ad reward callback) or Apple (signed transaction) has confirmed the event.
@@ -1702,6 +1724,8 @@ static func handle(action: String, p: Dictionary, args: Dictionary, uid: String,
 			return claim_weekly(p, String(args.get("id", "")))
 		"claim_topup":
 			return claim_topup(p, now)
+		"claim_starter_mission":
+			return claim_starter_mission(p)
 		"join_board":
 			return join_board(p, String(args.get("machine", "")))
 		"buy_cosmetic":

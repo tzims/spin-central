@@ -240,5 +240,15 @@ func _init() -> void:
 	var fsr := Economy.buy_cosmetic(fsp, feat, T0)
 	check(fsr["ok"] and fsr["price"] == Economy.FEATURED_BETS * Economy.bet_unit(1), "featured style bought")
 
+	# Starter Mission: level 5, once, coins plus Magma free spins.
+	var smp := Economy.new_profile(UID, T0)
+	check(Economy.claim_starter_mission(smp)["error"] == "not_ready", "starter mission waits for level 5")
+	smp["level"] = Economy.STARTER_MISSION_LEVEL
+	var c0 := int(smp["coins"])
+	var smr := Economy.claim_starter_mission(smp)
+	check(smr["ok"] and int(smp["coins"]) == c0 + Economy.STARTER_MISSION_COINS and Economy.tokens(smp, MagmaMath.MACHINE_ID) == Economy.STARTER_MISSION_TOKENS, "starter mission pays")
+	check(Economy.claim_starter_mission(smp)["error"] == "already_claimed", "starter mission pays once")
+	check(Economy.sanitize_profile({"level": 9}, UID, T0)["starter_mission"] == false, "old profiles keep the mission")
+
 	print("Economy tests: %d passed, %d failed" % [_passes, _fails])
 	quit(1 if _fails > 0 else 0)

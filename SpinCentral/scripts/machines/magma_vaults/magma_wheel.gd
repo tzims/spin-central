@@ -1,7 +1,7 @@
 class_name MagmaWheel
 extends Control
 ## The Magma Wheel, shown when 3+ Lava Wilds land. The prize is already settled by the server;
-## this spins the wheel to it. Each slice's size is its exact chance (MagmaMath.WHEEL).
+## this spins the wheel to it. Slices are all the same size; their odds (MagmaMath.WHEEL) differ.
 ## Usage: var w := MagmaWheel.new(); host.add_child(w); await w.run(segment, bet, auto)
 
 const SPIN_TIME := 3.5 ## tap while it spins to land it straight away
@@ -33,14 +33,10 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	z_index = 50
 	_rng.randomize()
-	var acc := 0.0
-	var total := 0.0
-	for seg in MagmaMath.WHEEL:
-		total += float(seg[2])
-	for seg in MagmaMath.WHEEL:
-		_fracs.append(acc / total)
-		acc += float(seg[2])
-	_fracs.append(1.0)
+	# every slice is drawn the same size; the server's weights decide how often each comes up
+	var n := MagmaMath.WHEEL.size()
+	for k in n + 1:
+		_fracs.append(float(k) / n)
 	for k in 40:
 		_embers.append(Vector3(_rng.randf(), _rng.randf(), _rng.randf_range(0.4, 1.0)))
 
@@ -263,7 +259,7 @@ func _draw() -> void:
 		var p := Vector2(e.x * size.x + sin(_t + e.x * 9.0) * 14.0, size.y * (1.0 - u))
 		UIKit.disc(self, p, 3.0 * e.z * (1.0 - u * 0.5), Color(MagmaArt.LAVA_HOT, 0.6 * a * (1.0 - u)))
 	MagmaArt.outlined(self, "MAGMA WHEEL", c + Vector2(0, -R - 120.0 * _zoom), int(66 * _zoom), Color(Color("fff3b0"), a), Color(Color("3a0802"), a), Color(Color("ff6a12"), a), 12)
-	draw_string(UIKit.font(700), c + Vector2(-200, -R - 64.0 * _zoom), "Bigger slice, bigger chance", HORIZONTAL_ALIGNMENT_CENTER, 400, 20, Color(UIKit.TEXT_DIM, a))
+	draw_string(UIKit.font(700), c + Vector2(-200, -R - 64.0 * _zoom), "Big prizes come up less often", HORIZONTAL_ALIGNMENT_CENTER, 400, 20, Color(UIKit.TEXT_DIM, a))
 	# rim
 	UIKit.disc(self, c + Vector2(0, 10), R + 42.0, Color(0, 0, 0, 0.5 * a))
 	UIKit.disc(self, c, R + 40.0, Color(Color("2a1610"), a))
@@ -314,7 +310,7 @@ func _draw() -> void:
 		draw_set_transform(c, mid, Vector2.ONE)
 		var font := UIKit.display_font()
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var room := R * (0.56 if kind == "jackpot" and int(seg[1]) == 2 else 0.62)
+		var room := R * 0.62
 		if tw > room:
 			fs = int(fs * room / tw)
 			tw = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -322,9 +318,6 @@ func _draw() -> void:
 		var base := Vector2(x, (font.get_ascent(fs) - font.get_descent(fs)) / 2.0)
 		draw_string_outline(font, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.6 * a))
 		draw_string(font, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(tcol, a))
-		if kind == "jackpot" and int(seg[1]) == 2:
-			draw_set_transform(c + Vector2(cos(mid), sin(mid)) * R * 0.33, mid + PI / 2.0, Vector2.ONE)
-			MagmaArt._crown(self, Vector2.ZERO, 16.0 * _zoom, a, _t)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# bulbs round the rim, chasing faster as the wheel spins faster
 	var chase := int(_t * (6.0 + _speed * 3.0))

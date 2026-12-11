@@ -27,6 +27,8 @@ func show_section(which: String) -> void:
 
 ## Called by the home screen whenever this page comes into view.
 func on_shown() -> void:
+	if Tutorial.active:
+		return # no pop-ups while the tour shows this page
 	var root := get_tree().get_first_node_in_group("ui_root")
 	NamePrompt.ensure(root, func() -> void:
 		if section == "club" and not GameState.in_club() and not SocialTab._prompted:

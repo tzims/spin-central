@@ -69,7 +69,8 @@ func on_shown() -> void:
 	if _banner:
 		_banner.refresh(_banner_data())
 		_update_collection()
-	_reveal_next()
+	if not Tutorial.active:
+		_reveal_next()
 
 
 func _show_tab(i: int) -> void:

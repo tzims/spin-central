@@ -166,14 +166,14 @@ func _enter_home() -> void:
 	_top_bar.visible = true
 	_top_bar.modulate.a = 0.0
 	create_tween().tween_property(_top_bar, "modulate:a", 1.0, 0.35)
+	show_lobby(true)
 	if _first_launch():
-		# a brand-new player goes straight to Volt Grid with a shower of starting coins; the name
-		# is asked for at the first leaderboard visit and the phone at the first friend invite
+		# a brand-new player gets a shower of starting coins and the tour, which ends with their
+		# first spin on Volt Grid; the name is asked for at the first leaderboard visit and the
+		# phone at the first friend invite
 		GameState.set_setting("welcomed", true)
-		open_machine(VoltMath.MACHINE_ID, true)
 		_welcome_shower()
-	else:
-		show_lobby(true)
+		Tutorial.start(self)
 	_run_debug_args()
 
 
@@ -195,7 +195,6 @@ func _welcome_shower() -> void:
 	for k in 6:
 		_burst.emit(Vector2(size.x * (0.15 + 0.14 * k), -20.0), 28, [UIKit.GOLD, Color("fff1b0")], 500.0, 0.0)
 		await get_tree().create_timer(0.12).timeout
-	show_toast("Welcome! Here are %s coins to start. Tap SPIN!" % UIKit.fmt(Economy.STARTING_COINS))
 
 
 func _show_age_gate() -> void:
@@ -289,6 +288,7 @@ func _build_top_bar() -> Control:
 	plus.pressed.connect(show_shop)
 	ch.add_child(plus)
 	coins.add_child(ch)
+	coins.set_meta("tour", "coins")
 	bar.add_child(coins)
 
 	bar.add_child(UIKit.spacer())
@@ -319,10 +319,12 @@ func _build_top_bar() -> Control:
 	xv.add_child(_xp_text)
 	lv.add_child(xv)
 	lvl.add_child(lv)
+	lvl.set_meta("tour", "level")
 	bar.add_child(lvl)
 
 	var menu := IconButton.new("menu", 64)
 	menu.pressed.connect(_show_settings)
+	menu.set_meta("tour", "menu")
 	bar.add_child(menu)
 	return bar
 
@@ -438,6 +440,8 @@ func _on_level_up(level: int) -> void:
 	b.tween_property(_level_label, "scale", Vector2(1.35, 1.35), 0.12)
 	b.tween_property(_level_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	LevelUpFx.show_level(self, level, level_unlocks(level))
+	if level >= Economy.STARTER_MISSION_LEVEL and GameState.starter_mission_open():
+		show_toast("Starter Mission complete! Collect your reward in the lobby.")
 	# a machine opening at this level gets its PLAY card straight away
 	if _current is HomeScreen:
 		for id in ["play", "library", "customise"]:
@@ -651,6 +655,13 @@ func _show_settings() -> void:
 		m.close()
 		_show_achievements())
 	m.content.add_child(ach)
+	var tour := UIKit.button("Replay the tour", 24, false, UIKit.CYAN)
+	tour.pressed.connect(func() -> void:
+		m.close()
+		if not (_current is HomeScreen):
+			show_lobby(false)
+		Tutorial.start(self))
+	m.content.add_child(tour)
 	if OS.is_debug_build():
 		var lab := UIKit.button("Sound Lab (test builds)", 24, false, UIKit.CYAN)
 		lab.pressed.connect(func() -> void:
@@ -854,6 +865,8 @@ func _run_debug_args() -> void:
 	if args.has("open"):
 		open_machine(args["open"], false)
 		await get_tree().process_frame
+	if args.has("tour_from"): # --tour_from=11 starts the tour at that step (on whatever screen is open)
+		Tutorial.start(self, int(args["tour_from"]))
 	if args.has("magma") and _current is MagmaScreen: # --magma=lock|fuse|wheel|wheel_lock|gold|jackpot|tease|big|lines: the first spin shows it
 		(_current as MagmaScreen).debug_seed = _find_magma_seed(args["magma"], (_current as MagmaScreen).current_bet())
 		(_current as MagmaScreen).debug_auto_wheel = true
@@ -889,6 +902,9 @@ func _run_debug_args() -> void:
 			events.append([float(tp[0]), "type", tp[1]])
 	if args.has("leaderboard_at"):
 		events.append([float(args["leaderboard_at"]), "leaderboard", ""])
+	if args.has("tour_tap"): # --tour_tap=3.0;4.0 clicks the middle of whatever the tour has lit up
+		for tt in args["tour_tap"].split(";"):
+			events.append([float(tt), "tour_tap", ""])
 	for k in ["style", "levels", "name", "claim_week", "join_board"]:
 		if args.has(k + "_at"):
 			events.append([float(args[k + "_at"]), k, ""])
@@ -950,6 +966,16 @@ func _run_debug_args() -> void:
 				SocialView.open_redeem(self)
 			"phone":
 				SocialView.open_phone(self, Callable(), "", true)
+			"tour_tap":
+				for tn in find_children("*", "Tutorial", true, false):
+					var at: Vector2 = (tn as Tutorial).hole_center()
+					for down in [true, false]:
+						var me := InputEventMouseButton.new()
+						me.button_index = MOUSE_BUTTON_LEFT
+						me.pressed = down
+						me.position = at
+						me.global_position = at
+						get_viewport().push_input(me, true)
 			"press":
 				for btn in find_children("*", "Button", true, false):
 					if (btn as Button).is_visible_in_tree() and (btn as Button).text == String(e[2]).replace("_", " ") and not (btn as Button).disabled:

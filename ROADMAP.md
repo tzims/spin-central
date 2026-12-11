@@ -2,7 +2,17 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: reviewer fixes, economy scaled to your bet (£0 spent)
+## Latest: guided tour, Starter Mission, fairer-looking wheel (£0 spent)
+
+| Change | Status |
+|---|---|
+| **Guided tour on first launch:** 18 short steps that light up each part of the game (coins, level, Starter Mission, machines, every home page, menu), then Volt Grid (board, bet, autospin, How to Play, styles, missions) and ends on the first spin. Skip any time; replay from the menu | Done |
+| **Starter Mission:** spin and reach level 5. Card on Play and Rewards with an XP bar; at level 5 collect 100,000 coins + 10 Magma Vaults free spins (clubs open then too). Gone once collected | Done in game and server |
+| **Magma wheel:** every slice the same size; the odds stay the same (big prizes still come up less often). How to Play lists each prize's chance | Done |
+
+Tests: 248 economy, 28 Volt Grid, 41 social, 35 server.
+
+## Earlier: reviewer fixes, economy scaled to your bet (£0 spent)
 
 Three reviewers (a veteran slots player, a casino product manager, a Godot engineer) went through the game. Everything they suggested is in.
 

@@ -127,23 +127,29 @@ static func _page_wild(page: Control, bet: int) -> void:
 
 static func _page_wheel(page: Control, bet: int) -> void:
 	_heading(page, "The Magma Wheel", MagmaArt.LAVA_HOT)
-	_text(page, "Tap the wheel to spin it. Each slice's size is its real chance: the bigger the slice, the more often it comes up.")
+	_text(page, "Tap the wheel to spin it. Every slice is the same size, but some come up far more often than others:")
 	var odds := {}
 	var total := 0
 	for seg in MagmaMath.WHEEL:
 		var key := "%s:%d" % [seg[0], int(seg[1])]
 		odds[key] = int(odds.get(key, 0)) + int(seg[2])
 		total += int(seg[2])
+	var jp: Array = MagmaMath.JACKPOTS
 	var rows := [
 		["gold:0", "GOLD VAULTS", "Vault Lock where every Vault is Gold", Color("e6a817")],
-		["jackpot:2", "MAJOR JACKPOT", "%s coins" % UIKit.fmt(100 * bet), Color("8236c9")],
-		["jackpot:1", "MINOR JACKPOT", "%s coins" % UIKit.fmt(25 * bet), Color("2a63c9")],
-		["jackpot:0", "MINI JACKPOT", "%s coins" % UIKit.fmt(10 * bet), Color("17977a")],
+		["jackpot:2", "%s JACKPOT" % jp[2][0], "%s coins" % UIKit.fmt(int(jp[2][1]) * bet), Color("8236c9")],
+		["jackpot:1", "%s JACKPOT" % jp[1][0], "%s coins" % UIKit.fmt(int(jp[1][1]) * bet), Color("2a63c9")],
+		["jackpot:0", "%s JACKPOT" % jp[0][0], "%s coins" % UIKit.fmt(int(jp[0][1]) * bet), Color("17977a")],
 		["lock:0", "VAULT LOCK", "Vaults drop in until there are 6, then respins", Color("e8540f")],
-		["coins:10", "%s COINS" % UIKit.fmt(10 * bet), "10x your bet", Color("4a1a10")],
-		["coins:6", "%s COINS" % UIKit.fmt(6 * bet), "6x your bet", Color("4a1a10")],
-		["coins:4", "%s COINS" % UIKit.fmt(4 * bet), "4x your bet", Color("4a1a10")],
 	]
+	var coin_x := []
+	for seg in MagmaMath.WHEEL:
+		if seg[0] == "coins" and not coin_x.has(int(seg[1])):
+			coin_x.append(int(seg[1]))
+	coin_x.sort()
+	coin_x.reverse()
+	for x in coin_x:
+		rows.append(["coins:%d" % x, "%s COINS" % UIKit.fmt(x * bet), "%dx your bet" % x, Color("4a1a10")])
 	for r in rows:
 		var p := PanelContainer.new()
 		p.add_theme_stylebox_override("panel", UIKit.box(Color(r[3], 0.25), 16, Color(r[3], 0.9), 2, Color.TRANSPARENT, 0, 10.0))

@@ -158,6 +158,15 @@ func claim_topup() -> Dictionary:
 	return await _call("claim_topup", {}, true)
 
 
+func claim_starter_mission() -> Dictionary:
+	return await _call("claim_starter_mission", {}, true)
+
+
+## True until the Starter Mission reward has been collected.
+func starter_mission_open() -> bool:
+	return not bool(profile.get("starter_mission", true))
+
+
 func claim_weekly(id: String) -> Dictionary:
 	return await _call("claim_weekly", {"id": id}, true)
 

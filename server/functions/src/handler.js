@@ -14,7 +14,7 @@ const { processClubs, afterSpin, forgetPlayer, CLUB_ACTIONS } = require('./clubs
 
 const MIN_SPIN_GAP_MS = 300; // stops scripted spamming; real spins take over a second
 const LEADERBOARD_SIZE = 50;
-const ACTIONS = new Set(['profile', 'spin', 'claim_daily', 'claim_mission', 'claim_topup', 'purchase', 'leaderboard', 'delete_account',
+const ACTIONS = new Set(['profile', 'spin', 'claim_daily', 'claim_mission', 'claim_topup', 'claim_starter_mission', 'purchase', 'leaderboard', 'delete_account',
   'join_board', 'claim_week', 'set_name', 'buy_cosmetic', 'equip_cosmetic', 'claim_weekly', 'set_banner', 'claim_mastery',
   ...SOCIAL_ACTIONS, ...CLUB_ACTIONS]);
 const boardPath = (week, mid) => `boards/${week}_${mid}/scores`;

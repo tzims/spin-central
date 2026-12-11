@@ -22,6 +22,10 @@ func _ready() -> void:
 	v.size_flags_vertical = SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 18)
 	scroll.add_child(v)
+	if GameState.starter_mission_open():
+		var smc := StarterMissionCard.new()
+		smc.set_meta("tour", "starter")
+		v.add_child(smc)
 	_club_box = VBoxContainer.new()
 	v.add_child(_club_box)
 	_club_strip()
@@ -38,11 +42,13 @@ func _ready() -> void:
 	_carousel.custom_minimum_size.y = 640
 	_carousel.size_flags_vertical = SIZE_EXPAND_FILL
 	_carousel.changed.connect(_on_machine)
+	_carousel.set_meta("tour", "machines")
 	v.add_child(_carousel)
 	v.add_child(_dots())
 
 	_play = UIKit.button("PLAY", 44, true, UIKit.GOLD)
 	_play.custom_minimum_size.y = 112
+	_play.set_meta("tour", "play")
 	_play.add_theme_color_override("font_color", UIKit.BG_DEEP)
 	_play.add_theme_color_override("font_disabled_color", Color(UIKit.TEXT, 0.6))
 	_play.pressed.connect(func() -> void: _carousel.activate(_carousel.index))
@@ -155,6 +161,8 @@ func _club_strip() -> void:
 		v.add_child(UIKit.label("Team up and win the weekly Club Spinoff", 19, UIKit.TEXT_DIM, 700))
 		h.add_child(v)
 		h.add_child(UIKit.label("›", 44, UIKit.TEXT_DIM, 900))
+	elif GameState.starter_mission_open():
+		return # the Starter Mission card already says clubs open at level 5
 	else:
 		var icon := _icon("shield", UIKit.TEXT_DIM, true)
 		h.add_child(icon)

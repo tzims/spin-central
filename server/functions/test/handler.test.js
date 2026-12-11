@@ -201,3 +201,17 @@ test('rivals: fewer as players grow, scores climb through the week to their fina
   assert.equal(economy.rivalPoints(r, week, economy.weekStartsAt(week + 1)), r.final);
   assert.ok(r.final <= 26000 * 1.15 && r.final >= 26000 * 0.85); // a dedicated player can beat the best rival
 });
+
+test('starter mission: level 5, paid once', async () => {
+  const store = memoryStore();
+  const call = (action, args, nowMs) => processAction({ store, uid: 'u9', action, args, nowMs, randInt: rand });
+  await call('profile', {}, T);
+  assert.equal((await call('claim_starter_mission', {}, T + 1000)).body.error, 'not_ready');
+  const doc = store.docs.get('players/u9');
+  doc.level = economy.STARTER_MISSION_LEVEL;
+  const r = await call('claim_starter_mission', {}, T + 2000);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.profile.coins, economy.STARTING_COINS + economy.STARTER_MISSION_COINS);
+  assert.equal(r.body.profile.tokens.magma_vaults, economy.STARTER_MISSION_TOKENS);
+  assert.equal((await call('claim_starter_mission', {}, T + 3000)).body.error, 'already_claimed');
+});

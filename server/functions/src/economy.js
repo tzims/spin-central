@@ -33,6 +33,10 @@ const PRODUCTS = [
 ];
 const STARTER_BETS = 30;
 const STARTER_TOKENS = 10;
+// The Starter Mission: reach level 5, collected once.
+const STARTER_MISSION_LEVEL = 5;
+const STARTER_MISSION_COINS = 100000;
+const STARTER_MISSION_TOKENS = 10; // free spins on Magma Vaults
 const product = (id) => PRODUCTS.find((x) => x.id === id) || null;
 
 // bets: the reward in bet units. machine: only progresses there, and only rolled once it's open.
@@ -489,6 +493,7 @@ function newProfile(uid, now) {
     cosmetics: { owned: ['teal'], equipped: {} },
     daily: { streak: 0, last_day: -1, grace: -1 },
     welcome_done: false,
+    starter_mission: false,
     missions: { day: -1, list: [] },
     achievements: [],
     last_topup: 0,
@@ -573,6 +578,7 @@ function sanitizeProfile(d, uid, now) {
   if (isObj(d.daily)) p.daily = { streak: Math.max(0, toInt(d.daily.streak ?? 0)), last_day: toInt(d.daily.last_day ?? -1), grace: toInt(d.daily.grace ?? -1) };
   // players from before the welcome bonus never get it
   p.welcome_done = Boolean(d.welcome_done ?? true);
+  p.starter_mission = Boolean(d.starter_mission ?? false);
   if (isObj(d.missions)) p.missions = { day: toInt(d.missions.day ?? -1), list: sanitizeMissionList(d.missions.list) };
   if (isObj(d.weekly_missions)) p.weekly_missions = { week: toInt(d.weekly_missions.week ?? -1), list: sanitizeMissionList(d.weekly_missions.list) };
   if (Array.isArray(d.achievements)) {
@@ -1040,6 +1046,18 @@ function claimTopup(p, now) {
   return res;
 }
 
+function claimStarterMission(p) {
+  if (p.starter_mission) return error('already_claimed');
+  if (p.level < STARTER_MISSION_LEVEL) return error('not_ready');
+  p.starter_mission = true;
+  p.coins += STARTER_MISSION_COINS;
+  p.tokens[magma.MACHINE_ID] = tokens(p, magma.MACHINE_ID) + STARTER_MISSION_TOKENS;
+  const res = result();
+  res.reward = STARTER_MISSION_COINS;
+  res.tokens = STARTER_MISSION_TOKENS;
+  return res;
+}
+
 // ---------------------------------------------------------------- ads and purchases
 // Only called after Google (ad reward callback) or Apple (signed transaction) confirmed the event.
 
@@ -1251,6 +1269,8 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
       return claimWeekly(p, String(args.id ?? ''));
     case 'claim_topup':
       return claimTopup(p, now);
+    case 'claim_starter_mission':
+      return claimStarterMission(p);
     case 'join_board':
       return joinBoard(p, String(args.machine ?? ''));
     case 'buy_cosmetic':
@@ -1272,6 +1292,7 @@ module.exports = {
   REFERRAL_BONUS, REFERRAL_CAP, REFERRAL_WINDOW_DAYS, REF_CODE_LEN, REF_CODE_CHARS, isRefCode,
   STARTING_COINS, DAY_SEC, DAILY_BETS, stableHash, dayOf, weekOf, xpNeeded, unlockedBetIndex, guestName,
   rollMissions, newProfile, sanitizeProfile, refresh, dailyStatus, claimDaily, claimMission, claimTopup,
+  claimStarterMission, STARTER_MISSION_LEVEL, STARTER_MISSION_COINS, STARTER_MISSION_TOKENS,
   topupSecondsLeft, spin, handle, AD_BETS, AD_DAILY_CAP, PRODUCTS, product, adsLeft, grantAdReward, grantPurchase,
   ACHIEVEMENTS, BANNERS, FRAMES, TITLES, CLUB_RANKS, CLUB_MAX, CLUB_CREATE_COST, CLUB_CREATE_LEVEL, CLUB_LEVEL, CLUB_REJOIN_SEC, CLUB_XP_WIN, CLUB_XP_TAKE_PART,
   SPINOFF_DAILY_CAP, GIFT_BETS, GIFT_SEND_CAP, GIFT_OPEN_CAP, FRIENDS_MAX, BLOCKED_WORDS, isClubId, newClubInfo, clubRank,

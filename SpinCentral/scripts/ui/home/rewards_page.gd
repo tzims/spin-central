@@ -39,6 +39,8 @@ func _badges() -> void:
 ## How many things are waiting to be collected on each tab.
 static func counts() -> Dictionary:
 	var today := 1 if GameState.daily_status()["available"] else 0
+	if GameState.starter_mission_open() and GameState.level >= Economy.STARTER_MISSION_LEVEL:
+		today += 1
 	for m in GameState.missions():
 		if not m["claimed"] and int(m["progress"]) >= int(Economy.mission_template(m["id"])["target"]):
 			today += 1
@@ -57,6 +59,8 @@ func _show(i: int) -> void:
 	_timers.clear()
 	match i:
 		0:
+			if GameState.starter_mission_open():
+				body.add_child(StarterMissionCard.new())
 			body.add_child(_daily_card())
 			body.add_child(_missions_card(false))
 			body.add_child(SocialView.lobby_card(self))
