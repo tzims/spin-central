@@ -163,8 +163,10 @@ func _short_req(kind: String, item: Dictionary) -> String:
 		return "%s club rank" % ClubRules.rank_name(int(item["club_rank"]))
 	if item.has("mastery"):
 		return "Mastery %d · %s" % [int(item["mastery"][1]), LeaderboardView.machine_name(String(item["mastery"][0]))]
+	if kind == "style" and item.get("featured", false) and Economy.featured_style(GameState.now()) == item["id"] and not GameState.owns(String(item["id"])):
+		return "This week · %s" % UIKit.fmt_short(Economy.style_price(GameState.level, item))
 	if kind == "style" and GameState.level >= int(item["level"]):
-		return "%s coins" % UIKit.fmt_short(int(item["price"]))
+		return "%s coins" % UIKit.fmt_short(Economy.style_price(GameState.level, item))
 	return "Level %d" % int(item.get("level", 1))
 
 
@@ -193,7 +195,7 @@ static func look_art(kind: String, id: String, px: float) -> Control:
 		else:
 			var col := Looks.rarity_color("title", id)
 			var r := Rect2(Vector2(8, mid.y - px * 0.2), Vector2(c.size.x - 16, px * 0.4))
-			c.draw_style_box(UIKit.box(Color(col, 0.16), 999, Color(col, 0.8), 2), r)
+			UIKit.draw_box(c, r, Color(col, 0.16), 999, Color(col, 0.8), 2)
 			var nm := String(Economy.find_look(Economy.TITLES, id).get("name", "")).to_upper()
 			UIKit.draw_text_centered(c, nm, r.get_center(), int(minf(px * 0.17, r.size.x / maxf(5.0, nm.length()) * 1.55)), col.lightened(0.35)))
 	return c
@@ -226,7 +228,10 @@ func _open_look(kind: String, item: Dictionary) -> void:
 		eq.custom_minimum_size.y = 80
 		eq.pressed.connect(func() -> void:
 			eq.disabled = true
-			if await equip(kind, id):
+			var ok: bool = await equip(kind, id)
+			if not is_instance_valid(self) or not is_instance_valid(eq):
+				return
+			if ok:
 				Sfx.play("reward")
 				burst(_banner)
 				m.close()
@@ -339,8 +344,10 @@ func _reveal_next() -> void:
 	eq.pressed.connect(func() -> void:
 		eq.disabled = true
 		await equip(kind, id)
-		m.close()
-		finish.call())
+		if is_instance_valid(m):
+			m.close()
+		if is_instance_valid(self):
+			finish.call())
 	# the entrance: art pops up from nothing with an overshoot, the light bursts, a fanfare plays
 	art.pivot_offset = art.custom_minimum_size / 2.0
 	art.scale = Vector2(0.1, 0.1)
@@ -349,9 +356,13 @@ func _reveal_next() -> void:
 	pop.tween_property(art, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.15)
 	pop.tween_property(art, "rotation", 0.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(0.15)
 	Sfx.play("levelup" if Looks.rarity(kind, id) >= 2 else "reward")
-	get_tree().create_timer(0.35).timeout.connect(func() -> void:
-		if is_instance_valid(stage):
-			get_tree().call_group("ui_root", "burst_at", stage.get_global_rect().get_center()))
+	# tied to the stage's own tween, so it never fires after the pop-up has gone
+	stage.create_tween().tween_callback(_burst_stage.bind(stage)).set_delay(0.35)
+
+
+func _burst_stage(stage: Control) -> void:
+	if is_instance_valid(stage) and stage.is_inside_tree():
+		stage.get_tree().call_group("ui_root", "burst_at", stage.get_global_rect().get_center())
 
 
 # ---------------------------------------------------------------- badges
@@ -463,7 +474,12 @@ func _styles() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
+	var week := Economy.featured_style(GameState.now())
+	grid.add_child(_style_tile(Economy.cosmetic(week)))
 	for c in Economy.COSMETICS:
+		# featured styles show only in their week, or once owned
+		if c.get("featured", false) and (c["id"] == week or not GameState.owns(String(c["id"]))):
+			continue
 		grid.add_child(_style_tile(c))
 	body.add_child(grid)
 
@@ -517,7 +533,7 @@ func _open_style(item: Dictionary) -> void:
 	elif owned:
 		b = UIKit.button("USE ON %s" % mname.to_upper(), 24, true, UIKit.CYAN)
 	elif Looks.can_buy(item):
-		var price := int(item["price"])
+		var price := Economy.style_price(GameState.level, item)
 		b = UIKit.button("GET FREE" if price == 0 else "BUY  ·  %s" % UIKit.fmt(price), 24, true, UIKit.GOLD)
 		b.disabled = not GameState.can_afford(price)
 		if b.disabled:

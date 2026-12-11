@@ -74,7 +74,7 @@ func _world() -> void:
 	check(s.handle("gift_send", {"uid": "bot30"}, p, now)["error"] == "not_friends", "only friends or club mates")
 	var before := int(p["coins"])
 	var o := s.handle("gift_open", {}, p, now)
-	check(o["ok"] and int(p["coins"]) == before + int(o["opened"]) * Economy.GIFT_AMOUNT, "opening gifts pays coins")
+	check(o["ok"] and int(p["coins"]) == before + int(o["opened"]) * Economy.gift_amount(int(p["level"])), "opening gifts pays coins")
 
 	# clubs: browse, create, chat, roles
 	var b := s.handle("clubs_browse", {"q": ""}, p, now)
@@ -104,7 +104,20 @@ func _world() -> void:
 	check(typeof(info["last_result"]) == TYPE_DICTIONARY, "last week settled")
 	var won: bool = info["last_result"]["won"]
 	var claim := s.handle("claim_spinoff", {}, p, later)
-	check(claim["ok"] and int(claim["reward"]) == int((Economy.SPINOFF_WIN if won else Economy.SPINOFF_TAKE_PART)["coins"]), "claim Spinoff share")
+	var unit := Economy.bet_unit(int(p["level"]))
+	var share := int((Economy.SPINOFF_WIN if won else Economy.SPINOFF_TAKE_PART)["bets"]) * unit + Economy.chest_bets(int(info["last_result"]["us"])) * unit
+	check(claim["ok"] and int(claim["reward"]) == share, "claim Spinoff share (with club chest)")
+	# Too few points: no share
+	var few := Economy.new_profile("few", later)
+	few["last_spinoff"] = {"week": 1, "club": "c", "points": Economy.SPINOFF_MIN_POINTS - 1, "claimed": false}
+	var fr := Economy.claim_spinoff(few, {"won": true, "us": 99999})
+	check(fr["ok"] and fr.get("too_few", false) and int(fr["reward"]) == 0 and int(few["coins"]) == Economy.STARTING_COINS, "under 150 points gets no share")
+	# Club treasury: chipping in costs the player, and filling it boosts XP
+	var tre := s.handle("club_chip_in", {}, p, later)
+	check(tre["ok"] and int(tre["amount"]) == Economy.chip_in_amount(int(p["level"])), "chip in to the club treasury")
+	s.club(cid)["treasury"] = Economy.CLUB_BOOST_GOAL - 1
+	check(s.handle("club_chip_in", {}, p, later)["ok"] and int(p["club"]["boost_until"]) > later, "full treasury starts the XP boost")
+	check(s.handle("club_chip_in", {}, p, later)["error"] == "boost_active", "no chipping in during a boost")
 	check(s.handle("claim_spinoff", {}, p, later)["error"] == "nothing_to_claim", "claim once")
 	check(int(info["club"]["xp"]) == (Economy.CLUB_XP_WIN if won else Economy.CLUB_XP_TAKE_PART), "club XP from the result")
 

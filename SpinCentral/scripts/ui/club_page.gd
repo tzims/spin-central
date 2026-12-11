@@ -414,13 +414,15 @@ func _spinoff_tab() -> void:
 	var cap := int(so.get("daily_cap", Economy.SPINOFF_DAILY_CAP))
 	v.add_child(MilestoneCard.mini_bar(today, cap, "Your points today %d / %d  ·  this week %s" % [today, cap, UIKit.fmt(int(so.get("my_points", 0)))], UIKit.PINK))
 	_content.add_child(cv[0])
+	_treasury_card(c)
 
 	var how: Array = Page.card(UIKit.CYAN)
 	var hv: VBoxContainer = how[1]
 	hv.add_child(UIKit.label("HOW SCORING WORKS", 24, UIKit.TEXT, 900))
 	hv.add_child(Page.wrap("• Every spin scores points. Bigger bets score more.\n• Up to %d points per player a day." % cap, 22, UIKit.TEXT_DIM, 600))
 	hv.add_child(UIKit.label("REWARDS FOR EVERYONE WHO PLAYED", 20, UIKit.TEXT_DIM, 900))
-	hv.add_child(Page.wrap("Win: %s coins + %s XP each, +%s club XP\nTake part: %s coins + %s XP each, +%s club XP" % [UIKit.fmt(Economy.SPINOFF_WIN["coins"]), UIKit.fmt(Economy.SPINOFF_WIN["xp"]), UIKit.fmt(Economy.CLUB_XP_WIN), UIKit.fmt(Economy.SPINOFF_TAKE_PART["coins"]), UIKit.fmt(Economy.SPINOFF_TAKE_PART["xp"]), UIKit.fmt(Economy.CLUB_XP_TAKE_PART)], 21, UIKit.TEXT, 700))
+	var unit := Economy.bet_unit(GameState.level)
+	hv.add_child(Page.wrap("Win: %s coins + %s XP · Take part: %s coins + %s XP\nEarn %d points to share the rewards. Club chests at %s, %s and %s points." % [UIKit.fmt_short(int(Economy.SPINOFF_WIN["bets"]) * unit), UIKit.fmt(Economy.SPINOFF_WIN["xp"]), UIKit.fmt_short(int(Economy.SPINOFF_TAKE_PART["bets"]) * unit), UIKit.fmt(Economy.SPINOFF_TAKE_PART["xp"]), Economy.SPINOFF_MIN_POINTS, UIKit.fmt_short(Economy.SPINOFF_CHESTS[0][0]), UIKit.fmt_short(Economy.SPINOFF_CHESTS[1][0]), UIKit.fmt_short(Economy.SPINOFF_CHESTS[2][0])], 21, UIKit.TEXT, 700))
 	_content.add_child(how[0])
 
 	_content.add_child(UIKit.label("TOP SPINNERS THIS WEEK", 22, UIKit.TEXT_DIM, 900))
@@ -460,11 +462,47 @@ func _tug(us: int, them: int, ca: Color, cb: Color) -> Control:
 	var k := 0.5 if us + them == 0 else float(us) / float(us + them)
 	c.draw.connect(func() -> void:
 		var r := Rect2(Vector2.ZERO, c.size)
-		c.draw_style_box(UIKit.box(cb, 999), r)
+		UIKit.draw_box(c, r, cb, 999)
 		if k > 0.0:
-			c.draw_style_box(UIKit.box(ca, 999), Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * k), r.size.y)))
+			UIKit.draw_box(c, Rect2(r.position, Vector2(maxf(r.size.y, r.size.x * k), r.size.y)), ca, 999)
 		UIKit.disc(c, Vector2(r.size.x * k, r.size.y / 2.0), r.size.y * 0.7, Color.WHITE))
 	return c
+
+
+## The club treasury: members chip in coins; when it fills, everyone gets bonus XP for a week.
+func _treasury_card(c: Dictionary) -> void:
+	var goal := int(c.get("boost_goal", Economy.CLUB_BOOST_GOAL))
+	var till := int(c.get("boost_until", 0))
+	var cv: Array = Page.card(UIKit.GOLD)
+	var v: VBoxContainer = cv[1]
+	var head := HBoxContainer.new()
+	head.add_child(UIKit.label("CLUB TREASURY", 24, UIKit.TEXT, 900))
+	head.add_child(UIKit.spacer())
+	head.add_child(UIKit.label("+%d%% XP FOR A WEEK" % Economy.CLUB_BOOST_XP, 19, UIKit.GOLD, 900))
+	v.add_child(head)
+	if till > GameState.now():
+		var left := till - GameState.now()
+		v.add_child(UIKit.label("XP boost on · %dd %dh left" % [left / 86400, (left % 86400) / 3600], 22, UIKit.MINT, 800))
+	else:
+		var have := int(c.get("treasury", 0))
+		v.add_child(MilestoneCard.mini_bar(have, goal, "%s / %s coins" % [UIKit.fmt_short(have), UIKit.fmt_short(goal)], UIKit.GOLD))
+		var amount := Economy.chip_in_amount(GameState.level)
+		var b := UIKit.button("CHIP IN %s" % UIKit.fmt_short(amount), 24, true, UIKit.GOLD)
+		b.add_theme_color_override("font_color", UIKit.BG_DEEP)
+		b.custom_minimum_size.y = 68
+		b.disabled = not GameState.can_afford(amount)
+		b.pressed.connect(func() -> void:
+			b.disabled = true
+			var res := await GameState.social_call("club_chip_in")
+			if res.get("ok", false):
+				Sfx.play("coins")
+				burst(b)
+				toast("Chipped in %s coins" % UIKit.fmt(int(res["amount"])))
+			else:
+				toast(ClubRules.error_text(String(res.get("error", ""))))
+			_open(0))
+		v.add_child(b)
+	_content.add_child(cv[0])
 
 
 ## Last week's rewards, if this player took part and hasn't collected them.
@@ -486,7 +524,11 @@ func _claim_card() -> void:
 			Sfx.play("bigwin")
 			GameState.haptic(60, 1.0)
 			burst(b)
-			toast(("Your club WON! +%s coins, +%s XP" if res["won"] else "Thanks for playing! +%s coins, +%s XP") % [UIKit.fmt(int(res["reward"])), UIKit.fmt(int(res["xp"]))])
+			if res.get("too_few", false):
+				toast("Score %d points in a week to share the rewards." % Economy.SPINOFF_MIN_POINTS)
+			else:
+				var chest := ("  · club chest +%s" % UIKit.fmt(int(res["chest"]))) if int(res.get("chest", 0)) > 0 else ""
+				toast(("Your club WON! +%s coins, +%s XP%s" if res["won"] else "Thanks for playing! +%s coins, +%s XP%s") % [UIKit.fmt(int(res["reward"])), UIKit.fmt(int(res["xp"])), chest])
 		else:
 			toast(ClubRules.error_text(String(res.get("error", ""))))
 		_open(0))

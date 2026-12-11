@@ -96,7 +96,7 @@ func _friends_tab() -> void:
 	add.pressed.connect(send)
 	edit.text_submitted.connect(func(_t: String) -> void: send.call())
 	var left := int(_friends.get("gifts_left", 0))
-	v.add_child(Page.wrap("Send each friend %s free coins a day · %d left · +%d XP each" % [UIKit.fmt(Economy.GIFT_AMOUNT), left, Economy.GIFT_XP], 20))
+	v.add_child(Page.wrap("Send each friend %s free coins a day · %d left · +%d XP each" % [UIKit.fmt(Economy.gift_amount(GameState.level)), left, Economy.GIFT_XP], 20))
 	_content.add_child(cv[0])
 
 	var list: Array = _friends["friends"]
@@ -202,10 +202,10 @@ func _gifts_tab() -> void:
 	var cv: Array = Page.card(UIKit.GOLD, not inbox.is_empty())
 	var v: VBoxContainer = cv[1]
 	v.add_child(Page.heading("GIFT INBOX", "%d waiting" % inbox.size(), UIKit.GOLD))
-	v.add_child(Page.wrap("%s coins each · %d more to open today" % [UIKit.fmt(int(_gifts.get("amount", Economy.GIFT_AMOUNT))), maxi(0, can_open)], 21))
+	v.add_child(Page.wrap("%s coins each · %d more to open today" % [UIKit.fmt(int(_gifts.get("amount", Economy.gift_amount(GameState.level)))), maxi(0, can_open)], 21))
 	if not inbox.is_empty():
 		var n := mini(inbox.size(), maxi(0, can_open))
-		var b := UIKit.button("OPEN %d GIFT%s · +%s" % [n, "" if n == 1 else "S", UIKit.fmt(n * Economy.GIFT_AMOUNT)], 28, true, UIKit.GOLD)
+		var b := UIKit.button("OPEN %d GIFT%s · +%s" % [n, "" if n == 1 else "S", UIKit.fmt(n * Economy.gift_amount(GameState.level))], 28, true, UIKit.GOLD)
 		b.add_theme_color_override("font_color", UIKit.BG_DEEP)
 		b.custom_minimum_size.y = 82
 		b.disabled = n <= 0
@@ -231,7 +231,7 @@ func _gifts_tab() -> void:
 		col.add_child(UIKit.label(String(g.get("name", "A friend")), 25, UIKit.TEXT, 900))
 		col.add_child(UIKit.label("sent you a gift  ·  " + Page.time_ago(int(g.get("at", 0))), 19, UIKit.TEXT_DIM, 700))
 		row.add_child(col)
-		row.add_child(UIKit.label(UIKit.fmt(Economy.GIFT_AMOUNT), 24, UIKit.GOLD, 900))
+		row.add_child(UIKit.label(UIKit.fmt(Economy.gift_amount(GameState.level)), 24, UIKit.GOLD, 900))
 		_content.add_child(row)
 
 

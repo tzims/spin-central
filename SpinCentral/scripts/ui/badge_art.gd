@@ -207,7 +207,7 @@ func _ribbon(rect: Rect2, back: Color, edge: Color) -> void:
 		var x0: float = rect.position.x if s < 0.0 else rect.end.x
 		var tail := PackedVector2Array([Vector2(x0 - s * h * 0.2, rect.position.y + h * 0.25), Vector2(x0 + s * h * 0.55, rect.position.y + h * 0.25), Vector2(x0 + s * (h * 0.55 - n), rect.position.y + h * 0.75), Vector2(x0 + s * h * 0.55, rect.end.y + h * 0.25), Vector2(x0 - s * h * 0.2, rect.end.y + h * 0.25)])
 		UIKit.poly(self, tail, back.darkened(0.35))
-	draw_style_box(UIKit.box(back, int(h * 0.2), edge, maxi(1, int(h * 0.09))), rect)
+	UIKit.draw_box(self, rect, back, int(h * 0.2), edge, maxi(1, int(h * 0.09)))
 
 
 ## Two laurel branches curving up either side.
@@ -299,7 +299,7 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 		"crown":
 			UIKit.poly(ci, PackedVector2Array([c + Vector2(-r * 0.85, r * 0.55), c + Vector2(-r * 0.85, -r * 0.45), c + Vector2(-r * 0.42, 0), c + Vector2(0, -r * 0.75), c + Vector2(r * 0.42, 0), c + Vector2(r * 0.85, -r * 0.45), c + Vector2(r * 0.85, r * 0.55)]), col)
 		"calendar":
-			ci.draw_style_box(UIKit.box(col, int(r * 0.2)), Rect2(c - Vector2(r * 0.8, r * 0.65), Vector2(r * 1.6, r * 1.45)))
+			UIKit.draw_box(ci, Rect2(c - Vector2(r * 0.8, r * 0.65), Vector2(r * 1.6, r * 1.45)), col, int(r * 0.2))
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.62, -r * 0.2), Vector2(r * 1.24, r * 0.82)), Color(0, 0, 0, 0.3 * col.a))
 			for k in [-1, 1]:
 				ci.draw_line(c + Vector2(k * r * 0.4, -r * 0.9), c + Vector2(k * r * 0.4, -r * 0.5), col, w, true)

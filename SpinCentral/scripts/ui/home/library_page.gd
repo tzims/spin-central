@@ -89,7 +89,7 @@ func _fill() -> void:
 	clear_body()
 	var open := []
 	var soon := []
-	for m in Machines.LIST:
+	for m in Machines.shown():
 		if _matches(m):
 			(open if Machines.is_open(m) else soon).append(m)
 	if open.is_empty() and soon.is_empty():

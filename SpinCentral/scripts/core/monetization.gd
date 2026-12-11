@@ -32,13 +32,30 @@ func ads_available() -> bool:
 # ---------------------------------------------------------------- coin packs
 
 ## Packs to show, with prices. Real prices come from the App Store (local currency and tax).
+## The starter pack is left out: it's only offered when the player first runs out of coins.
 func products() -> Array:
 	var out := []
 	for p in Economy.PRODUCTS:
-		var item: Dictionary = p.duplicate()
-		item["price"] = p["ref_price"] if _test_mode else _native_price(p["id"])
-		out.append(item)
+		if not p.get("starter", false):
+			out.append(_item(p))
 	return out
+
+
+## The one-time starter pack, or {} once bought.
+func starter_product() -> Dictionary:
+	if bool(GameState.profile.get("purchases", {}).get("starter", false)):
+		return {}
+	for p in Economy.PRODUCTS:
+		if p.get("starter", false):
+			return _item(p)
+	return {}
+
+
+func _item(p: Dictionary) -> Dictionary:
+	var item: Dictionary = p.duplicate()
+	item["price"] = p["ref_price"] if _test_mode else _native_price(p["id"])
+	item["coins"] = Economy.pack_coins(GameState.level, p)
+	return item
 
 
 ## Starts a purchase. Returns {"ok": true, "jws": signed transaction} or {"ok": false, "error": ...}.

@@ -72,7 +72,7 @@ func _process(_delta: float) -> void:
 	if not _pace:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
-	if (_current != null and _current.get("busy") == true) or (_burst != null and _burst.is_active()) or _coin_tween_running() or LevelUpFx.is_showing():
+	if (_current is MachineScreen and (_current as MachineScreen).busy) or (_burst != null and _burst.is_active()) or _coin_tween_running() or LevelUpFx.is_showing():
 		_last_active = now
 	Engine.max_fps = FPS_ACTIVE if now - _last_active < IDLE_AFTER else FPS_IDLE
 
@@ -105,14 +105,12 @@ func _ready() -> void:
 	add_child(_bg)
 	resized.connect(func() -> void: mat.set_shader_parameter("px_size", size))
 
-	var safe := _safe_area_margins()
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 22)
 	margin.add_theme_constant_override("margin_right", 22)
-	margin.add_theme_constant_override("margin_top", int(safe.x) + 14)
-	margin.add_theme_constant_override("margin_bottom", int(safe.y) + 6)
 	add_child(margin)
+	_margin = margin
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	margin.add_child(col)
@@ -124,9 +122,11 @@ func _ready() -> void:
 
 	_toast_layer = VBoxContainer.new()
 	_toast_layer.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
-	_toast_layer.offset_top = safe.x + 186
 	_toast_layer.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_toast_layer)
+	_apply_safe_area()
+	# rotating, split view or a resized window moves the notch and home indicator
+	get_viewport().size_changed.connect(_apply_safe_area)
 	_burst = Burst.new()
 	_burst.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_burst)
@@ -166,24 +166,36 @@ func _enter_home() -> void:
 	_top_bar.visible = true
 	_top_bar.modulate.a = 0.0
 	create_tween().tween_property(_top_bar, "modulate:a", 1.0, 0.35)
-	show_lobby(true)
+	if _first_launch():
+		# a brand-new player goes straight to Volt Grid with a shower of starting coins; the name
+		# is asked for at the first leaderboard visit and the phone at the first friend invite
+		GameState.set_setting("welcomed", true)
+		open_machine(VoltMath.MACHINE_ID, true)
+		_welcome_shower()
+	else:
+		show_lobby(true)
 	_run_debug_args()
-	_maybe_prompt_name()
 
 
-## First launch (online only): offer the phone link for friend bonuses and the offers opt-in.
-## Shown once and skippable. Test runs skip it unless --phone_prompt is given.
-func _maybe_prompt_phone() -> void:
-	if not GameState.online or GameState.settings.get("phone_prompted", false) or GameState.social()["phone_verified"]:
-		return
+func _first_launch() -> bool:
+	if GameState.settings.get("welcomed", false) or int(GameState.profile.get("stats", {}).get("spins", 0)) > 0:
+		return false
 	var args := OS.get_cmdline_user_args() if OS.is_debug_build() else PackedStringArray()
-	var test_run := false
 	for a in args:
-		test_run = test_run or a.begins_with("--profile=")
-	if test_run and not args.has("--phone_prompt"):
-		return
-	GameState.set_setting("phone_prompted", true)
-	SocialView.open_phone(self, Callable(), "Welcome! Want %s free coins?" % UIKit.fmt_short(Economy.REFERRAL_BONUS), true)
+		if a.begins_with("--profile=") and not args.has("--welcome"):
+			return false # test runs land in the lobby unless --welcome is given
+	return true
+
+
+func _welcome_shower() -> void:
+	await get_tree().create_timer(0.6).timeout
+	Sfx.play("coins")
+	Sfx.play("win", 1.1)
+	GameState.haptic(60, 0.8)
+	for k in 6:
+		_burst.emit(Vector2(size.x * (0.15 + 0.14 * k), -20.0), 28, [UIKit.GOLD, Color("fff1b0")], 500.0, 0.0)
+		await get_tree().create_timer(0.12).timeout
+	show_toast("Welcome! Here are %s coins to start. Tap SPIN!" % UIKit.fmt(Economy.STARTING_COINS))
 
 
 func _show_age_gate() -> void:
@@ -207,21 +219,9 @@ func _on_signed_in(ok: bool) -> void:
 	_on_xp(GameState.level, GameState.xp, Economy.xp_needed(GameState.level))
 	if _current is LoadingScreen:
 		(_current as LoadingScreen).signed_in = true # it moves on to the home screen when it's ready
-	elif not (_current is HomeScreen or _current is VoltGridScreen or _current is MagmaScreen):
+	elif not (_current is HomeScreen or _current is MachineScreen):
 		_enter_home()
 
-
-## First launch: choose a username for the leaderboards (can't be skipped), then the phone offer.
-## Test runs skip it unless --name_prompt is given.
-func _maybe_prompt_name() -> void:
-	var args := OS.get_cmdline_user_args() if OS.is_debug_build() else PackedStringArray()
-	var test_run := false
-	for a in args:
-		test_run = test_run or a.begins_with("--profile=")
-	if GameState.name_chosen() or (test_run and not args.has("--name_prompt")):
-		_maybe_prompt_phone()
-		return
-	NamePrompt.open(self, true, _maybe_prompt_phone)
 
 
 ## Called by scrolling screens: the background light drifts at a slower rate than the page.
@@ -246,7 +246,17 @@ func _on_notice(kind: String, id: String) -> void:
 	elif kind == "mission":
 		var t := Economy.mission_template(id)
 		Sfx.play("charge")
-		show_toast("Mission complete · claim +%s" % UIKit.fmt_short(t["reward"]))
+		show_toast("Mission complete · claim +%s" % UIKit.fmt_short(Economy.mission_reward(GameState.level, t)))
+
+
+var _margin: MarginContainer
+
+
+func _apply_safe_area() -> void:
+	var safe := _safe_area_margins()
+	_margin.add_theme_constant_override("margin_top", int(safe.x) + 14)
+	_margin.add_theme_constant_override("margin_bottom", int(safe.y) + 6)
+	_toast_layer.offset_top = safe.x + 186
 
 
 ## Returns (top, bottom) insets in viewport pixels for the notch / home indicator.
@@ -447,7 +457,7 @@ func _show_levels() -> void:
 	bar.max_value = need
 	m.content.add_child(bar)
 	bar.set_value(GameState.xp, false)
-	m.add_text("%s of %s XP to level %d. Every spin earns XP (1 for each 10 coins bet) and weekly leaderboard rewards add more. Each level takes a little longer than the last." % [UIKit.fmt(GameState.xp), UIKit.fmt(need), GameState.level + 1], 22)
+	m.add_text("%s of %s XP to level %d. Every spin earns XP (1 for each 10 coins bet). Each level up pays %s coins or more." % [UIKit.fmt(GameState.xp), UIKit.fmt(need), GameState.level + 1, UIKit.fmt(Economy.level_up_coins(GameState.level + 1))], 22)
 	m.content.add_child(UIKit.label("COMING UP", 20, UIKit.TEXT_DIM, 900))
 	var shown := 0
 	for lv in range(GameState.level + 1, 61):
@@ -527,7 +537,7 @@ func show_shop() -> void:
 		var info := UIKit.label("", 20, UIKit.TEXT_DIM, 600)
 		col.add_child(info)
 		row.add_child(col)
-		var watch := UIKit.button("+" + UIKit.fmt(Economy.AD_REWARD), 24, true, UIKit.CYAN)
+		var watch := UIKit.button("+" + UIKit.fmt(Economy.ad_reward(GameState.level)), 24, true, UIKit.CYAN)
 		watch.custom_minimum_size.x = 150
 		row.add_child(watch)
 		ad.add_child(row)
@@ -606,7 +616,7 @@ func watch_ad() -> bool:
 	if res.get("ok", false):
 		Sfx.play("levelup")
 		burst_at(_coin_icon.get_global_rect().get_center())
-		show_toast("+%s coins" % UIKit.fmt(Economy.AD_REWARD))
+		show_toast("+%s coins" % UIKit.fmt(Economy.ad_reward(GameState.level)))
 		return true
 	show_toast("Your reward is on its way and will appear shortly")
 	return false
@@ -920,13 +930,13 @@ func _run_debug_args() -> void:
 			await get_tree().process_frame
 		match e[1]:
 			"spin":
-				if _current.has_method("spin"):
-					_current.spin()
+				if _current is MachineScreen:
+					(_current as MachineScreen).spin()
 			"rules":
-				if _current.has_method("_show_rules"):
+				if _current is MachineScreen:
 					for m in find_children("*", "Modal", true, false):
 						m.queue_free()
-					_current._show_rules(int(e[2]))
+					(_current as MachineScreen)._show_rules(int(e[2]))
 			"settings":
 				_show_settings()
 			"achievements":
@@ -959,9 +969,8 @@ func _run_debug_args() -> void:
 				LeaderboardView.open(self)
 			"style":
 				StyleShop.open(self, _current_machine(), func(id: String) -> void:
-					if _current is VoltGridScreen or _current is MagmaScreen:
-						_current.board.theme_id = id
-						_current.spin_btn.theme_id = id)
+					if _current is MachineScreen:
+						(_current as MachineScreen)._on_style(id))
 			"levels":
 				_show_levels()
 			"ui":
@@ -972,8 +981,8 @@ func _run_debug_args() -> void:
 				LeaderboardView.open_claim(self)
 			"join_board":
 				await GameState.join_board(_current_machine())
-				if _current.has_method("_update_board_bar"):
-					_current._update_board_bar(true)
+				if _current is MachineScreen:
+					(_current as MachineScreen)._update_board_bar(true)
 			"scroll":
 				var sc := _current.find_children("*", "ScrollContainer", true, false)
 				if not sc.is_empty():
@@ -995,9 +1004,8 @@ func _run_debug_args() -> void:
 				await GameState.buy_cosmetic(String(e[2]))
 				var er := await GameState.equip_cosmetic(_current_machine(), String(e[2]))
 				print("equip ", e[2], " ", er.get("ok", false), " ", er.get("error", ""))
-				if _current.get("board") != null:
-					_current.board.theme_id = String(e[2])
-					_current.spin_btn.theme_id = String(e[2])
+				if _current is MachineScreen:
+					(_current as MachineScreen)._on_style(String(e[2]))
 			"shop":
 				show_shop()
 			"buy":

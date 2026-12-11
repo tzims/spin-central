@@ -79,8 +79,14 @@ func run(title: String, amount: int, sub: String, color: Color, count_time: floa
 	GameState.haptic(60, 1.0)
 	if amount >= 0:
 		_counting = true
+		# the count spends equal time between tiers, so every step up gets its own moment
+		_stops = [0.0]
+		for t in tiers:
+			if float(t[0]) < float(amount):
+				_stops.append(float(t[0]))
+		_stops.append(float(amount))
 		_count_tween = create_tween()
-		_count_tween.tween_method(_show_amount, 0.0, float(amount), count_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_count_tween.tween_method(_show_progress, 0.0, 1.0, count_time)
 		Sfx.play("coin_pile")
 		_count_tween.finished.connect(func() -> void:
 			_counting = false
@@ -95,6 +101,19 @@ func run(title: String, amount: int, sub: String, color: Color, count_time: floa
 
 var _tiers: Array = []
 var _tier_shown := 0
+var _stops: Array = [] ## the amounts the count passes through: 0, each tier, the total
+
+
+## p runs 0..1 over the count; each stretch between two stops gets the same share of time.
+func _show_progress(p: float) -> void:
+	var n := _stops.size() - 1
+	if n <= 0:
+		return
+	var seg := mini(int(p * n), n - 1)
+	var local := p * n - seg
+	# ease out within each stretch, and only the last stretch slows right down
+	var e := 1.0 - pow(1.0 - local, 3.0 if seg == n - 1 else 1.6)
+	_show_amount(lerpf(float(_stops[seg]), float(_stops[seg + 1]), e))
 
 
 ## Lettering style for each celebration colour.
@@ -195,9 +214,18 @@ func _gui_input(event: InputEvent) -> void:
 		if not _armed:
 			return
 		if _counting:
+			# skipping jumps straight to the top tier: one flash, not one per tier
 			_count_tween.kill()
 			_counting = false
+			var top := -1
+			for k in _tiers.size():
+				if float(_target) >= float(_tiers[k][0]):
+					top = k
+			if top >= _tier_shown:
+				_tier_shown = top
 			_show_amount(_target)
+			_amount.punch()
+			Sfx.play("coins")
 		else:
 			_finish()
 

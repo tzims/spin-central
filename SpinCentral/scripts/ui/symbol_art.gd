@@ -287,7 +287,7 @@ static func _volt_core(ci: CanvasItem, r: float, a: float, highlight: float, blu
 			var fade := 1.0 - fmod(t * 7.0, 1.0)
 			draw_lightning(ci, from, to, Color("8ff3ff"), fade * (0.55 + 0.45 * highlight) * a, r * 0.07)
 		var pill := Rect2(-r * 0.62, r * 0.74, r * 1.24, r * 0.44)
-		ci.draw_style_box(UIKit.box(UIKit.PINK, 999, Color(1, 1, 1, 0.6), 2), pill)
+		UIKit.draw_box(ci, pill, UIKit.PINK, 999, Color(1, 1, 1, 0.6), 2)
 		UIKit.draw_text_centered(ci, "WILD", pill.get_center(), int(r * 0.3), Color.WHITE)
 
 

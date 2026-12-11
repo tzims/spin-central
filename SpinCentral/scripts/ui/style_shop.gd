@@ -20,7 +20,16 @@ static func open(host: Node, machine_id: String, on_change: Callable) -> void:
 static func _fill(list: VBoxContainer, machine_id: String, on_change: Callable) -> void:
 	for ch in list.get_children():
 		ch.queue_free()
+	# this week's featured style goes first; the other featured ones only show once owned
+	var now := GameState.now()
+	var week := Economy.featured_style(now)
+	var left := Economy.week_ends_at(now) - now
+	list.add_child(UIKit.label("THIS WEEK ONLY · %dd %dh left" % [left / 86400, (left % 86400) / 3600], 22, UIKit.PINK, 900))
+	list.add_child(_row(Economy.cosmetic(week), list, machine_id, on_change))
+	list.add_child(UIKit.label("ALL STYLES", 22, UIKit.TEXT_DIM, 900))
 	for c in Economy.COSMETICS:
+		if c.get("featured", false) and (c["id"] == week or not GameState.owns(String(c["id"]))):
+			continue
 		list.add_child(_row(c, list, machine_id, on_change))
 
 
@@ -31,6 +40,7 @@ static func _row(c: Dictionary, list: VBoxContainer, machine_id: String, on_chan
 	var club_rank := int(c.get("club_rank", 0))
 	var club_locked := club_rank > int(GameState.club()["best_rank"])
 	var locked := GameState.level < int(c["level"]) or club_locked
+	var price := Economy.style_price(GameState.level, c)
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UIKit.box(Color(1, 1, 1, 0.07 if using else 0.04), 20, Color(UIKit.CYAN, 0.7) if using else Color(1, 1, 1, 0.08), 2 if using else 1, Color.TRANSPARENT, 0, 12.0))
 	var h := HBoxContainer.new()
@@ -57,7 +67,7 @@ static func _row(c: Dictionary, list: VBoxContainer, machine_id: String, on_chan
 	elif club_rank > 0:
 		sub = "Club exclusive · free"
 	else:
-		sub = "%s coins" % UIKit.fmt(int(c["price"]))
+		sub = "%s coins" % UIKit.fmt(price)
 	v.add_child(UIKit.label(sub, 20, UIKit.GOLD if (not owned and not locked) else UIKit.TEXT_DIM, 700))
 	var b: Button
 	if using:
@@ -70,13 +80,14 @@ static func _row(c: Dictionary, list: VBoxContainer, machine_id: String, on_chan
 			var r := await GameState.equip_cosmetic(machine_id, id)
 			if r.get("ok", false):
 				on_change.call(id)
-			_fill(list, machine_id, on_change))
+			if is_instance_valid(list):
+				_fill(list, machine_id, on_change))
 	elif locked:
 		b = UIKit.button(ClubRules.rank_name(club_rank).to_upper() if club_locked else "LV %d" % int(c["level"]), 22, false, UIKit.TEXT_DIM)
 		b.disabled = true
 	else:
-		b = UIKit.button("GET" if int(c["price"]) == 0 else "BUY", 22, true, UIKit.GOLD)
-		b.disabled = not GameState.can_afford(int(c["price"]))
+		b = UIKit.button("GET" if price == 0 else "BUY", 22, true, UIKit.GOLD)
+		b.disabled = not GameState.can_afford(price)
 		b.pressed.connect(func() -> void:
 			b.disabled = true
 			var r := await GameState.buy_cosmetic(id)
@@ -85,7 +96,8 @@ static func _row(c: Dictionary, list: VBoxContainer, machine_id: String, on_chan
 				var e := await GameState.equip_cosmetic(machine_id, id)
 				if e.get("ok", false):
 					on_change.call(id)
-			_fill(list, machine_id, on_change))
+			if is_instance_valid(list):
+				_fill(list, machine_id, on_change))
 	b.custom_minimum_size = Vector2(130, 64)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(b)

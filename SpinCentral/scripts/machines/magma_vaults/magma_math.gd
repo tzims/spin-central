@@ -7,7 +7,7 @@ extends RefCounted
 ## the seed), so the game and the server give identical results for the same seed.
 ##
 ## Rules:
-## - 5 reels x 3 rows, 20 fixed paylines. A line pays when the same symbol lands on 3, 4 or 5
+## - 5 reels x 3 rows, 15 fixed paylines. A line pays when the same symbol lands on 3, 4 or 5
 ##   reels in a row along it, starting from reel 1. The Lava Wild (reels 2-5) stands in for
 ##   every paying symbol.
 ## - Vaults hold a coin prize (a multiple of the bet) in one of three tiers: Stone, Iron, Gold.
@@ -48,11 +48,11 @@ const LINES := [
 const MIN_RUN := 3
 ## Pays per line, as multiples of the whole bet, for 3, 4 and 5 in a row.
 const PAYS := [
-	[0.2, 0.65, 2.6],
-	[0.25, 1.0, 3.4],
-	[0.55, 1.65, 5.5],
-	[0.65, 2.65, 8.0],
-	[1.35, 5.3, 16.0],
+	[0.19, 0.62, 2.5],
+	[0.24, 0.96, 3.25],
+	[0.53, 1.58, 5.3],
+	[0.62, 2.55, 7.7],
+	[1.3, 5.1, 15.4],
 ]
 
 ## Vault tiers. 0 = empty.
@@ -70,8 +70,8 @@ const LOCK_TIER_WEIGHTS := [0, 65, 27, 8] ## Vaults landing during Vault Lock
 ## Vault Lock.
 const LOCK_TRIGGER := 6
 const RESPINS := 3
-const NEW_VAULT := 730 ## chance (out of 10,000) per empty cell per respin
-const JACKPOTS := [["MINI", 10], ["MINOR", 25], ["MAJOR", 100]]
+const NEW_VAULT := 715 ## chance (out of 10,000) per empty cell per respin
+const JACKPOTS := [["MINI", 20], ["MINOR", 50], ["MAJOR", 250]]
 const JACKPOT_WEIGHTS := [70, 25, 5] ## which jackpot a Crown Vault wins
 const GRAND_X := 1000
 const MAX_WIN_X := 5000 ## a single spin pays at most this many times the bet
@@ -80,10 +80,10 @@ const MAX_WIN_X := 5000 ## a single spin pays at most this many times the bet
 ## chance and its share of the wheel. kind: coins (x bet), jackpot (index), lock, gold.
 const WHEEL_TRIGGER := 3
 const WHEEL := [
-	["coins", 4, 70], ["lock", 0, 90], ["coins", 6, 60], ["jackpot", 0, 55],
-	["coins", 10, 50], ["jackpot", 2, 30], ["coins", 4, 70], ["lock", 0, 90],
-	["coins", 6, 60], ["jackpot", 1, 70], ["coins", 4, 70], ["gold", 0, 30],
-	["coins", 6, 60], ["jackpot", 0, 55], ["coins", 10, 50], ["lock", 0, 90],
+	["coins", 6, 75], ["lock", 0, 95], ["coins", 8, 70], ["jackpot", 0, 45],
+	["coins", 12, 55], ["jackpot", 2, 8], ["coins", 6, 75], ["lock", 0, 95],
+	["coins", 8, 70], ["jackpot", 1, 35], ["coins", 6, 75], ["gold", 0, 30],
+	["coins", 12, 55], ["jackpot", 0, 45], ["coins", 8, 70], ["lock", 0, 102],
 ]
 
 ## Same bets and unlocks as every machine.

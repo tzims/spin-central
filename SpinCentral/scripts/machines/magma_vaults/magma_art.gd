@@ -40,7 +40,7 @@ static func tier_color(tier: int) -> Color:
 
 
 static func _rrect(ci: CanvasItem, rect: Rect2, col: Color, radius: float, border: Color = Color.TRANSPARENT, bw: float = 0.0) -> void:
-	ci.draw_style_box(UIKit.box(col, int(radius), border, int(bw)), rect)
+	UIKit.draw_box(ci, rect, col, int(radius), border, int(bw))
 
 
 static func _glow(ci: CanvasItem, p: Vector2, r: float, col: Color, a: float) -> void:
@@ -496,13 +496,13 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 	elif hl > 0.0:
 		_glow(ci, Vector2.ZERO, r * 0.9, col, hl * 0.6 * a)
 	var outer := Rect2(-r * 0.82, -r * 0.84, r * 1.64, r * 1.56)
-	ci.draw_style_box(UIKit.box(Color(0, 0, 0, 0.5 * a), int(r * 0.2)), Rect2(outer.position + Vector2(0, r * 0.1), outer.size))
+	UIKit.draw_box(ci, Rect2(outer.position + Vector2(0, r * 0.1), outer.size), Color(0, 0, 0, 0.5 * a), int(r * 0.2))
 	# frame with a bevel
-	ci.draw_style_box(UIKit.box(Color(dark, a), int(r * 0.2), Color(light.darkened(0.15), a), int(maxf(2.0, r * 0.045))), outer)
+	UIKit.draw_box(ci, outer, Color(dark, a), int(r * 0.2), Color(light.darkened(0.15), a), int(maxf(2.0, r * 0.045)))
 	ci.draw_line(outer.position + Vector2(r * 0.2, r * 0.05), Vector2(outer.end.x - r * 0.2, outer.position.y + r * 0.05), Color(shine, 0.55 * a), maxf(1.5, r * 0.03), true)
 	# door
 	var door := outer.grow(-r * 0.1)
-	ci.draw_style_box(UIKit.box(Color(base, a), int(r * 0.13), Color(dark.darkened(0.3), a), int(maxf(1.0, r * 0.03))), door)
+	UIKit.draw_box(ci, door, Color(base, a), int(r * 0.13), Color(dark.darkened(0.3), a), int(maxf(1.0, r * 0.03)))
 	var inner := door.grow(-r * 0.08)
 	UIKit.poly_colors(ci, PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]), PackedColorArray([Color(1, 1, 1, 0.26 * a), Color(1, 1, 1, 0.1 * a), Color(0, 0, 0, 0.3 * a), Color(0, 0, 0, 0.12 * a)]))
 	# tier finish
@@ -565,7 +565,7 @@ static func draw_vault(ci: CanvasItem, r: float, tier: int, label: String, a: fl
 	# prize plate
 	if label != "":
 		var pl := Rect2(-r * 0.9, r * 0.42, r * 1.8, r * 0.52)
-		ci.draw_style_box(UIKit.box(Color(0.05, 0.03, 0.02, 0.94 * a), 999, Color(col, a), int(maxf(2.0, r * 0.04))), pl)
+		UIKit.draw_box(ci, pl, Color(0.05, 0.03, 0.02, 0.94 * a), 999, Color(col, a), int(maxf(2.0, r * 0.04)))
 		ci.draw_line(pl.position + Vector2(r * 0.2, r * 0.06), Vector2(pl.end.x - r * 0.2, pl.position.y + r * 0.06), Color(1, 1, 1, 0.15 * a), maxf(1.0, r * 0.025), true)
 		UIKit.draw_text_centered(ci, label, pl.get_center(), int(r * (0.36 if label.length() <= 4 else 0.3)), Color(Color("fff2c8") if tier < 3 else LAVA_HOT, a))
 	SymbolArt._sparkle(ci, Vector2(-r * 0.5, -r * 0.56), r * 0.16 * maxf(0.0, sin(t * 2.3 + tier)), a * (0.7 if tier >= 2 else 0.35))

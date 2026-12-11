@@ -227,7 +227,7 @@ class LineMini:
 	var line := 0
 
 	func _draw() -> void:
-		draw_style_box(UIKit.box(Color(0.06, 0.03, 0.02, 0.8), 10, Color(MagmaArt.ORANGE, 0.3), 1), Rect2(Vector2.ZERO, size))
+		UIKit.draw_box(self, Rect2(Vector2.ZERO, size), Color(0.06, 0.03, 0.02, 0.8), 10, Color(MagmaArt.ORANGE, 0.3), 1)
 		var rows: Array = MagmaMath.LINES[line]
 		var cw := (size.x - 16.0) / 5.0
 		var ch := (size.y - 26.0) / 3.0
@@ -267,12 +267,12 @@ class GuideGrid:
 		for i in grid.size():
 			var r := _cell(i)
 			var on := lit.has(i)
-			draw_style_box(UIKit.box(Color(UIKit.MINT, 0.14) if on else Color(0.05, 0.025, 0.02, 0.8), 14, Color(UIKit.MINT, 0.9) if on else Color(1, 1, 1, 0.06), 3 if on else 1), r)
+			UIKit.draw_box(self, r, Color(UIKit.MINT, 0.14) if on else Color(0.05, 0.025, 0.02, 0.8), 14, Color(UIKit.MINT, 0.9) if on else Color(1, 1, 1, 0.06), 3 if on else 1)
 		for c in lava:
 			var top := _cell(c).position
 			var bottom := _cell(c + 10).end
 			var a := 0.3 + 0.15 * sin(_t * 4.0)
-			draw_style_box(UIKit.box(Color(MagmaArt.LAVA, a), 14, Color(MagmaArt.LAVA_HOT, 0.8), 3), Rect2(top, bottom - top))
+			UIKit.draw_box(self, Rect2(top, bottom - top), Color(MagmaArt.LAVA, a), 14, Color(MagmaArt.LAVA_HOT, 0.8), 3)
 		for i in grid.size():
 			var r := _cell(i)
 			var on := lit.has(i)
@@ -283,7 +283,7 @@ class GuideGrid:
 			else:
 				MagmaArt.draw_symbol(self, e, r.get_center(), rad, 1.0 if on else 0.0, false, _t)
 			if not on:
-				draw_style_box(UIKit.box(Color(0.05, 0.03, 0.02, 0.55), 14), r)
+				UIKit.draw_box(self, r, Color(0.05, 0.03, 0.02, 0.55), 14)
 		if not path.is_empty():
 			var pts := PackedVector2Array()
 			for i in path:
@@ -293,5 +293,5 @@ class GuideGrid:
 		if banner != "":
 			var p := 0.5 + 0.5 * sin(_t * 4.0)
 			var br := Rect2(Vector2(size.x * 0.2, size.y - 64.0), Vector2(size.x * 0.6, 60.0))
-			draw_style_box(UIKit.box(Color(0.08, 0.03, 0.02, 0.9), 999, MagmaArt.LAVA_HOT, 3, Color(MagmaArt.LAVA, 0.3 + 0.3 * p), 18), br)
+			UIKit.draw_box(self, br, Color(0.08, 0.03, 0.02, 0.9), 999, MagmaArt.LAVA_HOT, 3, Color(MagmaArt.LAVA, 0.3 + 0.3 * p), 18)
 			UIKit.draw_text_centered(self, banner, br.get_center(), 34, MagmaArt.LAVA_HOT)

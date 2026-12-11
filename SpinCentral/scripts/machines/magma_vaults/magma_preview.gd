@@ -92,5 +92,5 @@ func _draw() -> void:
 			var bottom := _cell_rect(MagmaMath.idx(c, MagmaMath.ROWS - 1))
 			var h := (bottom.end.y - top.position.y + 6.0) * (1.0 - pow(1.0 - k, 2.0))
 			var rect := Rect2(top.position - Vector2(2, 6), Vector2(top.size.x + 4, h))
-			draw_style_box(UIKit.box(Color(MagmaArt.LAVA, 0.5 * fade), 12, Color(MagmaArt.LAVA_HOT, 0.85 * fade), 2, Color(MagmaArt.LAVA, 0.4 * fade), 14), rect)
+			UIKit.draw_box(self, rect, Color(MagmaArt.LAVA, 0.5 * fade), 12, Color(MagmaArt.LAVA_HOT, 0.85 * fade), 2, Color(MagmaArt.LAVA, 0.4 * fade), 14)
 			draw_rect(Rect2(rect.position.x, rect.end.y - 6.0, rect.size.x, 6.0), Color(MagmaArt.LAVA_HOT, 0.8 * fade))

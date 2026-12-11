@@ -9,7 +9,9 @@ signal display_coins_changed(value: int)
 signal xp_changed(level: int, xp: int, needed: int)
 signal leveled_up(level: int)
 signal profile_changed
-## kind: "achievement" or "mission"; id: the achievement or mission id.
+## A machine's style changed (from the style shop, Customise or anywhere else): screens showing
+## that machine restyle themselves.
+signal style_changed(machine_id: String, id: String)## kind: "achievement" or "mission"; id: the achievement or mission id.
 signal notice(kind: String, id: String)
 
 const CONFIG_PATH := "res://config/firebase.json"
@@ -199,7 +201,7 @@ func collect_ad_reward() -> Dictionary:
 		var res := await _call("profile", {}, false)
 		if res.get("ok", false) and _ads_today() > before:
 			reveal_coins()
-			return {"ok": true, "reward": Economy.AD_REWARD}
+			return {"ok": true, "reward": Economy.ad_reward(level)}
 		await get_tree().create_timer(1.0).timeout
 	reveal_coins()
 	return {"ok": false, "error": "ad_pending"}
@@ -280,7 +282,10 @@ func buy_cosmetic(id: String) -> Dictionary:
 
 
 func equip_cosmetic(machine_id: String, id: String) -> Dictionary:
-	return await _call("equip_cosmetic", {"machine": machine_id, "id": id}, true)
+	var res := await _call("equip_cosmetic", {"machine": machine_id, "id": id}, true)
+	if res.get("ok", false):
+		style_changed.emit(machine_id, id)
+	return res
 
 
 func delete_account() -> Dictionary:

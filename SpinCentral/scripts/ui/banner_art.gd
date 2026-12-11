@@ -258,7 +258,7 @@ func _draw_avatar(av: Control) -> void:
 	UIKit.draw_text_centered(av, n.left(1).to_upper(), c, int(rr * 0.95), Color.WHITE)
 	# level chip
 	var chip := Rect2(c + Vector2(-rr * 0.62, rr * 0.58), Vector2(rr * 1.24, rr * 0.48))
-	av.draw_style_box(UIKit.box(UIKit.BG_DEEP, 999, Color(look[2]), 2), chip)
+	UIKit.draw_box(av, chip, UIKit.BG_DEEP, 999, Color(look[2]), 2)
 	UIKit.draw_text_centered(av, str(int(data.get("level", 1))), chip.get_center(), int(rr * 0.32), Color.WHITE)
 
 

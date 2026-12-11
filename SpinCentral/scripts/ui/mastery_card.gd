@@ -46,7 +46,7 @@ func _fill() -> void:
 		var lo: int = Economy.MASTERY_SPINS[level - 1]
 		var hi: int = Economy.MASTERY_SPINS[level]
 		var nxt: Dictionary = Economy.MASTERY_REWARDS[level]
-		var what := "%s coins" % UIKit.fmt(int(nxt["coins"]))
+		var what := "%s coins" % UIKit.fmt(Economy.mastery_coins(GameState.level, level + 1))
 		if int(nxt["tokens"]) > 0:
 			what += " + %d free spins" % int(nxt["tokens"])
 		_v.add_child(MilestoneCard.mini_bar(spins - lo, hi - lo, "%s / %s spins to mastery %d  ·  %s" % [UIKit.fmt(spins), UIKit.fmt(hi), level + 1, what], col))
@@ -58,7 +58,7 @@ func _fill() -> void:
 		var coins := 0
 		var tk := 0
 		for lv in pending:
-			coins += int(Economy.MASTERY_REWARDS[lv - 1]["coins"])
+			coins += Economy.mastery_coins(GameState.level, lv)
 			tk += int(Economy.MASTERY_REWARDS[lv - 1]["tokens"])
 		var b := UIKit.button("CLAIM %s COINS%s" % [UIKit.fmt(coins), (" + %d FREE SPINS" % tk) if tk > 0 else ""], 25, true, col)
 		b.add_theme_color_override("font_color", UIKit.BG_DEEP)

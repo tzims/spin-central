@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	draw_style_box(UIKit.box(Color(0, 0, 0, 0.35), 16), r)
+	UIKit.draw_box(self, r, Color(0, 0, 0, 0.35), 16)
 	if _peaks.is_empty():
 		UIKit.draw_text_centered(self, "making…", size / 2.0, 18, UIKit.TEXT_DIM)
 		return

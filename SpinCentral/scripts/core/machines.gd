@@ -23,9 +23,9 @@ const LIST := [
 		"unlock_level": 5,
 		"playable": true,
 		"color": Color("ff7a1a"),
-		"chips": [["20 lines", Color("ffc44d")], ["Magma Wheel", Color("ff7a1a")], ["Vault Lock", Color("ff4d6a")]],
+		"chips": [["15 lines", Color("ffc44d")], ["Magma Wheel", Color("ff7a1a")], ["Vault Lock", Color("ff4d6a")]],
 		"tags": ["lines", "hold_spin", "wheel", "jackpot", "original"],
-		"short": "20 lines · Hold & spin",
+		"short": "15 lines · Hold & spin",
 	},
 	{
 		"id": "prism_split",
@@ -97,4 +97,14 @@ static func requirements(m: Dictionary) -> Array:
 		var spins_need: int = Economy.MASTERY_SPINS[need - 1]
 		var spins := GameState.machine_spins(mid)
 		out.append({"text": "Mastery %d on %s (%s spins)" % [need, String(other.get("name", mid)).capitalize(), UIKit.fmt(spins_need)], "have": mini(spins, spins_need), "need": spins_need, "done": GameState.mastery(mid) >= need})
+	return out
+
+
+## The machines players see in the lobby: the playable ones and those with a name. Unnamed future
+## machines stay hidden until they're ready to be teased properly.
+static func shown() -> Array:
+	var out := []
+	for m in LIST:
+		if m["playable"] or String(m["name"]) != "???":
+			out.append(m)
 	return out

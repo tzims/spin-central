@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { processAction, memoryStore } = require('../src/handler');
 const { normalisePhone } = require('../src/social');
 const { fakeSms } = require('../src/sms');
+const economy = require('../src/economy');
 
 const rand = (n) => crypto.randomInt(n);
 const T = 1765238400000;
@@ -85,7 +86,7 @@ test('referral: both get 50,000 once; codes need a phone; abuse is refused', asy
   const r = await call('new', 'redeem_referral', { code: info.code.toLowerCase() });
   assert.equal(r.ok, true);
   assert.equal(r.reward, 50000);
-  assert.equal(r.profile.coins, 25000 + 50000);
+  assert.equal(r.profile.coins, economy.STARTING_COINS + 50000);
   assert.equal(store.docs.get('players/ref').coins, before + 50000);
   assert.equal(store.docs.get('players/ref').social.invites, 1);
   assert.equal((await call('new', 'redeem_referral', { code: info.code })).error, 'already_redeemed');

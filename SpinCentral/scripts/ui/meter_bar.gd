@@ -43,7 +43,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var h := size.y
 	var rad := int(h / 2.0)
-	draw_style_box(UIKit.box(Color(0.03, 0.035, 0.05, 0.92), rad, Color(1, 1, 1, 0.16), 1), Rect2(Vector2.ZERO, size))
+	UIKit.draw_box(self, Rect2(Vector2.ZERO, size), Color(0.03, 0.035, 0.05, 0.92), rad, Color(1, 1, 1, 0.16), 1)
 	var ratio := 1.0 if pulse_full else clampf(value / maxf(max_value, 0.001), 0.0, 1.0)
 	if ratio <= 0.0:
 		return
@@ -55,7 +55,7 @@ func _draw() -> void:
 	if pulse_full:
 		col = Color(color_b, 1.0).lerp(Color.WHITE, 0.2 + 0.2 * sin(_t * 6.0))
 	var frad := int(fh / 2.0)
-	draw_style_box(UIKit.box(col, frad), fill)
+	UIKit.draw_box(self, fill, col, frad)
 	if fh >= 8.0 and fill.size.x > fh:
 		var y0 := fill.position.y
 		draw_line(Vector2(fill.position.x + frad, y0 + fh * 0.8), Vector2(fill.end.x - frad, y0 + fh * 0.8), Color(0, 0, 0, 0.22), fh * 0.3)

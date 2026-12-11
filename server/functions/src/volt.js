@@ -33,7 +33,7 @@ const MAX_FREE_SPINS = 50;
 const MAX_WIN_X = 5000;
 
 const BETS = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000];
-const BET_UNLOCK_LEVEL = [1, 1, 1, 3, 6, 10, 15, 20, 30];
+const BET_UNLOCK_LEVEL = [1, 1, 1, 4, 6, 10, 15, 20, 30];
 const BET_MASTERY = [1, 1, 1, 2, 3, 4, 5, 6, 8];
 
 // Matches GDScript int(): truncates, and anything non-numeric becomes 0.

@@ -15,6 +15,12 @@ const THEMES := {
 	"rose": {"tag": "Blossom branches and drifting petals.", "edge": Color("ff9ecb"), "light": Color("ffe0ef"), "body": Color(0.22, 0.09, 0.15, 0.94), "slot": Color(0.08, 0.03, 0.05, 0.74), "trim": Color("ffc2dc"), "pattern": "blossom", "orn": "flower", "bulb": "petal", "fx": "petals", "sky": [Color("4e1c38"), Color("160612")]},
 	"arctic": {"tag": "Icicles, frosted glass and falling snow.", "edge": Color("bfefff"), "light": Color("ffffff"), "body": Color(0.1, 0.17, 0.24, 0.92), "slot": Color(0.03, 0.06, 0.1, 0.74), "trim": Color("dff6ff"), "pattern": "frost", "orn": "flake", "bulb": "flake", "fx": "snow", "edges": "ice", "sky": [Color("143c60"), Color("040c18")]},
 	"obsidian": {"tag": "Cracked black rock with molten seams.", "edge": Color("ff6b3d"), "light": Color("ffb03b"), "body": Color(0.045, 0.04, 0.045, 0.96), "slot": Color(0.0, 0.0, 0.0, 0.76), "trim": Color("5e6372"), "pattern": "cracks", "orn": "spike", "bulb": "ember", "fx": "forge", "edges": "fire", "sky": [Color("3e1206"), Color("0a0302")]},
+	"abyss": {"tag": "Sunken pearls, rising bubbles and glowing jellyfish.", "edge": Color("3ad1ff"), "light": Color("9ffff0"), "body": Color(0.02, 0.08, 0.14, 0.94), "slot": Color(0.0, 0.03, 0.06, 0.76), "trim": Color("6fd6c8"), "pattern": "waves", "orn": "pearl", "bulb": "bubble", "fx": "deep", "sky": [Color("06375a"), Color("010a14")]},
+	"storm": {"tag": "Storm clouds, driving rain and lightning strikes.", "edge": Color("8fb4ff"), "light": Color("fff7a8"), "body": Color(0.07, 0.08, 0.12, 0.94), "slot": Color(0.02, 0.025, 0.04, 0.76), "trim": Color("a8b4c8"), "pattern": "rain", "orn": "bolt", "bulb": "dot", "fx": "storm", "sky": [Color("252c3e"), Color("07080e")]},
+	"celestial": {"tag": "Golden orbits, a crescent moon and the constellations.", "edge": Color("ffd98a"), "light": Color("ffffff"), "body": Color(0.05, 0.04, 0.14, 0.94), "slot": Color(0.015, 0.01, 0.05, 0.76), "trim": Color("ffd98a"), "pattern": "orbits", "orn": "moon", "bulb": "star", "fx": "celestial", "sky": [Color("1a1450"), Color("04030f")]},
+	"carnival": {"tag": "Featured style. Big-top stripes, bulbs and confetti.", "edge": Color("ff4a5e"), "light": Color("ffe066"), "body": Color(0.2, 0.05, 0.08, 0.94), "slot": Color(0.07, 0.015, 0.03, 0.76), "trim": Color("ffd36b"), "pattern": "stripes", "orn": "balloon", "bulb": "bulb", "fx": "carnival", "sky": [Color("4a0d1c"), Color("12030a")]},
+	"haunted": {"tag": "Featured style. Cobwebs, candles and bats by moonlight.", "edge": Color("a77bff"), "light": Color("ffb03b"), "body": Color(0.07, 0.05, 0.1, 0.95), "slot": Color(0.02, 0.015, 0.035, 0.78), "trim": Color("7d7390"), "pattern": "webs", "orn": "skull", "bulb": "candle", "fx": "haunted", "sky": [Color("231a3a"), Color("06040c")]},
+	"candy": {"tag": "Featured style. Candy stripes, lollipops and sprinkles.", "edge": Color("ff7ac8"), "light": Color("8ff0ff"), "body": Color(0.24, 0.1, 0.2, 0.94), "slot": Color(0.1, 0.03, 0.08, 0.72), "trim": Color("fff0f8"), "pattern": "candy", "orn": "lollipop", "bulb": "petal", "fx": "candy", "sky": [Color("5a1f4e"), Color("1a0616")]},
 	"prismatic": {"tag": "A starfield frame that shifts through every colour.", "edge": Color.WHITE, "light": Color.WHITE, "body": Color(0.06, 0.05, 0.13, 0.94), "slot": Color(0.02, 0.02, 0.05, 0.72), "trim": Color.WHITE, "rainbow": true, "pattern": "stars", "orn": "prism", "bulb": "star", "fx": "cosmic", "sky": [Color("201048"), Color("05040f")]},
 	# club-only styles (Economy.COSMETICS club_rank): earned by a club's rank, never bought
 	"club_ember": {"tag": "Club exclusive. Living flames round the frame.", "edge": Color("ff7a1a"), "light": Color("ffd36b"), "body": Color(0.18, 0.07, 0.03, 0.94), "slot": Color(0.07, 0.025, 0.01, 0.76), "pulse": Color("ff3d1f"), "trim": Color("ff9a3c"), "pattern": "cracks", "orn": "crest", "bulb": "ember", "fx": "flames", "edges": "fire", "sky": [Color("501a06"), Color("120402")]},
@@ -97,12 +103,12 @@ static func draw_board(ci: CanvasItem, sz: Vector2, id: String, t: float, edge: 
 	var th := colors(id, t)
 	var metal := trim(id, t)
 	var rect := Rect2(Vector2.ZERO, sz)
-	ci.draw_style_box(UIKit.box(Color.TRANSPARENT, 40, Color.TRANSPARENT, 0, glow, 26), rect.grow(8))
+	UIKit.draw_box(ci, rect.grow(8), Color.TRANSPARENT, 40, Color.TRANSPARENT, 0, glow, 26)
 	# the bezel: dark metal, a bright outer rim and an engraved inner line
-	ci.draw_style_box(UIKit.box(Color(0.02, 0.02, 0.03), 42), rect.grow(12))
-	ci.draw_style_box(UIKit.box(metal.darkened(0.5), 40, metal, 3), rect.grow(10))
-	ci.draw_style_box(UIKit.box(Color.TRANSPARENT, 36, Color(metal.lightened(0.4), 0.6), 1), rect.grow(5))
-	ci.draw_style_box(UIKit.box(th["body"], 30, edge, 3), rect)
+	UIKit.draw_box(ci, rect.grow(12), Color(0.02, 0.02, 0.03), 42)
+	UIKit.draw_box(ci, rect.grow(10), metal.darkened(0.5), 40, metal, 3)
+	UIKit.draw_box(ci, rect.grow(5), Color.TRANSPARENT, 36, Color(metal.lightened(0.4), 0.6), 1)
+	UIKit.draw_box(ci, rect, th["body"], 30, edge, 3)
 	_pattern(ci, rect, id, t, th, metal)
 	_edges(ci, rect, id, t, metal)
 	var orn := _kind(id, "orn")
@@ -165,6 +171,15 @@ static func draw_bulb(ci: CanvasItem, kind: String, p: Vector2, col: Color, on: 
 			UIKit.disc(ci, p, 3.2 * s, Color(col, f))
 		"star":
 			BadgeArt.draw_icon(ci, "spark", p, 6.0 * s * (0.8 + 0.2 * sin(t * 6.0 + k)), Color(col, 0.95 if on else 0.5))
+		"bubble":
+			var bob := Vector2(0, sin(t * 3.0 + k) * 1.5 * s)
+			ci.draw_arc(p + bob, 4.5 * s, 0, TAU, 14, Color(col, 0.9 if on else 0.4), maxf(1.0, 1.4 * s), true)
+			UIKit.disc(ci, p + bob + Vector2(-1.5, -1.5) * s, 1.2 * s, Color(1, 1, 1, 0.8 if on else 0.3))
+		"candle":
+			var f := 0.7 + 0.3 * sin(t * 15.0 + k * 1.9)
+			ci.draw_rect(Rect2(p + Vector2(-2.0, 0) * s, Vector2(4.0, 6.0) * s), Color("e8dcc0"))
+			UIKit.disc(ci, p + Vector2(0, -2.5) * s, 6.0 * s * f, Color(col, 0.2 * f))
+			UIKit.poly(ci, PackedVector2Array([p + Vector2(-1.8, 0) * s, p + Vector2(1.8, 0) * s, p + Vector2(sin(t * 9.0 + k), -6.0 * f) * s]), Color(col, f))
 		_:
 			UIKit.disc(ci, p, 7.0 * s, Color(col, 0.18 if on else 0.08))
 			UIKit.disc(ci, p, 3.0 * s, Color(col, 0.85 if on else 0.4))
@@ -216,8 +231,8 @@ static func _pattern(ci: CanvasItem, rect: Rect2, id: String, t: float, th: Dict
 			while x < rect.end.x - 6.0:
 				ci.draw_line(Vector2(x, rect.position.y + 4), Vector2(x, rect.end.y - 4), Color(metal, 0.07), 3.0)
 				x += 26.0
-			ci.draw_style_box(UIKit.box(Color.TRANSPARENT, 26, Color(metal, 0.75), 2), rect.grow(-4.0))
-			ci.draw_style_box(UIKit.box(Color.TRANSPARENT, 22, Color(metal, 0.4), 1), rect.grow(-8.0))
+			UIKit.draw_box(ci, rect.grow(-4.0), Color.TRANSPARENT, 26, Color(metal, 0.75), 2)
+			UIKit.draw_box(ci, rect.grow(-8.0), Color.TRANSPARENT, 22, Color(metal, 0.4), 1)
 		"blossom":
 			var per := 2.0 * (inner.size.x + inner.size.y)
 			var n := int(per / 64.0)
@@ -229,7 +244,7 @@ static func _pattern(ci: CanvasItem, rect: Rect2, id: String, t: float, th: Dict
 		"frost":
 			for seg in _cached("frost", rect, _make_frost):
 				ci.draw_polyline(seg, Color(1, 1, 1, 0.38), 1.5, true)
-			ci.draw_style_box(UIKit.box(Color.TRANSPARENT, 26, Color(1, 1, 1, 0.3), 2), rect.grow(-4.0))
+			UIKit.draw_box(ci, rect.grow(-4.0), Color.TRANSPARENT, 26, Color(1, 1, 1, 0.3), 2)
 		"cracks":
 			var glow := 0.55 + 0.3 * sin(t * 2.2)
 			var lava: Color = th["edge"]
@@ -248,7 +263,64 @@ static func _pattern(ci: CanvasItem, rect: Rect2, id: String, t: float, th: Dict
 				var p := _perim(inner, per * k / n)
 				ci.draw_arc(p + Vector2(-3.5, 0), 3.5, PI, TAU * 0.95, 10, Color(metal, 0.85), 1.6, true)
 				ci.draw_arc(p + Vector2(3.5, 0), 3.5, 0, PI * 0.95, 10, Color(metal, 0.85), 1.6, true)
-			ci.draw_style_box(UIKit.box(Color.TRANSPARENT, 24, Color(metal, 0.5), 1), rect.grow(-9.0))
+			UIKit.draw_box(ci, rect.grow(-9.0), Color.TRANSPARENT, 24, Color(metal, 0.5), 1)
+		"waves":
+			for row in 3:
+				var line := PackedVector2Array()
+				var y0 := inner.end.y - 8.0 - row * 12.0
+				var x := inner.position.x
+				while x <= inner.end.x:
+					line.append(Vector2(x, y0 + sin(x * 0.05 + t * 1.6 + row) * 3.0))
+					x += 10.0
+				ci.draw_polyline(line, Color(th["edge"], 0.22 - row * 0.05), 2.0, true)
+			for k in 8:
+				var p := Vector2(inner.position.x + _h(k, 91.0) * inner.size.x, inner.end.y - fposmod(t * 30.0 + _h(k, 92.0) * inner.size.y, inner.size.y))
+				ci.draw_arc(p, 2.0 + 2.0 * _h(k, 93.0), 0, TAU, 10, Color(th["light"], 0.4), 1.2, true)
+		"rain":
+			for k in 26:
+				var p := inner.position + Vector2(_h(k, 94.0) * inner.size.x, fposmod(_h(k, 95.0) * inner.size.y + t * 260.0, inner.size.y))
+				ci.draw_line(p, p + Vector2(-5.0, 14.0), Color(th["edge"], 0.28), 1.5, true)
+		"orbits":
+			var c := rect.get_center()
+			for k in 3:
+				var rr := Vector2(rect.size.x * (0.3 + 0.12 * k), rect.size.y * (0.22 + 0.1 * k))
+				var pts := PackedVector2Array()
+				for j in 41:
+					pts.append(c + Vector2(cos(j * TAU / 40.0) * rr.x, sin(j * TAU / 40.0) * rr.y))
+				ci.draw_polyline(pts, Color(metal, 0.12), 1.5, true)
+				var a := t * (0.4 - 0.1 * k) + k * 2.0
+				UIKit.disc(ci, c + Vector2(cos(a) * rr.x, sin(a) * rr.y), 3.0, Color(metal, 0.8))
+		"stripes":
+			var x := rect.position.x + 6.0
+			var k := 0
+			while x < rect.end.x - 6.0:
+				if k % 2 == 0:
+					ci.draw_rect(Rect2(x, rect.position.y + 6.0, 18.0, rect.size.y - 12.0), Color(1, 1, 1, 0.05))
+				x += 18.0
+				k += 1
+			var per := 2.0 * (inner.size.x + inner.size.y)
+			var n := int(per / 30.0)
+			for j in n:
+				var on := fposmod(j - t * 5.0, 3.0) < 1.0
+				UIKit.disc(ci, _perim(inner, per * j / n), 3.0, Color(th["light"], 0.95 if on else 0.35))
+		"webs":
+			for cn in [[rect.position, 0.0], [Vector2(rect.end.x, rect.position.y), PI / 2.0]]:
+				var o: Vector2 = cn[0]
+				var a0: float = cn[1]
+				for s in 5:
+					var ang := a0 + s * PI / 8.0
+					ci.draw_line(o, o + Vector2.from_angle(ang) * 70.0, Color(1, 1, 1, 0.22), 1.0, true)
+				for ring in 4:
+					var pts := PackedVector2Array()
+					for s in 5:
+						pts.append(o + Vector2.from_angle(a0 + s * PI / 8.0) * (16.0 + ring * 15.0))
+					ci.draw_polyline(pts, Color(1, 1, 1, 0.18), 1.0, true)
+		"candy":
+			var per := 2.0 * (inner.size.x + inner.size.y)
+			var n := int(per / 16.0)
+			for j in n:
+				var p := _perim(inner, per * j / n + t * 20.0)
+				UIKit.disc(ci, p, 4.0, Color("ff5aa8") if j % 2 == 0 else Color.WHITE)
 
 
 static func _make_diagonals(rect: Rect2, step: float) -> Array:
@@ -445,6 +517,40 @@ static func draw_ornament(ci: CanvasItem, kind: String, c: Vector2, s: float, id
 			BadgeArt.draw_icon(ci, "crown", c, s * 0.9, metal)
 			for k in 3:
 				UIKit.disc(ci, c + Vector2((k - 1) * s * 0.42, s * 0.22), s * 0.12, Color("c83cff") if k != 1 else Color("ff3b5c"))
+		"pearl":
+			UIKit.disc(ci, c, s * 0.95, Color(0.02, 0.05, 0.08))
+			for k in 2:
+				var sh := PackedVector2Array()
+				for j in 9:
+					var a := PI + j * PI / 8.0
+					sh.append(c + Vector2(cos(a) * s * 0.9, sin(a) * s * 0.6 * (1 if k == 0 else -1)))
+				UIKit.poly(ci, sh, metal.darkened(0.2 * k))
+			UIKit.disc(ci, c, s * 0.38, Color("eaf6ff"))
+			UIKit.disc(ci, c + Vector2(-s * 0.12, -s * 0.12), s * 0.12, Color.WHITE)
+		"bolt":
+			UIKit.disc(ci, c, s, Color(0.05, 0.06, 0.1))
+			UIKit.disc(ci, c, s * 0.85, Color(colors(id, t)["edge"], 0.2 + 0.15 * sin(t * 5.0)))
+			BadgeArt.draw_icon(ci, "bolt", c, s * 0.8, colors(id, t)["light"])
+		"moon":
+			UIKit.disc(ci, c, s * 1.05, Color(metal, 0.18))
+			BadgeArt.draw_icon(ci, "moon", c, s * 0.9, metal)
+		"balloon":
+			var bc: Color = [Color("ff4a5e"), Color("ffe066"), Color("4ac6ff")][int(absf(c.x + c.y)) % 3]
+			ci.draw_line(c + Vector2(0, s * 0.5), c + Vector2(sin(t * 2.0) * s * 0.2, s * 1.1), Color(1, 1, 1, 0.6), maxf(1.0, s * 0.05), true)
+			UIKit.disc(ci, c + Vector2(0, sin(t * 2.0) * s * 0.06), s * 0.6, bc)
+			UIKit.disc(ci, c + Vector2(-s * 0.2, -s * 0.2), s * 0.14, Color(1, 1, 1, 0.7))
+		"skull":
+			UIKit.disc(ci, c, s, Color(0.04, 0.03, 0.06))
+			UIKit.disc(ci, c, s * 0.85, Color(colors(id, t)["edge"], 0.15 + 0.1 * sin(t * 2.0)))
+			BadgeArt.draw_icon(ci, "skull", c, s * 0.75, Color("ece4d4"))
+		"lollipop":
+			ci.draw_line(c, c + Vector2(0, s * 1.1), Color.WHITE, maxf(1.5, s * 0.12), true)
+			UIKit.disc(ci, c, s * 0.7, Color("ff5aa8"))
+			var sw := PackedVector2Array()
+			for j in 24:
+				var a := j * 0.55 + t * 1.5
+				sw.append(c + Vector2.from_angle(a) * s * 0.66 * j / 23.0)
+			ci.draw_polyline(sw, Color.WHITE, maxf(1.5, s * 0.14), true)
 
 
 # ---------------------------------------------------------------- spin button
@@ -674,6 +780,84 @@ static func draw_scene(ci: CanvasItem, rect: Rect2, id: String, t: float, dens: 
 				var p := _fall(rect, k, t, 10.0 * u, 22.0 * u, 14.0 * u)
 				var tw := 0.5 + 0.5 * sin(t * 3.0 + k * 1.3)
 				BadgeArt.draw_icon(ci, "star" if k % 3 == 0 else "spark", p, (3.0 + 3.5 * tw) * u, Color(metal, 0.35 + 0.55 * tw))
+		"deep":
+			# light rays from the surface, rising bubbles and drifting jellyfish
+			for k in 4:
+				var x := o.x + w * (0.15 + k * 0.24) + sin(t * 0.3 + k) * 20.0 * u
+				UIKit.poly_colors(ci, PackedVector2Array([Vector2(x - 20 * u, o.y), Vector2(x + 20 * u, o.y), Vector2(x + 90 * u, o.y + h * 0.8), Vector2(x - 10 * u, o.y + h * 0.8)]), PackedColorArray([Color(0.6, 1, 1, 0.1), Color(0.6, 1, 1, 0.1), Color(0.6, 1, 1, 0), Color(0.6, 1, 1, 0)]))
+			for k in int(3 * dens) + 1:
+				var p := _fall(rect, k + 200, t, 10.0 * u, 18.0 * u, 30.0 * u)
+				p.y = rect.end.y - (p.y - o.y)
+				var pulse := 0.85 + 0.15 * sin(t * 2.0 + k)
+				ci.draw_arc(p, 26 * u * pulse, PI, TAU, 16, Color("ff8ff0", 0.5), 3.0 * u, true)
+				UIKit.disc(ci, p, 22 * u * pulse, Color("ff8ff0", 0.12))
+				for j in 4:
+					var tx := p.x + (j - 1.5) * 10 * u
+					ci.draw_polyline(PackedVector2Array([Vector2(tx, p.y), Vector2(tx + sin(t * 3.0 + j) * 5 * u, p.y + 24 * u), Vector2(tx, p.y + 44 * u)]), Color("ff8ff0", 0.35), 2.0 * u, true)
+			for k in int(30 * dens):
+				var p := _fall(rect, k, t, 30.0 * u, 70.0 * u, 8.0 * u)
+				p.y = rect.end.y - (p.y - o.y)
+				ci.draw_arc(p, (2.0 + 4.0 * _h(k, 101.0)) * u, 0, TAU, 10, Color(0.8, 1, 1, 0.45), 1.5 * u, true)
+		"storm":
+			# rolling clouds, slanting rain and a lightning flash every few seconds
+			var ph := fposmod(t / 4.5, 1.0)
+			if ph < 0.06:
+				ci.draw_rect(rect, Color(0.85, 0.9, 1.0, 0.25 * (1.0 - ph / 0.06)))
+				var bx := o.x + w * (0.2 + 0.6 * _h(int(t / 4.5), 111.0))
+				var bolt := PackedVector2Array([Vector2(bx, o.y)])
+				for j in 7:
+					bolt.append(Vector2(bx + (_h(j + int(t / 4.5) * 9, 112.0) - 0.5) * 60 * u, o.y + h * 0.08 * (j + 1)))
+				ci.draw_polyline(bolt, Color(1, 1, 0.8, 0.9), 4.0 * u, true)
+			for k in 7:
+				var cx2 := o.x + fposmod(_h(k, 113.0) * w + t * 12.0 * u, w + 200 * u) - 100 * u
+				UIKit.disc(ci, Vector2(cx2, o.y + h * (0.04 + 0.06 * _h(k, 114.0))), (70 + 50 * _h(k, 115.0)) * u, Color(top.lightened(0.15), 0.5))
+			for k in int(50 * dens):
+				var p := _fall(rect, k, t, 700.0 * u, 900.0 * u, 0.0)
+				ci.draw_line(p, p + Vector2(-8, 22) * u, Color(0.7, 0.8, 1.0, 0.35), 1.5 * u, true)
+		"celestial":
+			_twinkles(ci, rect, int(50 * dens), t, Color.WHITE, 3.0 * u, true)
+			var mc := Vector2(o.x + w * 0.78, o.y + h * 0.12)
+			UIKit.disc(ci, mc, 60 * u, Color(metal, 0.12))
+			BadgeArt.draw_icon(ci, "moon", mc, 44 * u, Color(metal, 0.85))
+			for g in 2:
+				var pts := PackedVector2Array()
+				for j in 5:
+					pts.append(o + Vector2(w * (0.08 + 0.35 * g + 0.07 * j), h * (0.1 + 0.08 * _h(j + g * 5, 121.0) + 0.25 * g)))
+				ci.draw_polyline(pts, Color(metal, 0.25), 1.5 * u, true)
+				for p in pts:
+					BadgeArt.draw_icon(ci, "spark", p, 6 * u * (0.8 + 0.2 * sin(t * 3.0 + p.x)), Color(metal, 0.8))
+		"carnival":
+			var c := Vector2(cx, o.y - h * 0.1)
+			for k in 16:
+				var a0 := PI * 0.15 + k * PI * 0.7 / 16.0
+				UIKit.poly(ci, PackedVector2Array([c, c + Vector2.from_angle(a0) * h * 1.3, c + Vector2.from_angle(a0 + PI * 0.7 / 32.0) * h * 1.3]), Color("ff4a5e", 0.1) if k % 2 == 0 else Color(1, 1, 1, 0.04))
+			var cols := [Color("ff4a5e"), Color("ffe066"), Color("4ac6ff"), Color("5dff9d"), Color("ff8ff0")]
+			for k in int(36 * dens):
+				var p := _fall(rect, k, t, 40.0 * u, 80.0 * u, 20.0 * u)
+				var a := t * 3.0 + k
+				ci.draw_rect(Rect2(p, Vector2(7, 3.5 + 3.0 * absf(sin(a))) * u), Color(cols[k % 5], 0.85))
+		"haunted":
+			var mc := Vector2(o.x + w * 0.25, o.y + h * 0.14)
+			UIKit.disc(ci, mc, 90 * u, Color(1, 0.95, 0.8, 0.06))
+			UIKit.disc(ci, mc, 52 * u, Color("f4ecd0", 0.85))
+			for k in int(5 * dens) + 1:
+				var p := o + Vector2(fposmod(_h(k, 131.0) * w + t * 40.0 * u * (0.6 + _h(k, 132.0)), w + 60 * u) - 30 * u, h * (0.08 + 0.3 * _h(k, 133.0)) + sin(t * 2.0 + k) * 12 * u)
+				var flap := sin(t * 12.0 + k) * 6 * u
+				UIKit.poly(ci, PackedVector2Array([p, p + Vector2(-16 * u, -flap), p + Vector2(-8 * u, 3 * u), p + Vector2(0, 6 * u), p + Vector2(8 * u, 3 * u), p + Vector2(16 * u, -flap)]), Color(0.03, 0.02, 0.05, 0.9))
+			for k in 3:
+				var fy := o.y + h * (0.8 + 0.06 * k)
+				var fx := o.x + fposmod(t * (10 + 6 * k) * u, w) - w * 0.5
+				UIKit.disc(ci, Vector2(fx + w * 0.5, fy), w * 0.4, Color(0.7, 0.65, 0.9, 0.06))
+		"candy":
+			var cols := [Color("ff5aa8"), Color("8ff0ff"), Color("ffe066"), Color("b98cff"), Color.WHITE]
+			for k in int(44 * dens):
+				var p := _fall(rect, k, t, 35.0 * u, 70.0 * u, 15.0 * u)
+				var sd := Vector2.from_angle(t * 2.0 + k) * 5 * u
+				ci.draw_line(p - sd, p + sd, Color(cols[k % 5], 0.9), 3.5 * u, true)
+			for side in 2:
+				var x := o.x + (40 * u if side == 0 else w - 40 * u)
+				ci.draw_line(Vector2(x, o.y + h * 0.55), Vector2(x, o.y + h), Color(1, 1, 1, 0.5), 6 * u)
+				draw_ornament(ci, "lollipop", Vector2(x, o.y + h * 0.55), 34 * u, id, t)
 
 
 ## Where falling particle k is: drifting down at its own speed with a gentle sway.
@@ -763,8 +947,9 @@ class Swatch:
 	func _process(delta: float) -> void:
 		_t += delta
 		_idle_acc += delta
-		# previews animate at 20 frames a second: plenty for drifting particles
-		if _idle_acc >= 0.05 and UIKit.on_screen(self):
+		# previews animate at 12 frames a second: plenty for drifting particles in a small
+		# thumbnail, and a list of them costs little
+		if _idle_acc >= 0.083 and UIKit.on_screen(self):
 			_idle_acc = 0.0
 			queue_redraw()
 
@@ -782,7 +967,7 @@ class Swatch:
 		if MachineThemes.themed(id):
 			MachineThemes.draw_board(self, board.size, id, _t, Color(th["edge"], 0.65), Color(th["edge"], 0.18))
 		else:
-			draw_style_box(UIKit.box(th["body"], 22, th["edge"], 3, Color(th["edge"], 0.3), 10), Rect2(Vector2.ZERO, board.size))
+			UIKit.draw_box(self, Rect2(Vector2.ZERO, board.size), th["body"], 22, th["edge"], 3, Color(th["edge"], 0.3), 10)
 		var cw := (board.size.x - 24.0 - 8.0 * 2) / 3.0
 		var chh := (board.size.y - 24.0 - 8.0) / 2.0
 		var slot := MachineThemes.slot_box(id, _t)

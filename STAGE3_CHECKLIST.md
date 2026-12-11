@@ -18,7 +18,7 @@ tier (500 macOS build minutes a month), AdMob and Firebase's free allowance cove
 ## 2. App Store Connect: app record and coin packs
 1. **Agreements, Tax and Banking:** accept the **Paid Apps** agreement and add bank and tax details. Coin packs can't be sold until this shows as *Active*.
 2. **Apps → +:** create *Spin Central* (iOS) with your bundle ID.
-3. **Monetization → In-App Purchases → +**, type **Consumable**, five times. The Product IDs must match exactly:
+3. **Monetization → In-App Purchases → +**, type **Consumable**, six times. The Product IDs must match exactly:
 
    | Product ID | Coins | Price |
    |---|---|---|
@@ -27,6 +27,9 @@ tier (500 macOS build minutes a month), AdMob and Firebase's free allowance cove
    | `sc.coins.260k` | 260,000 | £4.99 |
    | `sc.coins.600k` | 600,000 | £9.99 |
    | `sc.coins.1400k` | 1,400,000 | £19.99 |
+   | `sc.starter` | Starter pack: 30 bets of coins + 10 free-spin tokens | £1.99 |
+
+   Coins are the amounts at levels 1–4; the server pays 2x, 4x or 8x as the player levels up, so keep descriptions general ("A bag of virtual coins. No cash value."). The starter pack is Consumable too: the server only lets each player buy it once.
 
    Each needs a display name, a description (e.g. "140,000 virtual coins. No cash value.") and a review screenshot of the shop.
 4. **Users and Access → Sandbox testers:** add a test Apple ID so you can buy packs on TestFlight without being charged.

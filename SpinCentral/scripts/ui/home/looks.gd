@@ -60,6 +60,8 @@ static func unlocked(kind: String, item: Dictionary) -> bool:
 
 ## A style the player could buy right now (level and club rank reached).
 static func can_buy(item: Dictionary) -> bool:
+	if item.get("featured", false) and Economy.featured_style(GameState.now()) != item["id"]:
+		return false
 	return GameState.level >= int(item["level"]) and int(item.get("club_rank", 0)) <= int(GameState.club()["best_rank"])
 
 
@@ -91,8 +93,10 @@ static func requirement(kind: String, item: Dictionary) -> Dictionary:
 		var lv := int(item["mastery"][1])
 		var need: int = Economy.MASTERY_SPINS[lv - 1]
 		return {"text": "Mastery %d on %s (%s spins)" % [lv, LeaderboardView.machine_name(mid), UIKit.fmt(need)], "have": mini(GameState.machine_spins(mid), need), "need": need}
+	if kind == "style" and item.get("featured", false) and Economy.featured_style(GameState.now()) != item["id"]:
+		return {"text": "Featured style · back in the shop another week", "have": 0, "need": 0}
 	if kind == "style" and GameState.level >= lvl:
-		return {"text": "%s coins" % UIKit.fmt(int(item["price"])), "have": 0, "need": 0}
+		return {"text": "%s coins" % UIKit.fmt(Economy.style_price(GameState.level, item)), "have": 0, "need": 0}
 	return {"text": "Reach level %d" % lvl, "have": mini(GameState.level, lvl), "need": lvl}
 
 

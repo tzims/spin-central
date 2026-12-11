@@ -52,6 +52,7 @@ async function processAction({ store, uid, action, args, nowMs, randInt, verifyP
         p.club.best_rank = Math.max(p.club.best_rank, p.club.rank);
         p.club.name = String(club.name || '').slice(0, 24);
         p.club.tag = String(club.tag || '').slice(0, 5);
+        p.club.boost_until = Math.max(0, Number(club.boost_until) || 0);
       } else {
         p.club = { ...economy.newClubInfo(), best_rank: p.club.best_rank, left_at: 0 };
       }

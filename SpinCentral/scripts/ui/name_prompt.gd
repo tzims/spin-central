@@ -1,6 +1,7 @@
 class_name NamePrompt
 extends RefCounted
-## Pick a username: shown once after install (it can't be skipped) and from Settings to change it.
+## Pick a username: asked for the first time a player opens a leaderboard or their club page
+## (names are what other players see), and from Settings to change it.
 ## Names appear on the weekly leaderboards. Rules (length, characters, blocked words) are in Economy.
 
 const ERRORS := {
@@ -15,6 +16,19 @@ const ERRORS := {
 
 static func suggestion() -> String:
 	return "%s%s%d" % [Economy.ADJECTIVES.pick_random(), Economy.NOUNS.pick_random(), randi_range(10, 99)]
+
+
+## Runs `then` straight away if the player has a name, or after they pick one. Test runs skip the
+## prompt unless --name_prompt is given.
+static func ensure(host: Node, then: Callable) -> void:
+	var args := OS.get_cmdline_user_args() if OS.is_debug_build() else PackedStringArray()
+	var test_run := false
+	for a in args:
+		test_run = test_run or a.begins_with("--profile=")
+	if GameState.name_chosen() or (test_run and not args.has("--name_prompt")):
+		then.call()
+		return
+	open(host, true, then)
 
 
 static func open(host: Node, first_time: bool, on_done: Callable = Callable()) -> void:

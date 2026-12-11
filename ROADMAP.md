@@ -2,7 +2,26 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: themed machine styles, new badges, sharper look (£0 spent)
+## Latest: reviewer fixes, economy scaled to your bet (£0 spent)
+
+Three reviewers (a veteran slots player, a casino product manager, a Godot engineer) went through the game. Everything they suggested is in.
+
+| Change | Status |
+|---|---|
+| **Rewards scale with level.** Daily, missions, mastery, gifts, ads, top-ups, Spinoff and coin packs now pay in "bets" at your level, so they stay worth having at level 30. Each level-up pays 15 bets. Starting coins 60,000 | Done in game and server |
+| **First session:** straight into Volt Grid after the age check, with a coin shower. The 6th spin always lands Overload. The name is asked at the first leaderboard or club visit, and the phone at the first friend invite | Done |
+| **Clubs open at level 5** (starting one: level 10). Spinoff needs 150 points to share rewards, with club chests at 2K, 5K and 10K points. **Club treasury:** members chip in coins; when it fills (2M), everyone gets +10% XP for a week | Done in game and server |
+| **Small bets don't farm.** Only bets near your top bet count for mastery, boards and missions. Missions only ask for machines you've unlocked; new Magma missions | Done |
+| **Daily streak grace:** miss one day a week without losing your streak | Done |
+| **Starter pack** (£1.99, once): coins plus 10 free-spin tokens, offered when you run low | Done (App Store product still to create) |
+| **6 new styles:** Abyssal Deep, Thunderstorm, Celestial, plus a featured style each week (Carnival, Haunted Manor, Candy Land) | Done |
+| **Machine screens tidied:** one shared layout for every machine; mission and board bar take turns in one strip; mastery moved to the lobby cards; How to Play only pops up the first 2 times. New LEGENDARY tier at 500x; tap to skip a count-up | Done |
+| **Magma pacing:** reels stop faster, tease at 5 Vaults, wheel spins in 3.5s (tap to skip), respins stop column by column, lava under a second. Payout 94.9% over 4 million simulated spins | Done |
+| **Speed:** no more StyleBox made per frame (60 draw calls now share one), no frosted glass on machine screens, charge frames and style previews idle when still. Safe area updates on rotate | Done |
+
+Tests: 244 economy, 28 Volt Grid, 41 social, 34 server.
+
+## Earlier: themed machine styles, new badges, sharper look (£0 spent)
 
 - **Machine styles are full themes now**, not colour swaps. Each one changes the frame (metal bezel, corner ornaments, a crest, a pattern in the cabinet), the marquee bulbs, the spin button and the whole scene behind the machine: Ruby Lounge (velvet curtains and gold glints), Jungle Temple (vines and falling leaves), Synthwave (retro sun and neon grid), Gilded Palace (art-deco rays and theatre bulbs), Sakura (blossom branches and petals), Frostbite (snow, icicles and frost), Dragonforge (lava cracks and embers), Cosmic Prism (nebula and shooting stars), plus the club-only Ember, Aurora and Legend Crests. Prices and levels are unchanged. Customise and the in-machine style shop show live previews.
 - **New club and mastery badges.** Mastery badges are hexagon gems in a laurel wreath with a rank ribbon; legends wear their machine's colours. Club badges are heraldic shields with a ribbon and stars. Club crests have a metal rim, a split field and rank stars.

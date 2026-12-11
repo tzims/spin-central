@@ -176,14 +176,14 @@ class GuideGrid:
 		for i in grid.size():
 			var r := _cell(i)
 			var on := lit.has(i)
-			draw_style_box(UIKit.box(Color(accent, 0.14) if on else UIKit.SLOT, 14, Color(accent, 0.9) if on else Color(1, 1, 1, 0.06), 3 if on else 1), r)
+			UIKit.draw_box(self, r, Color(accent, 0.14) if on else UIKit.SLOT, 14, Color(accent, 0.9) if on else Color(1, 1, 1, 0.06), 3 if on else 1)
 			var sh := fmod(_t * 0.6 + i * 0.07, 2.2) if on else -1.0
 			SymbolArt.draw_symbol(self, grid[i], r.get_center(), minf(r.size.x, r.size.y) * 0.32 * (1.0 + (0.06 * sin(_t * 5.0) if on else 0.0)), 1.0 if on else 0.0, false, _t, sh if sh <= 1.0 else -1.0)
 			if not on:
-				draw_style_box(UIKit.box(Color(0.05, 0.06, 0.08, 0.55), 14), r)
+				UIKit.draw_box(self, r, Color(0.05, 0.06, 0.08, 0.55), 14)
 			if badges.has(i):
 				var b := Rect2(r.end - Vector2(52, 36), Vector2(46, 30))
-				draw_style_box(UIKit.box(UIKit.BG_DEEP, 999, UIKit.CYAN, 2), b)
+				UIKit.draw_box(self, b, UIKit.BG_DEEP, 999, UIKit.CYAN, 2)
 				UIKit.draw_text_centered(self, "x%d" % badges[i], b.get_center(), 18, UIKit.CYAN)
 		# lightning between touching lit cells (only real links)
 		if good and banner == "":
@@ -195,5 +195,5 @@ class GuideGrid:
 		if banner != "":
 			var p := 0.5 + 0.5 * sin(_t * 4.0)
 			var br := Rect2(Vector2(size.x * 0.22, size.y - 64.0), Vector2(size.x * 0.56, 60.0))
-			draw_style_box(UIKit.box(Color(UIKit.BG_DEEP, 0.85), 999, UIKit.GOLD, 3, Color(UIKit.GOLD, 0.3 + 0.3 * p), 18), br)
+			UIKit.draw_box(self, br, Color(UIKit.BG_DEEP, 0.85), 999, UIKit.GOLD, 3, Color(UIKit.GOLD, 0.3 + 0.3 * p), 18)
 			UIKit.draw_text_centered(self, banner, br.get_center(), 34, UIKit.GOLD)

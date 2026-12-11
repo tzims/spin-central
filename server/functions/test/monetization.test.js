@@ -37,12 +37,12 @@ test('ad rewards: paid once per ad, capped per day', async () => {
   const store = memoryStore();
   await processAction({ store, uid: 'p1', action: 'profile', args: {}, nowMs: T, randInt: rand });
   const grant = (tx, nowMs = T) => processAdReward({ store, uid: 'p1', transactionId: tx, nowMs });
-  assert.equal((await grant('a1')).reward, economy.AD_REWARD);
+  assert.equal((await grant('a1')).reward, economy.adReward(1));
   assert.equal((await grant('a1')).duplicate, true);
   for (let i = 2; i <= economy.AD_DAILY_CAP; i++) assert.equal((await grant('a' + i)).ok, true);
   assert.equal((await grant('a99')).error, 'ad_limit');
   const coins = store.docs.get('players/p1').coins;
-  assert.equal(coins, economy.STARTING_COINS + economy.AD_REWARD * economy.AD_DAILY_CAP);
+  assert.equal(coins, economy.STARTING_COINS + economy.adReward(1) * economy.AD_DAILY_CAP);
   assert.equal((await grant('b1', T + 86400000)).ok, true);
   assert.equal((await processAdReward({ store, uid: 'ghost', transactionId: 'g1', nowMs: T })).error, 'no_player');
 });

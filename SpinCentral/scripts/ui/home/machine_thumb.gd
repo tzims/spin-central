@@ -52,7 +52,7 @@ func _draw() -> void:
 		var lc := Vector2(size.x - s * 0.13, s * 0.13)
 		UIKit.disc(self, lc, s * 0.1, Color(0, 0, 0, 0.6))
 		Glyph.draw_lock(self, lc, s * 0.065, UIKit.TEXT)
-	draw_style_box(UIKit.box(Color.TRANSPARENT, 22, Color(col, 0.55 if not locked else 0.25), 3), r)
+	UIKit.draw_box(self, r, Color.TRANSPARENT, 22, Color(col, 0.55 if not locked else 0.25), 3)
 
 
 func _volt(c: Vector2, s: float) -> void:
@@ -79,7 +79,7 @@ func _magma(c: Vector2, s: float) -> void:
 func _teaser(c: Vector2, s: float, col: Color) -> void:
 	for k in 3:
 		var p := c + Vector2((k - 1) * s * 0.26, 0)
-		draw_style_box(UIKit.box(Color(col, 0.08), int(s * 0.04), Color(col, 0.3), 2), Rect2(p - Vector2(s * 0.11, s * 0.16), Vector2(s * 0.22, s * 0.32)))
+		UIKit.draw_box(self, Rect2(p - Vector2(s * 0.11, s * 0.16), Vector2(s * 0.22, s * 0.32)), Color(col, 0.08), int(s * 0.04), Color(col, 0.3), 2)
 	UIKit.draw_text_centered(self, "?", c, int(s * 0.3), Color(col, 0.75), 900)
 	if not machine.get("playable", false):
 		var lv := "LEVEL %d" % int(machine.get("unlock_level", 1))

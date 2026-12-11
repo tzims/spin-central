@@ -34,7 +34,7 @@ func _ready() -> void:
 	Page.tappable(all, func() -> void: get_tree().call_group("home_screen", "go_tab", "library"))
 	v.add_child(head)
 
-	_carousel = MachineCarousel.new(Machines.LIST, clampi(PlayTab.last_machine, 0, Machines.LIST.size() - 1))
+	_carousel = MachineCarousel.new(Machines.shown(), clampi(PlayTab.last_machine, 0, Machines.shown().size() - 1))
 	_carousel.custom_minimum_size.y = 640
 	_carousel.size_flags_vertical = SIZE_EXPAND_FILL
 	_carousel.changed.connect(_on_machine)
@@ -71,12 +71,12 @@ func _dots() -> Control:
 	_dot_row = HBoxContainer.new()
 	_dot_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_dot_row.add_theme_constant_override("separation", 10)
-	for i in Machines.LIST.size():
+	for i in Machines.shown().size():
 		var d := Control.new()
 		d.custom_minimum_size = Vector2(16, 16)
 		d.draw.connect(func() -> void:
 			var on := i == _carousel.index
-			var col: Color = Machines.LIST[i]["color"]
+			var col: Color = Machines.shown()[i]["color"]
 			UIKit.disc(d, d.size / 2.0, 8.0 if on else 5.0, col if on else Color(1, 1, 1, 0.25)))
 		_dot_row.add_child(d)
 	return _dot_row
@@ -86,7 +86,7 @@ func _on_machine(i: int) -> void:
 	PlayTab.last_machine = i
 	for d in _dot_row.get_children():
 		(d as Control).queue_redraw()
-	var m: Dictionary = Machines.LIST[i]
+	var m: Dictionary = Machines.shown()[i]
 	var open := Machines.is_open(m)
 	if open:
 		_play.text = "PLAY"

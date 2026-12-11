@@ -102,6 +102,13 @@ static func _clear(c: Node) -> void:
 # ---------------------------------------------------------------- full board
 
 static func open(host: Node, machine_id: String = VoltMath.MACHINE_ID) -> void:
+	if not GameState.name_chosen():
+		NamePrompt.ensure(host, func() -> void: _open(host, machine_id))
+		return
+	_open(host, machine_id)
+
+
+static func _open(host: Node, machine_id: String) -> void:
 	var m := Modal.open(host, "Weekly leaderboard", 680)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)

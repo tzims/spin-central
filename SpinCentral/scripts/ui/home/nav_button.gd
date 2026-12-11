@@ -78,14 +78,14 @@ static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: C
 				var x0 := -s if k % 2 == 0 else g * 0.5
 				var y0 := -s if k < 2 else g * 0.5
 				var cell := Rect2(c + Vector2(x0, y0), Vector2(s - g * 0.5, s - g * 0.5))
-				ci.draw_style_box(UIKit.box(col if k != 3 else Color(col, 0.55), int(r * 0.18)), cell)
+				UIKit.draw_box(ci, cell, col if k != 3 else Color(col, 0.55), int(r * 0.18))
 		"play":
 			var body := Rect2(c - Vector2(r * 0.95, r * 0.8), Vector2(r * 1.9, r * 1.6))
-			ci.draw_style_box(UIKit.box(col, int(r * 0.28)), body)
+			UIKit.draw_box(ci, body, col, int(r * 0.28))
 			for k in 3:
 				var wx := body.position.x + r * 0.2 + k * r * 0.52
 				var win := Rect2(Vector2(wx, c.y - r * 0.42), Vector2(r * 0.44, r * 0.84))
-				ci.draw_style_box(UIKit.box(Color(0.05, 0.06, 0.09, 0.9), int(r * 0.1)), win)
+				UIKit.draw_box(ci, win, Color(0.05, 0.06, 0.09, 0.9), int(r * 0.1))
 				UIKit.draw_text_centered(ci, "7", win.get_center(), int(r * 0.62), col, 900)
 			ci.draw_line(Vector2(body.end.x + r * 0.12, c.y - r * 0.4), Vector2(body.end.x + r * 0.12, c.y + r * 0.1), col, r * 0.12, true)
 			UIKit.disc(ci, Vector2(body.end.x + r * 0.12, c.y - r * 0.5), r * 0.16, col)

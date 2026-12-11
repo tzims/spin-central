@@ -44,7 +44,7 @@ func _init() -> void:
 	check(pb["last_week"]["boards"]["volt_grid"] == 30 and not pb["last_week"]["claimed"], "finished week waits to be claimed")
 	check(pb["weekly"]["boards"].is_empty(), "new week starts empty")
 	var cw := Economy.claim_week(pb, {"volt_grid": {"rank": 3, "total": 31}})
-	check(cw["ok"] and cw["reward"] == 100000 and cw["xp"] == 5000, "rank 3 pays the #2-5 reward")
+	check(cw["ok"] and cw["reward"] == int(Economy.BOARD_REWARDS[1]["coins"]) and cw["xp"] == 5000, "rank 3 pays the #2-5 reward")
 	check(not Economy.claim_week(pb, {"volt_grid": {"rank": 3, "total": 31}})["ok"], "claimed once")
 	check(Economy.reward_tier(1, 50) == 0 and Economy.reward_tier(5, 50) == 1 and Economy.reward_tier(6, 60) == 2 and Economy.reward_tier(40, 50) == 5, "reward tiers")
 
@@ -56,9 +56,9 @@ func _init() -> void:
 
 	# Styles and names.
 	var ps := Economy.new_profile("style", T0)
-	check(Economy.buy_cosmetic(ps, "crimson")["error"] == "level_locked", "style needs level")
+	check(Economy.buy_cosmetic(ps, "crimson", T0)["error"] == "level_locked", "style needs level")
 	ps["level"] = 2
-	check(Economy.buy_cosmetic(ps, "crimson")["ok"] and ps["coins"] == Economy.STARTING_COINS - 25000, "buy style")
+	check(Economy.buy_cosmetic(ps, "crimson", T0)["ok"] and ps["coins"] == Economy.STARTING_COINS - 25000, "buy style")
 	check(Economy.equip_cosmetic(ps, "volt_grid", "crimson")["ok"] and ps["cosmetics"]["equipped"]["volt_grid"] == "crimson", "use style")
 	check(Economy.equip_cosmetic(ps, "volt_grid", "gold")["error"] == "not_owned", "can't use unowned style")
 	check(Economy.check_name("NeonFox42") == "" and Economy.check_name("F_u_c_k") == "name_blocked" and Economy.check_name("ab") == "name_length" and Economy.check_name("a b") == "name_chars", "name checks")
@@ -68,17 +68,23 @@ func _init() -> void:
 	check(Economy.week_starts_at(Economy.week_of(1768435200)) == 1768176000, "winter week start") # 15 Jan 2026 -> Mon 12 Jan
 	check(Economy.week_starts_at(Economy.week_of(1784073600)) == 1783897200, "summer week start") # 15 Jul 2026 -> Sun 12 Jul 23:00 UTC
 
-	# Daily streak: day 1, 2, claim twice same day fails, miss a day resets.
+	# Daily streak: day 1, 2, claim twice same day fails, one missed day a week is forgiven,
+	# a longer gap resets. Rewards are in bet units (250 coins at level 1).
+	var unit := Economy.bet_unit(1)
+	check(unit == 250 and Economy.bet_unit(10) == 2500 and Economy.bet_unit(20) == 10000, "bet units grow with level")
 	var r := Economy.claim_daily(p, T0 + 100)
-	check(r["ok"] and r["reward"] == Economy.DAILY_REWARDS[0] and p["daily"]["streak"] == 1, "daily day 1")
+	check(r["ok"] and r["reward"] == Economy.DAILY_BETS[0] * unit and p["daily"]["streak"] == 1, "daily day 1")
 	check(not Economy.claim_daily(p, T0 + 200)["ok"], "daily only once a day")
 	r = Economy.claim_daily(p, T0 + Economy.DAY_SEC + 5)
-	check(r["ok"] and r["reward"] == Economy.DAILY_REWARDS[1] and p["daily"]["streak"] == 2, "daily day 2")
+	check(r["ok"] and r["reward"] == Economy.DAILY_BETS[1] * unit and p["daily"]["streak"] == 2, "daily day 2")
 	r = Economy.claim_daily(p, T0 + Economy.DAY_SEC * 3 + 5)
-	check(r["ok"] and p["daily"]["streak"] == 1 and r["reward"] == Economy.DAILY_REWARDS[0], "missed day resets streak")
-	for d in range(4, 10):
-		Economy.claim_daily(p, T0 + Economy.DAY_SEC * d + 5)
+	check(r["ok"] and p["daily"]["streak"] == 3 and r["reward"] == Economy.DAILY_BETS[2] * unit, "one missed day is forgiven")
+	r = Economy.claim_daily(p, T0 + Economy.DAY_SEC * 6 + 5)
+	check(r["ok"] and p["daily"]["streak"] == 1 and r["reward"] == Economy.DAILY_BETS[0] * unit, "a longer gap resets the streak")
+	for d in range(7, 16):
+		r = Economy.claim_daily(p, T0 + Economy.DAY_SEC * d + 5)
 	check(p["achievements"].has("streak7"), "7-day streak achievement")
+	check(p["daily"]["streak"] == 10 and r["reward"] == Economy.DAILY_BETS[6] * unit, "day 8 on pays the day 7 reward")
 
 	# Spin with a forced win: coins, xp, stats, missions and achievements move.
 	var q := Economy.new_profile(UID, T0)
@@ -94,7 +100,7 @@ func _init() -> void:
 	check(s["missions_done"].has("spins25") and s["missions_done"].has("cluster7") and s["missions_done"].has("big10"), "missions completed")
 	check(q["stats"]["spins"] == 1 and q["xp"] == 25, "stats and xp")
 	var before: int = q["coins"]
-	check(Economy.claim_mission(q, "spins25")["ok"] and q["coins"] == before + 2000, "claim mission")
+	check(Economy.claim_mission(q, "spins25")["ok"] and q["coins"] == before + 8 * unit, "claim mission")
 	check(not Economy.claim_mission(q, "spins25")["ok"], "mission claims once")
 	check(Economy.claim_mission(q, "nope")["error"] == "unknown_mission", "unknown mission")
 
@@ -112,7 +118,7 @@ func _init() -> void:
 
 	# Top-up only when broke, with cooldown.
 	check(Economy.claim_topup(Economy.new_profile(UID, T0), T0)["error"] == "not_needed", "no top-up when you have coins")
-	check(Economy.claim_topup(b, T0)["ok"] and b["coins"] == 50 + Economy.TOPUP_AMOUNT, "top-up when broke")
+	check(Economy.claim_topup(b, T0)["ok"] and b["coins"] == 50 + Economy.topup_amount(1), "top-up when broke")
 	b["coins"] = 0
 	check(Economy.claim_topup(b, T0 + 60)["error"] == "cooldown", "top-up cooldown")
 
@@ -121,6 +127,7 @@ func _init() -> void:
 	var res := {"levels": [], "achievements": [], "missions_done": [], "extra": 0}
 	Economy._add_xp(l, Economy.xp_needed(1) + Economy.xp_needed(2), res)
 	check(l["level"] == 3 and res["levels"] == [2, 3], "multi level-up")
+	check(res["level_coins"] == Economy.level_up_coins(2) + Economy.level_up_coins(3) and l["coins"] == Economy.STARTING_COINS + res["level_coins"], "levelling up pays coins")
 	check(Economy.unlocked_bet_index(1) == 2 and Economy.unlocked_bet_index(10) == 5, "bet unlocks")
 
 	# Sanitising: Stage 1 saves upgrade, junk is dropped.
@@ -137,7 +144,7 @@ func _init() -> void:
 	var ap := Economy.new_profile(UID, T0)
 	for i in Economy.AD_DAILY_CAP:
 		Economy.grant_ad_reward(ap, T0 + i)
-	check(ap["coins"] == Economy.STARTING_COINS + Economy.AD_REWARD * Economy.AD_DAILY_CAP, "ad rewards add up")
+	check(ap["coins"] == Economy.STARTING_COINS + Economy.ad_reward(1) * Economy.AD_DAILY_CAP, "ad rewards add up")
 	check(Economy.grant_ad_reward(ap, T0 + 100).get("error") == "ad_limit" and Economy.ads_left(ap, T0) == 0, "ad cap enforced")
 	check(Economy.ads_left(ap, T0 + Economy.DAY_SEC) == Economy.AD_DAILY_CAP and Economy.grant_ad_reward(ap, T0 + Economy.DAY_SEC)["ok"], "ad cap resets daily")
 
@@ -188,6 +195,50 @@ func _init() -> void:
 	check(AgeCheck.check(2015, 1, 1, today) == "under_age", "child refused")
 	check(AgeCheck.check(1990, 2, 30, today) == "bad_date" and AgeCheck.check(2030, 1, 1, today) == "bad_date", "impossible dates refused")
 	check(AgeCheck.check(2000, 2, 29, today) == "ok" and AgeCheck.check(2001, 2, 29, today) == "bad_date", "leap years handled")
+
+	# Welcome bonus: a new player's 6th Volt Grid spin lands Overload, once.
+	var wp := Economy.new_profile(UID, T0)
+	var welcomed := -1
+	for i in 8:
+		var ws := Economy.spin(wp, "volt_grid", 0, rng, [], T0)
+		if ws.get("welcome", false):
+			welcomed = i
+			check(ws["spin"]["triggered"], "welcome spin triggers Overload")
+	check(welcomed == Economy.WELCOME_SPIN - 1 and wp["welcome_done"], "welcome Overload on spin 6")
+	check(Economy.sanitize_profile({"coins": 5}, UID, T0)["welcome_done"], "older players don't get the welcome spin")
+
+	# Tiny bets don't farm mastery, board points or missions.
+	var gp := Economy.new_profile(UID, T0)
+	gp["level"] = 20
+	gp["machines"]["volt_grid"] = {"bets": {}, "grid": [], "spins": 30000}
+	check(not Economy.spin_counts(20, 10, 0) and Economy.spin_counts(20, 10, Economy.unlocked_bet_index(20, 10) - 2), "only bets near the top count")
+	var gs := Economy.spin(gp, "volt_grid", 0, rng, [], T0)
+	check(gs["ok"] and not gs["counts"] and gs["points"] == 0 and gp["machines"]["volt_grid"]["spins"] == 30000, "min bet at level 20 earns no mastery or points")
+
+	# Missions only for open machines; Magma missions progress on Magma.
+	for d in 40:
+		for m in Economy.roll_missions(UID, d, 1):
+			check(not Economy.mission_template(m["id"]).has("machine") or Economy.mission_template(m["id"])["machine"] == "volt_grid", "no Magma missions before level 3")
+	var mg := Economy.new_profile(UID, T0)
+	mg["level"] = 3
+	mg["missions"] = {"day": Economy.day_of(T0), "list": [{"id": "magma30", "progress": 0, "claimed": false}, {"id": "cores15", "progress": 0, "claimed": false}, {"id": "wheel1", "progress": 0, "claimed": false}]}
+	var mgs := Economy.spin(mg, "magma_vaults", 0, rng, [], T0)
+	check(mgs["ok"] and mg["missions"]["list"][0]["progress"] == 1, "Magma spins count for Magma missions")
+
+	# Packs grow with level; starter pack once, with free spins.
+	var stp := Economy.new_profile(UID, T0)
+	stp["level"] = 12
+	var ssr := Economy.grant_purchase(stp, "sc.starter")
+	check(ssr["reward"] == Economy.STARTER_BETS * Economy.bet_unit(12) and Economy.tokens(stp, "volt_grid") == Economy.STARTER_TOKENS and stp["purchases"]["starter"], "starter pack")
+	check(Economy.grant_purchase(stp, "sc.coins.140k")["reward"] == 140000 * 4, "packs scale with level")
+
+	# Featured style: only in its week, priced in bet units.
+	var fsp := Economy.new_profile(UID, T0)
+	var feat := Economy.featured_style(T0)
+	var other: String = Economy.FEATURED[(Economy.FEATURED.find(feat) + 1) % Economy.FEATURED.size()]
+	check(Economy.buy_cosmetic(fsp, other, T0)["error"] == "not_featured", "off-week style can't be bought")
+	var fsr := Economy.buy_cosmetic(fsp, feat, T0)
+	check(fsr["ok"] and fsr["price"] == Economy.FEATURED_BETS * Economy.bet_unit(1), "featured style bought")
 
 	print("Economy tests: %d passed, %d failed" % [_passes, _fails])
 	quit(1 if _fails > 0 else 0)

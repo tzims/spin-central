@@ -178,7 +178,18 @@ func _card(m: Dictionary) -> Control:
 	var tl := UIKit.label(String(m["tagline"]), 21, UIKit.TEXT_DIM, 600, HORIZONTAL_ALIGNMENT_CENTER)
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(tl)
-	if open:
+	var spins := GameState.machine_spins(String(m["id"])) if open else 0
+	if spins > 0:
+		# once played, the card shows mastery progress (it used to sit under the bet on the machine)
+		var lv := GameState.mastery(String(m["id"]))
+		var steps: Array = Economy.MASTERY_SPINS
+		if lv >= steps.size():
+			v.add_child(UIKit.label("MASTERY %d · MAX" % lv, 20, UIKit.GOLD, 900, HORIZONTAL_ALIGNMENT_CENTER))
+		else:
+			var from := int(steps[lv - 1])
+			var to := int(steps[lv])
+			v.add_child(MilestoneCard.mini_bar(spins - from, to - from, "Mastery %d · %s spins to level %d" % [lv, UIKit.fmt(to - spins), lv + 1], col))
+	elif open:
 		var chips := HBoxContainer.new()
 		chips.alignment = BoxContainer.ALIGNMENT_CENTER
 		chips.add_theme_constant_override("separation", 8)

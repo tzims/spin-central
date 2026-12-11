@@ -17,7 +17,7 @@ const SPEED := 2700.0
 const TEASE_TIME := 1.3
 const TEASE_SPEED := 650.0
 const ROWS_AHEAD := 4
-const LAVA_FILL := 0.8 ## seconds for lava to pour from the top of the screen to the bottom of the board
+const LAVA_FILL := 0.5 ## seconds for lava to pour from the top of the screen to the bottom of the board
 
 ## Colours for the default ("teal") style: this machine's own volcanic look.
 const NATIVE := {"edge": Color("ff7a1a"), "light": Color("ffd04a"), "body": Color(0.13, 0.07, 0.05, 0.86), "slot": Color(0.05, 0.025, 0.02, 0.7)}
@@ -225,8 +225,8 @@ func _draw() -> void:
 		# a bought style brings its own bezel, cabinet pattern and ornaments
 		MachineThemes.draw_board(self, size, theme_id, _t, edge, glow)
 	else:
-		draw_style_box(UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30), Rect2(Vector2.ZERO, size))
-		draw_style_box(UIKit.box(th["body"], 30, edge, 3), Rect2(Vector2.ZERO, size))
+		UIKit.draw_box(self, Rect2(Vector2.ZERO, size), Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30)
+		UIKit.draw_box(self, Rect2(Vector2.ZERO, size), th["body"], 30, edge, 3)
 		# glowing cracks in the volcanic glass frame
 		for k in 6:
 			var x := size.x * (0.1 + 0.16 * k)
@@ -239,13 +239,13 @@ func _draw() -> void:
 		draw_style_box(slot, r)
 		if lock_mode and int(_tiers[i]) == 0:
 			var e := 0.08 + 0.06 * sin(_t * 3.0 + i) + 0.35 * _lit_empty * absf(sin(_t * 25.0 + i * 1.7))
-			draw_style_box(UIKit.box(Color(MagmaArt.LAVA, e), 16, Color(MagmaArt.LAVA_HOT, e * 1.6), 2), r.grow(-6.0))
+			UIKit.draw_box(self, r.grow(-6.0), Color(MagmaArt.LAVA, e), 16, Color(MagmaArt.LAVA_HOT, e * 1.6), 2)
 	for c in MagmaMath.COLS:
 		if _teased[c] and _mode[c] != "idle":
 			var col_rect := Rect2(cell_rect(MagmaMath.idx(c, 0)).position, Vector2(CELL_W, CELL_H * MagmaMath.ROWS + GAP * (MagmaMath.ROWS - 1))).grow(5.0)
 			var a := 0.55 + 0.45 * sin(_t * 12.0)
 			var tc := MagmaArt.LAVA if _tease == "wild" else MagmaArt.LAVA_HOT
-			draw_style_box(UIKit.box(Color(tc, 0.08 * a), 20, Color(tc, a), 4, Color(MagmaArt.LAVA, 0.5 * a), 22), col_rect)
+			UIKit.draw_box(self, col_rect, Color(tc, 0.08 * a), 20, Color(tc, a), 4, Color(MagmaArt.LAVA, 0.5 * a), 22)
 	# marquee embers running round the frame
 	if styled:
 		MachineThemes.draw_marquee(self, size, theme_id, _t, MagmaArt.LAVA_HOT if (_tease != "" or lock_mode) else Color.TRANSPARENT)
@@ -281,7 +281,7 @@ func _draw_fx() -> void:
 			var fs := 22
 			var tw := UIKit.font(900).get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var box := Rect2(Vector2(clampf(at.x - tw / 2.0 - 14.0, 4.0, size.x - tw - 32.0), at.y - 20.0), Vector2(tw + 28.0, 40.0))
-			_fx.draw_style_box(UIKit.box(Color(0.06, 0.03, 0.02, 0.92), 999, col, 2), box)
+			UIKit.draw_box(_fx, box, Color(0.06, 0.03, 0.02, 0.92), 999, col, 2)
 			_fx.draw_string(UIKit.font(900), Vector2(box.position.x + 14.0, box.position.y + 28.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 		_fx.draw_polyline(won, Color(col, 0.22 * a), 22.0, true)
 		_fx.draw_polyline(won, Color(col, 0.9 * a), 8.0, true)
@@ -301,7 +301,7 @@ func _draw_lava(c: int) -> void:
 			_lava.erase(c)
 			return
 	var fade := 1.0 - cool
-	var top0 := -global_position.y - 40.0 # the top of the screen
+	var top0 := (get_global_transform_with_canvas().affine_inverse() * Vector2.ZERO).y - 40.0 # the top of the screen, also when the board is scaled
 	var bottom := size.y - PAD + 6.0
 	var u := clampf(age / LAVA_FILL, 0.0, 1.0)
 	var front := lerpf(top0, bottom, 1.0 - pow(1.0 - u, 2.2))
@@ -312,7 +312,7 @@ func _draw_lava(c: int) -> void:
 	var mid := MagmaArt.LAVA.lerp(crust, cool * 0.9)
 	var deep := MagmaArt.LAVA_DEEP.lerp(crust, cool)
 	# heat haze around the flow
-	_fx.draw_style_box(UIKit.box(Color(MagmaArt.LAVA, 0.1 * fade), 40, Color.TRANSPARENT, 0, Color(MagmaArt.LAVA, 0.4 * fade), 34), Rect2(cx - w, top0, w * 2.0, front - top0 + 20.0))
+	UIKit.draw_box(_fx, Rect2(cx - w, top0, w * 2.0, front - top0 + 20.0), Color(MagmaArt.LAVA, 0.1 * fade), 40, Color.TRANSPARENT, 0, Color(MagmaArt.LAVA, 0.4 * fade), 34)
 	# the molten body, in strips: wobbling edges, hottest at the front
 	var y := top0
 	while y < front - 0.5:
@@ -425,34 +425,50 @@ func respin(landed: Array) -> void:
 		_spinners.add_child(s)
 		reels[i] = s
 	Sfx.play("spin", 1.25, -8.0)
-	await get_tree().create_timer(0.55 if _hurry else 0.8).timeout
-	var slow_last := empties.size() <= 3
-	for k in empties.size():
-		var i: int = empties[k]
-		var s: RespinReel = reels[i]
-		var last := k == empties.size() - 1
-		if last and slow_last and not _hurry:
-			# the final space crawls past a couple more Vaults before it settles
-			Sfx.play("tease", 1.15, -3.0)
-			create_tween().tween_property(s, "speed", 520.0, 0.5).set_ease(Tween.EASE_OUT)
-			s.glow = true
-			await get_tree().create_timer(1.1).timeout
-		var w: Variant = wins.get(i)
-		var tier := 0 if w == null else int(w[1])
-		var value := 0 if w == null else int(w[2])
-		s.stop_on(tier, MagmaArt.prize_text(value, bet) if tier > 0 else "")
+	await get_tree().create_timer(0.25 if _hurry else 0.4).timeout
+	# spaces stop a column at a time; with only a few left, the very last one crawls
+	var crawl: int = empties[-1] if empties.size() <= 3 and not _hurry else -1
+	var by_col := {}
+	for i in empties:
+		if i == crawl:
+			continue
+		var c := MagmaMath.col_of(i)
+		if not by_col.has(c):
+			by_col[c] = []
+		by_col[c].append(i)
+	var cols := by_col.keys()
+	cols.sort()
+	for c in cols:
+		for i in by_col[c]:
+			_stop_respin(reels[i], i, wins.get(i))
+		await (reels[by_col[c][-1]] as RespinReel).stopped
+		await get_tree().create_timer(0.04 if _hurry else 0.12).timeout
+	if crawl >= 0:
+		var s: RespinReel = reels[crawl]
+		Sfx.play("tease", 1.15, -3.0)
+		create_tween().tween_property(s, "speed", 520.0, 0.5).set_ease(Tween.EASE_OUT)
+		s.glow = true
+		await get_tree().create_timer(1.1).timeout
+		_stop_respin(s, crawl, wins.get(crawl))
 		await s.stopped
-		if tier > 0:
-			Sfx.silence(["spin", "stop", "tease"])
-			Sfx.play("thud", 0.95 + randf() * 0.1)
-			GameState.haptic(40, 1.0)
-			shake(6.0)
-			set_cell(i, MagmaMath.VAULT, tier, value)
-			(_views[i] as MagmaCell).thud()
-		else:
-			Sfx.play("stop", 1.2, -12.0)
-		s.queue_free()
-		await get_tree().create_timer(0.03 if _hurry else 0.09).timeout
+
+
+## Stops one respin space and lands a Vault there if the server says one landed.
+func _stop_respin(s: RespinReel, i: int, w: Variant) -> void:
+	var tier := 0 if w == null else int(w[1])
+	var value := 0 if w == null else int(w[2])
+	s.stop_on(tier, MagmaArt.prize_text(value, bet) if tier > 0 else "")
+	await s.stopped
+	if tier > 0:
+		Sfx.silence(["spin", "stop", "tease"])
+		Sfx.play("thud", 0.95 + randf() * 0.1)
+		GameState.haptic(40, 1.0)
+		shake(6.0)
+		set_cell(i, MagmaMath.VAULT, tier, value)
+		(_views[i] as MagmaCell).thud()
+	else:
+		Sfx.play("stop", 1.2, -12.0)
+	s.queue_free()
 
 
 func _perimeter_point(d: float) -> Vector2:
@@ -549,13 +565,15 @@ func stop_on(grid: Array, tiers: Array, values: Array, quick: bool = false) -> v
 	_tiers = tiers.duplicate()
 	_values = values.duplicate()
 	_pending = MagmaMath.COLS
-	var stagger := 0.16 if quick else 0.26
+	var stagger := 0.12 if quick else 0.18
 	var vaults := 0
 	var wilds := 0
 	for c in MagmaMath.COLS:
 		if c > 0 and not _hurry:
 			var d := stagger
-			var vault_near := vaults >= MagmaMath.LOCK_TRIGGER - 2 and vaults < MagmaMath.LOCK_TRIGGER and vaults + MagmaMath.ROWS * (MagmaMath.COLS - c) >= MagmaMath.LOCK_TRIGGER
+			# one Vault short, or two short with at least two reels still to land
+			var to_go := MagmaMath.COLS - c
+			var vault_near := vaults == MagmaMath.LOCK_TRIGGER - 1 or (vaults == MagmaMath.LOCK_TRIGGER - 2 and to_go >= 2)
 			var wild_near := wilds == MagmaMath.WHEEL_TRIGGER - 1
 			if vault_near or wild_near:
 				if _tease == "":
@@ -785,7 +803,7 @@ class RespinReel:
 	func _draw() -> void:
 		var h := size.y
 		var a := 0.12 + (0.25 + 0.2 * sin(_t * 16.0) if glow else 0.0)
-		draw_style_box(UIKit.box(Color(MagmaArt.LAVA, a), 16, Color(MagmaArt.LAVA_HOT, 0.25 + (0.6 if glow else 0.0)), 2), Rect2(Vector2.ZERO, size).grow(-4.0))
+		UIKit.draw_box(self, Rect2(Vector2.ZERO, size).grow(-4.0), Color(MagmaArt.LAVA, a), 16, Color(MagmaArt.LAVA_HOT, 0.25 + (0.6 if glow else 0.0)), 2)
 		var blurred := _state == "spin" and speed > 900.0
 		var base := floori(_scroll / h)
 		for n in range(base - 1, base + 2):

@@ -41,11 +41,11 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var col: Color = machine["color"]
 	var r := Rect2(Vector2.ZERO, size)
-	draw_style_box(UIKit.box(Color(0.02, 0.03, 0.05, 0.6), 22, Color(col, 0.35), 2), r)
+	UIKit.draw_box(self, r, Color(0.02, 0.03, 0.05, 0.6), 22, Color(col, 0.35), 2)
 	if _real == null:
 		_draw_teaser(r, col)
 	# frosted glass: a cool wash with two slanted reflections drifting across
-	draw_style_box(UIKit.box(Color(0.55, 0.65, 0.8, 0.12), 22), r)
+	UIKit.draw_box(self, r, Color(0.55, 0.65, 0.8, 0.12), 22)
 	for k in 2:
 		var x := fmod(_t * 28.0 + k * size.x * 0.55, size.x * 1.6) - size.x * 0.3
 		var w := 46.0 if k == 0 else 22.0
@@ -68,7 +68,7 @@ func _draw_teaser(r: Rect2, col: Color) -> void:
 			var pulse := 0.5 + 0.5 * sin(_t * 1.6 + c * 0.9 + row * 1.7)
 			var tint := col.lerp(Color.WHITE, 0.15 * pulse)
 			tint.a = 0.32 + 0.18 * pulse
-			draw_style_box(UIKit.box(Color(col, 0.05), 10, Color(col, 0.12), 1), Rect2(center - Vector2(cw, ch) * 0.46, Vector2(cw, ch) * 0.92))
+			UIKit.draw_box(self, Rect2(center - Vector2(cw, ch) * 0.46, Vector2(cw, ch) * 0.92), Color(col, 0.05), 10, Color(col, 0.12), 1)
 			match kind:
 				"prism_split":
 					var hue := fmod(0.08 * (c + row) + _t * 0.05, 1.0)
@@ -94,6 +94,6 @@ func _draw_lock(c: Vector2, s: float, col: Color) -> void:
 	draw_arc(c + Vector2(0, -s * 0.25), s * 0.42, PI, TAU, 24, Color(0.85, 0.88, 0.95), s * 0.16, true)
 	# body
 	var body := Rect2(c + Vector2(-s * 0.62, -s * 0.28), Vector2(s * 1.24, s * 0.95))
-	draw_style_box(UIKit.box(col.lerp(Color.WHITE, 0.25), int(s * 0.2), col.lerp(Color.WHITE, 0.6), 2, Color(col, 0.5), int(s * 0.4)), body)
+	UIKit.draw_box(self, body, col.lerp(Color.WHITE, 0.25), int(s * 0.2), col.lerp(Color.WHITE, 0.6), 2, Color(col, 0.5), int(s * 0.4))
 	UIKit.disc(self, body.get_center() + Vector2(0, -s * 0.06), s * 0.13, Color(0.05, 0.06, 0.1))
 	UIKit.poly(self, PackedVector2Array([body.get_center() + Vector2(-s * 0.06, 0), body.get_center() + Vector2(s * 0.06, 0), body.get_center() + Vector2(s * 0.04, s * 0.24), body.get_center() + Vector2(-s * 0.04, s * 0.24)]), Color(0.05, 0.06, 0.1))

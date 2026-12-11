@@ -138,12 +138,12 @@ func _draw_art() -> void:
 	UIKit.disc(_art, c, 150.0, Color(UIKit.PURPLE, 0.12))
 	var bob := sin(_t * 2.2) * 6.0
 	var body := Rect2(c + Vector2(-170, -120 + bob), Vector2(340, 240))
-	_art.draw_style_box(UIKit.box(Color("2a1f4f"), 40, UIKit.GOLD, 6, Color(UIKit.GOLD, 0.35), 24), body)
+	UIKit.draw_box(_art, body, Color("2a1f4f"), 40, UIKit.GOLD, 6, Color(UIKit.GOLD, 0.35), 24)
 	var syms := ["7", "star", "gem", "7", "heart", "bolt"]
 	var cols := [UIKit.GOLD, UIKit.CYAN, UIKit.PINK]
 	for k in 3:
 		var win := Rect2(Vector2(body.position.x + 24 + k * 102, body.position.y + 30), Vector2(88, 180))
-		_art.draw_style_box(UIKit.box(Color(0.04, 0.05, 0.08), 16), win)
+		UIKit.draw_box(_art, win, Color(0.04, 0.05, 0.08), 16)
 		# each reel scrolls at its own speed; the symbol in the middle is the one "landing"
 		var speed := 3.0 + k * 1.1
 		var pos := _t * speed

@@ -27,11 +27,12 @@ func show_section(which: String) -> void:
 
 ## Called by the home screen whenever this page comes into view.
 func on_shown() -> void:
-	if section == "club" and not GameState.in_club() and not SocialTab._prompted:
-		SocialTab._prompted = true
-		var root := get_tree().get_first_node_in_group("ui_root")
-		ClubPage.show_prompt(root, func() -> void: pass, func() -> void:
-			ClubForms.create(root, func() -> void: show_section("club")))
+	var root := get_tree().get_first_node_in_group("ui_root")
+	NamePrompt.ensure(root, func() -> void:
+		if section == "club" and not GameState.in_club() and not SocialTab._prompted:
+			SocialTab._prompted = true
+			ClubPage.show_prompt(root, func() -> void: pass, func() -> void:
+				ClubForms.create(root, func() -> void: show_section("club"))))
 
 
 func _switch() -> Control:

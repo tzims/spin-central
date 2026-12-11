@@ -287,6 +287,30 @@ static func box(bg: Color, radius: int = 24, border: Color = Color.TRANSPARENT, 
 	return s
 
 
+## Draws a rounded box straight away, like ci.draw_style_box(box(...), rect), but with one shared
+## StyleBoxFlat instead of a new one each frame: a StyleBoxFlat turns into triangles the moment
+## it's drawn, so it can be changed and reused for the next box. A see-through fill (a glow
+## or an outline) skips drawing its middle.
+static var _scratch: StyleBoxFlat
+
+
+static func draw_box(ci: CanvasItem, rect: Rect2, bg: Color, radius: int = 24, border: Color = Color.TRANSPARENT, border_w: int = 0, shadow: Color = Color.TRANSPARENT, shadow_size: int = 0, _margin: float = -1.0) -> void:
+	if _scratch == null:
+		_scratch = StyleBoxFlat.new()
+		_scratch.anti_aliasing = true
+	var s := _scratch
+	s.bg_color = bg
+	s.draw_center = bg.a > 0.002
+	s.set_corner_radius_all(radius)
+	s.border_color = border
+	s.set_border_width_all(border_w if border_w > 0 and border.a > 0.002 else 0)
+	s.shadow_color = shadow
+	s.shadow_size = shadow_size if shadow.a > 0.002 else 0
+	if not s.draw_center and s.border_width_left == 0 and s.shadow_size == 0:
+		return
+	ci.draw_style_box(s, rect)
+
+
 ## Frosted-glass card. `border` is softened towards white so every card shares the glass edge.
 ## `glow_color` marks a highlighted card with a brighter, slightly tinted edge.
 static func panel(bg: Color = PANEL, radius: int = 28, border: Color = GLASS_EDGE, margin: float = 24.0, glow_color: Color = Color.TRANSPARENT) -> PanelContainer:
@@ -296,8 +320,14 @@ static func panel(bg: Color = PANEL, radius: int = 28, border: Color = GLASS_EDG
 		edge = Color(glow_color.lerp(Color.WHITE, 0.25), 0.6)
 	var fill := Color(bg.r, bg.g, bg.b, clampf(bg.a, 0.35, 0.85))
 	p.add_theme_stylebox_override("panel", box(fill, radius, edge, 2, Color.TRANSPARENT, 0, margin))
-	p.material = glass_material()
+	if glass:
+		p.material = glass_material()
 	return p
+
+
+## Off while a machine screen builds: its panels sit over a board that redraws every frame, and
+## the frosted glass would copy and blur the screen behind each of them every frame too.
+static var glass := true
 
 
 static func spacer(expand: bool = true, min_size: float = 0.0, vertical: bool = false) -> Control:

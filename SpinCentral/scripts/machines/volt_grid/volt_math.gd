@@ -55,7 +55,7 @@ const MAX_WIN_X := 5000 ## a single spin pays at most this many times the bet
 
 ## Bigger bets unlock with the player's level AND their mastery of this machine (spins played on it).
 const BETS := [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000]
-const BET_UNLOCK_LEVEL := [1, 1, 1, 3, 6, 10, 15, 20, 30]
+const BET_UNLOCK_LEVEL := [1, 1, 1, 4, 6, 10, 15, 20, 30]
 const BET_MASTERY := [1, 1, 1, 2, 3, 4, 5, 6, 8]
 
 

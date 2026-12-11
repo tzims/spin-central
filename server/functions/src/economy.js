@@ -7,14 +7,21 @@ const magma = require('./magma');
 const { toInt, isObj, clamp } = volt;
 
 const VERSION = 4;
-const STARTING_COINS = 25000;
-const TOPUP_AMOUNT = 10000;
-const TOPUP_COOLDOWN_SEC = 7200;
+const STARTING_COINS = 60000;
 const DAY_SEC = 86400;
 const WEEK_SEC = 604800;
-const DAILY_REWARDS = [2000, 3000, 4000, 5000, 6500, 8000, 15000];
+// Rewards that grow with the player are counted in bet units (betUnit): see economy.gd.
+const TOPUP_BETS = 40;
+const TOPUP_MIN = 10000;
+const TOPUP_COOLDOWN_SEC = 7200;
+const TOPUP_COOLDOWN_NEW_SEC = 3600;
+const TOPUP_NEW_LEVEL = 10;
+const DAILY_BETS = [8, 10, 12, 15, 18, 22, 40];
+const LEVEL_UP_BETS = 15;
+const WELCOME_SPIN = 6;
+const WELCOME_GRID = [1, 6, 2, 6, 3, 4, 0, 5, 2, 1, 3, 6, 4, 6, 0];
 
-const AD_REWARD = 2500;
+const AD_BETS = 10;
 const AD_DAILY_CAP = 5;
 const PRODUCTS = [
   { id: 'sc.coins.40k', coins: 40000, name: 'Pocket', ref_price: '£0.99' },
@@ -22,41 +29,49 @@ const PRODUCTS = [
   { id: 'sc.coins.260k', coins: 260000, name: 'Bag', ref_price: '£4.99' },
   { id: 'sc.coins.600k', coins: 600000, name: 'Vault', ref_price: '£9.99' },
   { id: 'sc.coins.1400k', coins: 1400000, name: 'Reactor', ref_price: '£19.99' },
+  { id: 'sc.starter', coins: 0, name: 'Starter pack', ref_price: '£1.99', starter: true },
 ];
+const STARTER_BETS = 30;
+const STARTER_TOKENS = 10;
 const product = (id) => PRODUCTS.find((x) => x.id === id) || null;
 
+// bets: the reward in bet units. machine: only progresses there, and only rolled once it's open.
 const MISSION_POOL = [
   [
-    { id: 'spins25', kind: 'spins', param: 0, target: 25, reward: 2000 },
-    { id: 'wins10', kind: 'wins', param: 0, target: 10, reward: 2000 },
-    { id: 'cluster5x3', kind: 'cluster', param: 5, target: 3, reward: 2500 },
+    { id: 'spins25', kind: 'spins', param: 0, target: 25, bets: 8 },
+    { id: 'wins10', kind: 'wins', param: 0, target: 10, bets: 8 },
+    { id: 'cluster5x3', kind: 'cluster', param: 5, target: 3, bets: 8, machine: 'volt_grid' },
+    { id: 'magma30', kind: 'magma_spins', param: 0, target: 30, bets: 8, machine: 'magma_vaults' },
   ],
   [
-    { id: 'mult4x2', kind: 'multiplier', param: 4, target: 2, reward: 4000 },
-    { id: 'cores15', kind: 'cores', param: 0, target: 15, reward: 4000 },
-    { id: 'wild4', kind: 'wild', param: 0, target: 4, reward: 3500 },
-    { id: 'cluster7', kind: 'cluster', param: 7, target: 1, reward: 4000 },
+    { id: 'mult4x2', kind: 'multiplier', param: 4, target: 2, bets: 15, machine: 'volt_grid' },
+    { id: 'cores15', kind: 'cores', param: 0, target: 15, bets: 15 },
+    { id: 'wild4', kind: 'wild', param: 0, target: 4, bets: 15 },
+    { id: 'cluster7', kind: 'cluster', param: 7, target: 1, bets: 15, machine: 'volt_grid' },
+    { id: 'big5x3', kind: 'bigwin', param: 5, target: 3, bets: 15 },
+    { id: 'vaults12', kind: 'vaults', param: 0, target: 12, bets: 15, machine: 'magma_vaults' },
   ],
   [
-    { id: 'big10', kind: 'bigwin', param: 10, target: 1, reward: 7000 },
-    { id: 'overload1', kind: 'overload', param: 0, target: 1, reward: 8000 },
-    { id: 'mult10', kind: 'multiplier', param: 10, target: 1, reward: 7500 },
+    { id: 'big10', kind: 'bigwin', param: 10, target: 1, bets: 30 },
+    { id: 'overload1', kind: 'overload', param: 0, target: 1, bets: 30 },
+    { id: 'mult10', kind: 'multiplier', param: 10, target: 1, bets: 30, machine: 'volt_grid' },
+    { id: 'wheel1', kind: 'wheel', param: 0, target: 1, bets: 30, machine: 'magma_vaults' },
   ],
 ];
 
 const WEEKLY_POOL = [
   [
-    { id: 'w_spins400', kind: 'spins', param: 0, target: 400, reward: 20000 },
-    { id: 'w_wins150', kind: 'wins', param: 0, target: 150, reward: 20000 },
+    { id: 'w_spins400', kind: 'spins', param: 0, target: 400, bets: 40 },
+    { id: 'w_wins150', kind: 'wins', param: 0, target: 150, bets: 40 },
   ],
   [
-    { id: 'w_feature3', kind: 'overload', param: 0, target: 3, reward: 35000 },
-    { id: 'w_big25', kind: 'bigwin', param: 25, target: 2, reward: 35000 },
+    { id: 'w_feature3', kind: 'overload', param: 0, target: 3, bets: 70 },
+    { id: 'w_big25', kind: 'bigwin', param: 25, target: 2, bets: 70 },
   ],
   [
-    { id: 'w_club300', kind: 'club', param: 0, target: 300, reward: 50000 },
-    { id: 'w_gift10', kind: 'gift', param: 0, target: 10, reward: 40000 },
-    { id: 'w_big50', kind: 'bigwin', param: 50, target: 1, reward: 60000 },
+    { id: 'w_club300', kind: 'club', param: 0, target: 300, bets: 100 },
+    { id: 'w_gift10', kind: 'gift', param: 0, target: 10, bets: 100 },
+    { id: 'w_big50', kind: 'bigwin', param: 50, target: 1, bets: 100 },
   ],
 ];
 
@@ -131,10 +146,11 @@ const TITLES = [
   { id: 'volt_master', level: 1, mastery: ['volt_grid', 10] }, { id: 'vault_master', level: 1, mastery: ['magma_vaults', 10] },
 ];
 const MASTERY_REWARDS = [
-  { coins: 0, tokens: 0 }, { coins: 5000, tokens: 0 }, { coins: 10000, tokens: 5 }, { coins: 20000, tokens: 0 },
-  { coins: 35000, tokens: 10 }, { coins: 50000, tokens: 0 }, { coins: 75000, tokens: 15 }, { coins: 110000, tokens: 0 },
-  { coins: 160000, tokens: 20 }, { coins: 250000, tokens: 30 },
+  { bets: 0, tokens: 0 }, { bets: 5, tokens: 0 }, { bets: 8, tokens: 5 }, { bets: 12, tokens: 0 },
+  { bets: 16, tokens: 10 }, { bets: 20, tokens: 0 }, { bets: 25, tokens: 15 }, { bets: 30, tokens: 0 },
+  { bets: 40, tokens: 20 }, { bets: 60, tokens: 30 },
 ];
+const COUNT_TIERS_BELOW = 2;
 const MASTERY_CHALLENGES = [
   { id: 'features', target: 50, coins: 100000, tokens: 15 },
   { id: 'big', target: 10, coins: 150000, tokens: 20 },
@@ -144,24 +160,31 @@ const MASTERY_LEGEND = { volt_grid: 'volt_legend', magma_vaults: 'magma_legend' 
 const TOKEN_MAX_BET_INDEX = 2;
 
 // Gifts: paid by the game, the sender loses nothing (coins never pass between players).
-const GIFT_AMOUNT = 2500;
+const GIFT_BETS = 4;
 const GIFT_SEND_CAP = 10;
-const GIFT_OPEN_CAP = 20;
+const GIFT_OPEN_CAP = 8;
 const GIFT_XP = 50;
 const FRIENDS_MAX = 50;
 
 // Clubs and the weekly Club Spinoff (see economy.gd).
 const CLUB_MAX = 20;
 const CLUB_CREATE_COST = 50000;
-// Clubs open at this level, for joining and for starting one.
-const CLUB_LEVEL = 10;
-const CLUB_CREATE_LEVEL = CLUB_LEVEL;
+// Joining a club opens at CLUB_LEVEL; starting one at CLUB_CREATE_LEVEL.
+const CLUB_LEVEL = 5;
+const CLUB_CREATE_LEVEL = 10;
 const CLUB_REJOIN_SEC = 86400;
 const SPINOFF_DAILY_CAP = 400;
-const SPINOFF_WIN = { coins: 30000, xp: 1500 };
-const SPINOFF_TAKE_PART = { coins: 8000, xp: 400 };
-const CLUB_XP_WIN = 1000;
-const CLUB_XP_TAKE_PART = 250;
+const SPINOFF_MIN_POINTS = 150;
+const SPINOFF_WIN = { bets: 25, xp: 1500 };
+const SPINOFF_TAKE_PART = { bets: 8, xp: 400 };
+const SPINOFF_CHESTS = [[2000, 5], [5000, 10], [10000, 20]];
+const CLUB_XP_WIN = 1500;
+const CLUB_XP_TAKE_PART = 500;
+// Club treasury: members chip in their own coins; at the goal the club gets an XP boost for a week.
+const CLUB_CHIP_IN_BETS = 20;
+const CLUB_BOOST_GOAL = 2000000;
+const CLUB_BOOST_SEC = 7 * 86400;
+const CLUB_BOOST_XP = 10;
 const CLUB_RANKS = [
   { name: 'Bronze', xp: 0, xp_bonus: 0 },
   { name: 'Silver', xp: 1000, xp_bonus: 2 },
@@ -176,20 +199,23 @@ const CLUB_RANKS = [
 const MAX_BOARDS = 2;
 const POINTS_PER_TIER = 10;
 const PLAYABLE = ['volt_grid', 'magma_vaults'];
-const MACHINE_LEVEL = { volt_grid: 1, magma_vaults: 5 };
+const MACHINE_LEVEL = { volt_grid: 1, magma_vaults: 3 };
 const machineLevel = (id) => (Object.prototype.hasOwnProperty.call(MACHINE_LEVEL, id) ? MACHINE_LEVEL[id] : 999);
 const BOARD_REWARDS = [
-  { id: 'first', text: '#1', coins: 250000, xp: 10000 },
-  { id: 'top5', text: '#2 to #5', coins: 100000, xp: 5000 },
-  { id: 'top10', text: 'Top 10%', coins: 50000, xp: 2500 },
-  { id: 'top25', text: 'Top 25%', coins: 25000, xp: 1500 },
-  { id: 'top50', text: 'Top 50%', coins: 10000, xp: 750 },
-  { id: 'entry', text: 'Everyone who scores', coins: 2500, xp: 250 },
+  { id: 'first', text: '#1', coins: 100000, xp: 10000 },
+  { id: 'top5', text: '#2 to #5', coins: 50000, xp: 5000 },
+  { id: 'top10', text: 'Top 10%', coins: 25000, xp: 2500 },
+  { id: 'top25', text: 'Top 25%', coins: 12000, xp: 1500 },
+  { id: 'top50', text: 'Top 50%', coins: 5000, xp: 750 },
+  { id: 'entry', text: 'Everyone who scores', coins: 1500, xp: 250 },
 ];
 const RIVALS_MAX = 30;
 const REAL_PLAYERS_TARGET = 1000;
 const RIVAL_TOP = 26000;
 
+// Featured styles: buyable only in their week, at any level, for FEATURED_BETS bet units.
+const FEATURED = ['carnival', 'haunted', 'candy'];
+const FEATURED_BETS = 50;
 const COSMETICS = [
   { id: 'teal', level: 1, price: 0 },
   { id: 'crimson', level: 2, price: 25000 },
@@ -200,6 +226,12 @@ const COSMETICS = [
   { id: 'arctic', level: 12, price: 200000 },
   { id: 'obsidian', level: 15, price: 300000 },
   { id: 'prismatic', level: 20, price: 500000 },
+  { id: 'abyss', level: 25, price: 1000000 },
+  { id: 'storm', level: 30, price: 2000000 },
+  { id: 'celestial', level: 40, price: 5000000 },
+  { id: 'carnival', level: 1, price: 0, featured: true },
+  { id: 'haunted', level: 1, price: 0, featured: true },
+  { id: 'candy', level: 1, price: 0, featured: true },
   { id: 'club_ember', level: 1, price: 0, club_rank: 3 },
   { id: 'club_frost', level: 1, price: 0, club_rank: 5 },
   { id: 'club_legend', level: 1, price: 0, club_rank: 6 },
@@ -282,6 +314,27 @@ function unlockedBetIndex(level, mastery = 99) {
 }
 
 const machineSpins = (p, mid) => (isObj(p.machines[mid]) ? toInt(p.machines[mid].spins ?? 0) : 0);
+
+// Bet units: the bet one step below the biggest bet the level opens (see economy.gd).
+const betUnit = (level) => volt.BETS[Math.max(0, unlockedBetIndex(level) - 1)];
+const levelUpCoins = (level) => LEVEL_UP_BETS * volt.BETS[unlockedBetIndex(level)];
+const topupAmount = (level) => Math.max(TOPUP_MIN, TOPUP_BETS * betUnit(level));
+const topupCooldown = (level) => (level < TOPUP_NEW_LEVEL ? TOPUP_COOLDOWN_NEW_SEC : TOPUP_COOLDOWN_SEC);
+const adReward = (level) => AD_BETS * betUnit(level);
+const giftAmount = (level) => GIFT_BETS * betUnit(level);
+const missionReward = (level, t) => (t.bets ?? 0) * betUnit(level);
+const masteryCoins = (level, mastery) => MASTERY_REWARDS[mastery - 1].bets * betUnit(level);
+const chipInAmount = (level) => CLUB_CHIP_IN_BETS * betUnit(level);
+function packMultiplier(level) {
+  if (level < 5) return 1;
+  if (level < 10) return 2;
+  if (level < 15) return 4;
+  return 8;
+}
+const packCoins = (level, prod) => (prod.starter ? STARTER_BETS * betUnit(level) : prod.coins * packMultiplier(level));
+const featuredStyle = (now) => FEATURED[weekOf(now) % FEATURED.length];
+const stylePrice = (level, c) => (c.featured ? FEATURED_BETS * betUnit(level) : c.price);
+const spinCounts = (level, mastery, betIndex) => betIndex >= unlockedBetIndex(level, mastery) - COUNT_TIERS_BELOW;
 const pointsForBet = (i) => POINTS_PER_TIER * (i + 1);
 
 function rewardTier(rank, total) {
@@ -407,12 +460,13 @@ function masteryRecord(p, mid) {
 
 const achievement = (id) => ACHIEVEMENTS.find((a) => a.id === id) || null;
 
-function rollMissions(uid, day) {
+function rollMissions(uid, day, level = 1) {
   let s = ((stableHash(uid) + day * 7919) % 2147483646) + 1;
   const out = [];
   for (const tier of MISSION_POOL) {
+    const options = tier.filter((t) => !t.machine || machineLevel(t.machine) <= level);
     s = (s * 48271) % 2147483647;
-    out.push({ id: tier[s % tier.length].id, progress: 0, claimed: false });
+    out.push({ id: options[s % options.length].id, progress: 0, claimed: false });
   }
   return out;
 }
@@ -433,12 +487,13 @@ function newProfile(uid, now) {
     last_week: { week: -1, boards: {}, claimed: true },
     name_set: 0,
     cosmetics: { owned: ['teal'], equipped: {} },
-    daily: { streak: 0, last_day: -1 },
+    daily: { streak: 0, last_day: -1, grace: -1 },
+    welcome_done: false,
     missions: { day: -1, list: [] },
     achievements: [],
     last_topup: 0,
     ads: { day: -1, count: 0 },
-    purchases: { count: 0, coins: 0 },
+    purchases: { count: 0, coins: 0, starter: false },
     social: newSocial(),
     banner: { bg: 'night', badges: [], frame: 'basic', title: 'newcomer' },
     mastery: {},
@@ -451,7 +506,7 @@ function newProfile(uid, now) {
   };
 }
 
-const newClubInfo = () => ({ id: '', name: '', tag: '', rank: 0, best_rank: 0, left_at: 0 });
+const newClubInfo = () => ({ id: '', name: '', tag: '', rank: 0, best_rank: 0, left_at: 0, boost_until: 0 });
 const isClubId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(id);
 const str = (v, maxLen) => (typeof v === 'string' ? v.slice(0, maxLen) : '');
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -515,7 +570,9 @@ function sanitizeProfile(d, uid, now) {
       }
     }
   }
-  if (isObj(d.daily)) p.daily = { streak: Math.max(0, toInt(d.daily.streak ?? 0)), last_day: toInt(d.daily.last_day ?? -1) };
+  if (isObj(d.daily)) p.daily = { streak: Math.max(0, toInt(d.daily.streak ?? 0)), last_day: toInt(d.daily.last_day ?? -1), grace: toInt(d.daily.grace ?? -1) };
+  // players from before the welcome bonus never get it
+  p.welcome_done = Boolean(d.welcome_done ?? true);
   if (isObj(d.missions)) p.missions = { day: toInt(d.missions.day ?? -1), list: sanitizeMissionList(d.missions.list) };
   if (isObj(d.weekly_missions)) p.weekly_missions = { week: toInt(d.weekly_missions.week ?? -1), list: sanitizeMissionList(d.weekly_missions.list) };
   if (Array.isArray(d.achievements)) {
@@ -525,7 +582,7 @@ function sanitizeProfile(d, uid, now) {
   }
   p.last_topup = toInt(d.last_topup ?? 0);
   if (isObj(d.ads)) p.ads = { day: toInt(d.ads.day ?? -1), count: clamp(toInt(d.ads.count ?? 0), 0, AD_DAILY_CAP) };
-  if (isObj(d.purchases)) p.purchases = { count: Math.max(0, toInt(d.purchases.count ?? 0)), coins: Math.max(0, toInt(d.purchases.coins ?? 0)) };
+  if (isObj(d.purchases)) p.purchases = { count: Math.max(0, toInt(d.purchases.count ?? 0)), coins: Math.max(0, toInt(d.purchases.coins ?? 0)), starter: Boolean(d.purchases.starter ?? false) };
   if (isObj(d.social)) {
     const s = d.social;
     p.social = {
@@ -549,6 +606,7 @@ function sanitizeProfile(d, uid, now) {
       rank: ok ? rank : 0,
       best_rank: clamp(Math.max(toInt(d.club.best_rank ?? 0), ok ? rank : 0), 0, CLUB_RANKS.length - 1),
       left_at: Math.max(0, toInt(d.club.left_at ?? 0)),
+      boost_until: ok ? Math.max(0, toInt(d.club.boost_until ?? 0)) : 0,
     };
   }
   if (isObj(d.banner)) {
@@ -608,7 +666,7 @@ function sanitizeBoards(b) {
 
 function refresh(p, uid, now) {
   const day = dayOf(now);
-  if (toInt(p.missions.day) !== day) p.missions = { day, list: rollMissions(uid, day) };
+  if (toInt(p.missions.day) !== day) p.missions = { day, list: rollMissions(uid, day, p.level) };
   const wk = weekOf(now);
   if (toInt(p.weekly.week) !== wk) {
     if (Object.keys(p.weekly.boards).length > 0) p.last_week = { week: toInt(p.weekly.week), boards: p.weekly.boards, claimed: false };
@@ -652,12 +710,16 @@ function checkAchievements(p, res) {
   }
 }
 
+// Every level gained pays levelUpCoins (res.level_coins holds the total).
 function addXp(p, amount, res) {
   p.xp += amount;
   while (p.xp >= xpNeeded(p.level)) {
     p.xp -= xpNeeded(p.level);
     p.level += 1;
     res.levels.push(p.level);
+    const coins = levelUpCoins(p.level);
+    p.coins += coins;
+    res.level_coins = (res.level_coins ?? 0) + coins;
   }
 }
 
@@ -707,17 +769,20 @@ function claimWeek(p, places) {
 
 // ---------------------------------------------------------------- styles and names
 
-function buyCosmetic(p, id) {
+function buyCosmetic(p, id, now) {
   const c = cosmetic(id);
   if (!c) return error('unknown_item');
   if (p.cosmetics.owned.includes(id)) return error('already_owned');
   if (p.level < c.level) return error('level_locked');
   if ((c.club_rank ?? 0) > p.club.best_rank) return error('club_rank_locked');
-  if (p.coins < c.price) return error('not_enough_coins');
-  p.coins -= c.price;
+  if (c.featured && featuredStyle(now) !== id) return error('not_featured');
+  const price = stylePrice(p.level, c);
+  if (p.coins < price) return error('not_enough_coins');
+  p.coins -= price;
   p.cosmetics.owned.push(id);
   const res = result();
   res.item = id;
+  res.price = price;
   checkAchievements(p, res);
   return res;
 }
@@ -764,21 +829,29 @@ function setName(p, name, now) {
 
 // ---------------------------------------------------------------- daily reward
 
+// One missed day a week is forgiven; from day 8 on every day pays the day 7 reward.
 function dailyStatus(p, now) {
   const day = dayOf(now);
   const last = toInt(p.daily.last_day);
   const streak = toInt(p.daily.streak);
   const available = last !== day;
   let nextStreak = streak;
-  if (available) nextStreak = last === day - 1 ? streak + 1 : 1;
-  const slot = (Math.max(nextStreak, 1) - 1) % DAILY_REWARDS.length;
-  return { available, streak, next_streak: nextStreak, slot, reward: DAILY_REWARDS[slot], seconds_left: (day + 1) * DAY_SEC - now };
+  let saved = false;
+  if (available) {
+    if (last === day - 1) nextStreak = streak + 1;
+    else if (last === day - 2 && streak > 0 && toInt(p.daily.grace ?? -1) !== weekOf(now)) {
+      nextStreak = streak + 1;
+      saved = true;
+    } else nextStreak = 1;
+  }
+  const slot = Math.min(Math.max(nextStreak, 1), DAILY_BETS.length) - 1;
+  return { available, streak, next_streak: nextStreak, slot, saved, reward: DAILY_BETS[slot] * betUnit(p.level), seconds_left: (day + 1) * DAY_SEC - now };
 }
 
 function claimDaily(p, now) {
   const st = dailyStatus(p, now);
   if (!st.available) return error('already_claimed');
-  p.daily = { streak: st.next_streak, last_day: dayOf(now) };
+  p.daily = { streak: st.next_streak, last_day: dayOf(now), grace: st.saved ? weekOf(now) : toInt(p.daily.grace ?? -1) };
   p.coins += st.reward;
   p.stats.best_streak = Math.max(p.stats.best_streak, st.next_streak);
   const res = result();
@@ -797,9 +870,10 @@ function claimMission(p, id) {
     if (m.claimed) return error('already_claimed');
     if (m.progress < t.target) return error('not_complete');
     m.claimed = true;
-    p.coins += t.reward;
+    const reward = missionReward(p.level, t);
+    p.coins += reward;
     const res = result();
-    res.reward = t.reward;
+    res.reward = reward;
     return res;
   }
   return error('unknown_mission');
@@ -812,9 +886,10 @@ function claimWeekly(p, id) {
     if (m.claimed) return error('already_claimed');
     if (m.progress < t.target) return error('not_complete');
     m.claimed = true;
-    p.coins += t.reward;
+    const reward = missionReward(p.level, t);
+    p.coins += reward;
     const res = result();
-    res.reward = t.reward;
+    res.reward = reward;
     if (p.weekly_missions.list.every((o) => o.claimed)) grant(p, 'weekly_all', res);
     return res;
   }
@@ -845,7 +920,7 @@ function claimMastery(p, machineId, level, challenge) {
     if (masteryLevel(machineSpins(p, machineId)) < level) return error('not_complete');
     if (rec.levels.includes(level)) return error('already_claimed');
     rec.levels.push(level);
-    coins = MASTERY_REWARDS[level - 1].coins;
+    coins = masteryCoins(p.level, level);
     toks = MASTERY_REWARDS[level - 1].tokens;
   } else {
     const ch = MASTERY_CHALLENGES.find((c) => c.id === challenge);
@@ -896,41 +971,72 @@ function openGifts(p, count, now) {
   const n = Math.min(Math.max(0, count), GIFT_OPEN_CAP - p.gifts.opened);
   if (count > 0 && n <= 0) return error('open_limit');
   p.gifts.opened += n;
-  p.coins += n * GIFT_AMOUNT;
+  const each = giftAmount(p.level);
+  p.coins += n * each;
   const res = result();
   res.opened = n;
-  res.reward = n * GIFT_AMOUNT;
+  res.reward = n * each;
   return res;
 }
 
 // ---------------------------------------------------------------- club spinoff
 
+function chestBets(clubPoints) {
+  let b = 0;
+  for (const c of SPINOFF_CHESTS) if (clubPoints >= c[0]) b += c[1];
+  return b;
+}
+
+// outcome: { won, us: club points }. Members under SPINOFF_MIN_POINTS get nothing (res.too_few).
 function claimSpinoff(p, outcome) {
   const ls = p.last_spinoff;
   if (ls.claimed || ls.points <= 0) return error('nothing_to_claim');
   const won = Boolean(isObj(outcome) && outcome.won);
-  const r = won ? SPINOFF_WIN : SPINOFF_TAKE_PART;
   ls.claimed = true;
-  p.coins += r.coins;
-  if (won) p.stats.spinoff_wins += 1;
   const res = result();
+  res.won = won;
+  if (ls.points < SPINOFF_MIN_POINTS) {
+    res.too_few = true;
+    res.reward = 0;
+    res.chest = 0;
+    res.xp = 0;
+    return res;
+  }
+  const r = won ? SPINOFF_WIN : SPINOFF_TAKE_PART;
+  const unit = betUnit(p.level);
+  const coins = r.bets * unit;
+  const chest = chestBets(isObj(outcome) ? toInt(outcome.us ?? 0) : 0) * unit;
+  p.coins += coins + chest;
+  if (won) p.stats.spinoff_wins += 1;
   addXp(p, r.xp, res);
   checkAchievements(p, res);
-  res.won = won;
-  res.reward = r.coins;
+  res.reward = coins + chest;
+  res.chest = chest;
   res.xp = r.xp;
   return res;
 }
 
-const topupSecondsLeft = (p, now) => Math.max(0, toInt(p.last_topup) + TOPUP_COOLDOWN_SEC - now);
+// Takes the player's chip-in for their club's treasury (clubs.js adds it to the club).
+function clubChipIn(p) {
+  if (p.club.id === '') return error('not_in_club');
+  const amount = chipInAmount(p.level);
+  if (p.coins < amount) return error('not_enough_coins');
+  p.coins -= amount;
+  const res = result();
+  res.amount = amount;
+  return res;
+}
+
+const topupSecondsLeft = (p, now) => Math.max(0, toInt(p.last_topup) + topupCooldown(p.level) - now);
 
 function claimTopup(p, now) {
   if (p.coins >= volt.BETS[0]) return error('not_needed');
   if (topupSecondsLeft(p, now) > 0) return error('cooldown');
-  p.coins += TOPUP_AMOUNT;
+  const amount = topupAmount(p.level);
+  p.coins += amount;
   p.last_topup = now;
   const res = result();
-  res.reward = TOPUP_AMOUNT;
+  res.reward = amount;
   return res;
 }
 
@@ -947,19 +1053,26 @@ function grantAdReward(p, now) {
   const day = dayOf(now);
   const count = toInt(p.ads.day) === day ? toInt(p.ads.count) + 1 : 1;
   p.ads = { day, count };
-  p.coins += AD_REWARD;
+  const reward = adReward(p.level);
+  p.coins += reward;
   const res = result();
-  res.reward = AD_REWARD;
+  res.reward = reward;
   return res;
 }
 
 function grantPurchase(p, productId) {
   const prod = product(productId);
   if (!prod) return error('unknown_product');
-  p.coins += prod.coins;
-  p.purchases = { count: toInt(p.purchases.count) + 1, coins: toInt(p.purchases.coins) + prod.coins };
+  const coins = packCoins(p.level, prod);
+  const starter = Boolean(prod.starter);
+  p.coins += coins;
+  p.purchases = { count: toInt(p.purchases.count) + 1, coins: toInt(p.purchases.coins) + coins, starter: Boolean(p.purchases.starter) || starter };
   const res = result();
-  res.reward = prod.coins;
+  if (starter) {
+    p.tokens[volt.MACHINE_ID] = tokens(p, volt.MACHINE_ID) + STARTER_TOKENS;
+    res.tokens = STARTER_TOKENS;
+  }
+  res.reward = coins;
   res.product_id = productId;
   return res;
 }
@@ -972,12 +1085,16 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0, 
   if (!PLAYABLE.includes(machineId)) return error('unknown_machine');
   if (p.level < machineLevel(machineId)) return error('machine_locked');
   if (!Number.isInteger(betIndex) || betIndex < 0 || betIndex >= volt.BETS.length) return error('bad_bet');
-  if (betIndex > unlockedBetIndex(p.level, masteryLevel(machineSpins(p, machineId)))) return error('bet_locked');
+  const mastery = masteryLevel(machineSpins(p, machineId));
+  if (betIndex > unlockedBetIndex(p.level, mastery)) return error('bet_locked');
   if (useToken) {
     if (tokens(p, machineId) <= 0) return error('no_tokens');
     betIndex = Math.min(betIndex, TOKEN_MAX_BET_INDEX);
   }
   const bet = volt.BETS[betIndex];
+  // only bets near the player's top bet count towards mastery, board points and missions
+  const counts = spinCounts(p.level, mastery, betIndex);
+  let welcome = false;
   let r;
   if (machineId === magma.MACHINE_ID) {
     if (!isObj(p.machines[machineId])) p.machines[machineId] = { spins: 0, seed: 0 };
@@ -986,7 +1103,7 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0, 
     const seed = forcedSeed > 0 ? forcedSeed : randInt(2147483646) + 1;
     r = magma.spin(bet, seed);
     mm.seed = seed;
-    mm.spins = toInt(mm.spins ?? 0) + 1;
+    if (counts) mm.spins = toInt(mm.spins ?? 0) + 1;
   } else {
     if (!isObj(p.machines[machineId])) p.machines[machineId] = { bets: {}, grid: [], spins: 0 };
     const m = p.machines[machineId];
@@ -994,10 +1111,16 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0, 
     const state = volt.sanitizeState(m.bets[key]);
     if (useToken && state.free_spins > 0) return error('in_feature');
     if (state.free_spins === 0 && !useToken && p.coins < bet) return error('not_enough_coins');
-    r = volt.spin(bet, state, randInt, forcedGrid);
+    let grid = forcedGrid;
+    if (!p.welcome_done && state.free_spins === 0 && !useToken && grid.length === 0 && p.stats.spins + 1 >= WELCOME_SPIN) {
+      grid = WELCOME_GRID;
+      welcome = true;
+    }
+    r = volt.spin(bet, state, randInt, grid);
     m.bets[key] = r.state;
     m.grid = r.grid;
-    m.spins = toInt(m.spins ?? 0) + 1;
+    if (counts) m.spins = toInt(m.spins ?? 0) + 1;
+    if (r.triggered) p.welcome_done = true;
   }
   const total = r.total_win;
   const paid = useToken ? 0 : r.cost;
@@ -1011,8 +1134,12 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0, 
   res.spin = r;
   res.token = useToken;
   res.bet = bet;
+  res.counts = counts;
+  if (welcome) res.welcome = true;
   let xp = Math.floor(paid / 10.0);
-  xp = Math.floor((xp * (100 + CLUB_RANKS[p.club.rank].xp_bonus)) / 100);
+  let bonus = CLUB_RANKS[p.club.rank].xp_bonus;
+  if (p.club.id !== '' && now < toInt(p.club.boost_until ?? 0)) bonus += CLUB_BOOST_XP;
+  xp = Math.floor((xp * (100 + bonus)) / 100);
   addXp(p, xp, res);
 
   const stats = p.stats;
@@ -1024,15 +1151,17 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0, 
   stats.best_x100 = Math.max(stats.best_x100, x100);
   if (r.triggered) stats.features += 1;
   res.points = 0;
-  if (Object.prototype.hasOwnProperty.call(p.weekly.boards, machineId)) {
+  if (counts && Object.prototype.hasOwnProperty.call(p.weekly.boards, machineId)) {
     res.points = pointsForBet(betIndex);
     p.weekly.boards[machineId] += res.points;
   }
 
   const rec = masteryRecord(p, machineId);
-  if (r.triggered) rec.features += 1;
-  if (total >= bet * 50) rec.big += 1;
-  rec.won += total;
+  if (counts) {
+    if (r.triggered) rec.features += 1;
+    if (total >= bet * 50) rec.big += 1;
+    rec.won += total;
+  }
 
   res.club_points = 0;
   if (p.club.id !== '') {
@@ -1060,11 +1189,14 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0, 
     maxMult = Math.max(maxMult, cl.multiplier);
     for (const i of cl.cells) if (r.grid[i] === volt.WILD) hasWild = true;
   }
+  const isMagma = machineId === magma.MACHINE_ID;
+  for (const l of r.lines || []) for (const i of l.cells) if (r.grid[i] === magma.WILD) hasWild = true;
 
   for (const list of [p.missions.list, p.weekly_missions.list]) {
     for (const ms of list) {
       const t = missionTemplate(ms.id);
       if (ms.claimed || !t || ms.progress >= t.target) continue;
+      if (!counts && t.kind !== 'club') continue;
       let gain = 0;
       const param = t.param;
       switch (t.kind) {
@@ -1072,8 +1204,11 @@ function spin(p, machineId, betIndex, randInt, forcedGrid, now, forcedSeed = 0, 
         case 'wins': gain = total > 0 ? 1 : 0; break;
         case 'cluster': for (const cl of clusters) if (cl.cells.length >= param) gain += 1; break;
         case 'multiplier': for (const cl of clusters) if (cl.multiplier >= param) gain += 1; break;
-        case 'cores': gain = toInt(r.wilds ?? 0); break;
+        case 'cores': gain = isMagma ? toInt(r.wild_count ?? 0) : toInt(r.wilds ?? 0); break;
         case 'wild': gain = hasWild ? 1 : 0; break;
+        case 'magma_spins': gain = isMagma ? 1 : 0; break;
+        case 'vaults': gain = isMagma ? magma.countVaults(r.tiers) : 0; break;
+        case 'wheel': gain = isMagma && Object.keys(r.wheel).length > 0 ? 1 : 0; break;
         case 'bigwin': gain = total >= bet * param ? 1 : 0; break;
         case 'overload': gain = r.triggered ? 1 : 0; break;
         case 'club': gain = res.club_points; break;
@@ -1119,7 +1254,7 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
     case 'join_board':
       return joinBoard(p, String(args.machine ?? ''));
     case 'buy_cosmetic':
-      return buyCosmetic(p, String(args.id ?? ''));
+      return buyCosmetic(p, String(args.id ?? ''), now);
     case 'equip_cosmetic':
       return equipCosmetic(p, String(args.machine ?? ''), String(args.id ?? ''));
     case 'set_banner':
@@ -1135,10 +1270,13 @@ module.exports = {
   ukOffset, weekStartsAt, weekEndsAt, masteryLevel, machineSpins, pointsForBet, rewardTier, checkName, nameKey,
   rivalCount, rivals, rivalPoints, joinBoard, claimWeek, buyCosmetic, equipCosmetic, setName, NAME_COOLDOWN_SEC,
   REFERRAL_BONUS, REFERRAL_CAP, REFERRAL_WINDOW_DAYS, REF_CODE_LEN, REF_CODE_CHARS, isRefCode,
-  STARTING_COINS, DAY_SEC, DAILY_REWARDS, stableHash, dayOf, weekOf, xpNeeded, unlockedBetIndex, guestName,
+  STARTING_COINS, DAY_SEC, DAILY_BETS, stableHash, dayOf, weekOf, xpNeeded, unlockedBetIndex, guestName,
   rollMissions, newProfile, sanitizeProfile, refresh, dailyStatus, claimDaily, claimMission, claimTopup,
-  topupSecondsLeft, spin, handle, AD_REWARD, AD_DAILY_CAP, PRODUCTS, product, adsLeft, grantAdReward, grantPurchase,
+  topupSecondsLeft, spin, handle, AD_BETS, AD_DAILY_CAP, PRODUCTS, product, adsLeft, grantAdReward, grantPurchase,
   ACHIEVEMENTS, BANNERS, FRAMES, TITLES, CLUB_RANKS, CLUB_MAX, CLUB_CREATE_COST, CLUB_CREATE_LEVEL, CLUB_LEVEL, CLUB_REJOIN_SEC, CLUB_XP_WIN, CLUB_XP_TAKE_PART,
-  SPINOFF_DAILY_CAP, GIFT_AMOUNT, GIFT_SEND_CAP, GIFT_OPEN_CAP, FRIENDS_MAX, BLOCKED_WORDS, isClubId, newClubInfo, clubRank,
+  SPINOFF_DAILY_CAP, GIFT_BETS, GIFT_SEND_CAP, GIFT_OPEN_CAP, FRIENDS_MAX, BLOCKED_WORDS, isClubId, newClubInfo, clubRank,
   grant, checkAchievements, bumpMissions, giftCheck, sendGift, openGifts, claimSpinoff, rollWeekly, bannerUnlocked, achievement,
+  betUnit, levelUpCoins, topupAmount, adReward, giftAmount, missionReward, packCoins, packMultiplier, featuredStyle, stylePrice,
+  spinCounts, chestBets, clubChipIn, chipInAmount, STARTER_BETS, STARTER_TOKENS, WELCOME_SPIN, SPINOFF_MIN_POINTS, SPINOFF_CHESTS,
+  SPINOFF_WIN, SPINOFF_TAKE_PART, CLUB_CHIP_IN_BETS, CLUB_BOOST_GOAL, CLUB_BOOST_SEC, CLUB_BOOST_XP, LEVEL_UP_BETS,
 };

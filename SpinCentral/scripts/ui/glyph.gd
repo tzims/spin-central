@@ -34,7 +34,7 @@ func _draw() -> void:
 			draw_arc(c + Vector2(r * 0.62, -r * 0.45), r * 0.3, -PI * 0.5, PI * 0.5, 12, accent, r * 0.12, true)
 			UIKit.poly(self, cup, accent)
 			draw_rect(Rect2(c.x - r * 0.1, c.y + r * 0.1, r * 0.2, r * 0.42), accent)
-			draw_style_box(UIKit.box(accent, int(r * 0.1)), Rect2(c.x - r * 0.5, c.y + r * 0.5, r, r * 0.28))
+			UIKit.draw_box(self, Rect2(c.x - r * 0.5, c.y + r * 0.5, r, r * 0.28), accent, int(r * 0.1))
 			UIKit.poly(self, PackedVector2Array([c + Vector2(-r * 0.4, -r * 0.72), c + Vector2(-r * 0.2, -r * 0.72), c + Vector2(-r * 0.3, -r * 0.2)]), accent.lightened(0.5))
 
 
@@ -42,5 +42,5 @@ func _draw() -> void:
 static func draw_lock(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 	var body := Rect2(c.x - r * 0.62, c.y - r * 0.1, r * 1.24, r * 0.95)
 	ci.draw_arc(c + Vector2(0, -r * 0.12), r * 0.4, PI, TAU, 20, col, r * 0.16, true)
-	ci.draw_style_box(UIKit.box(col, int(r * 0.2)), body)
+	UIKit.draw_box(ci, body, col, int(r * 0.2))
 	UIKit.disc(ci, body.get_center(), r * 0.14, UIKit.BG_DEEP)

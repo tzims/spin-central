@@ -122,7 +122,8 @@ func _all_club_ids() -> Array:
 func _public(cid: String, c: Dictionary) -> Dictionary:
 	return {"id": cid, "name": c["name"], "tag": c["tag"], "emblem": int(c["emblem"]), "color": int(c["color"]), "desc": c["desc"], "join": c["join"],
 		"min_level": int(c["min_level"]), "members": c["members"].size(), "max": Economy.CLUB_MAX, "xp": int(c["xp"]), "rank": int(c["rank"]),
-		"wins": int(c["wins"]), "losses": int(c["losses"])}
+		"wins": int(c["wins"]), "losses": int(c["losses"]), "treasury": int(c.get("treasury", 0)), "boost_goal": Economy.CLUB_BOOST_GOAL,
+		"boost_until": int(c.get("boost_until", 0)), "boost_xp": Economy.CLUB_BOOST_XP}
 
 
 ## A computer member's Spinoff points this week (some play a lot, some hardly at all).
@@ -282,7 +283,7 @@ func _handle(action: String, args: Dictionary, p: Dictionary, now: int) -> Dicti
 		"gifts":
 			_daily_gifts(p, now)
 			Economy.gift_check(p, "", _uid, now)
-			return {"ok": true, "inbox": w["inbox"], "can_open": Economy.GIFT_OPEN_CAP - int(p["gifts"]["opened"]), "amount": Economy.GIFT_AMOUNT, "sent": p["gifts"]["sent"], "send_cap": Economy.GIFT_SEND_CAP}
+			return {"ok": true, "inbox": w["inbox"], "can_open": Economy.GIFT_OPEN_CAP - int(p["gifts"]["opened"]), "amount": Economy.gift_amount(int(p["level"])), "sent": p["gifts"]["sent"], "send_cap": Economy.GIFT_SEND_CAP}
 		"gift_send":
 			var to := String(args.get("uid", ""))
 			var mates: Dictionary = club(p["club"]["id"]).get("members", {}) if p["club"]["id"] != "" else {}
@@ -547,6 +548,25 @@ func _handle(action: String, args: Dictionary, p: Dictionary, now: int) -> Dicti
 			return {"ok": true}
 		"club_report":
 			return {"ok": true}
+		"club_chip_in":
+			var cid: String = p["club"]["id"]
+			var c := club(cid)
+			if c.is_empty() or not c["members"].has(_uid):
+				return {"ok": false, "error": "not_in_club"}
+			if int(c.get("boost_until", 0)) > now:
+				return {"ok": false, "error": "boost_active"}
+			var r := Economy.club_chip_in(p)
+			if not r["ok"]:
+				return r
+			c["treasury"] = int(c.get("treasury", 0)) + int(r["amount"])
+			_post(cid, now * 1000, _uid, p["name"], "event", "%s chipped in %s coins" % [p["name"], _fmt(int(r["amount"]))])
+			if int(c["treasury"]) >= Economy.CLUB_BOOST_GOAL:
+				c["treasury"] = 0
+				c["boost_until"] = now + Economy.CLUB_BOOST_SEC
+				_post(cid, now * 1000 + 1, "club", c["name"], "event", "Treasury full! Everyone gets +%d%% XP for a week" % Economy.CLUB_BOOST_XP)
+			p["club"]["boost_until"] = int(c.get("boost_until", 0))
+			r["club"] = _public(cid, c)
+			return r
 		"claim_spinoff":
 			var ls: Dictionary = p["last_spinoff"]
 			var outcome := {"won": false}
@@ -575,7 +595,7 @@ func _befriend(p: Dictionary, id: String, now: int) -> Dictionary:
 func _join_profile(p: Dictionary, cid: String, _now: int) -> Dictionary:
 	var c := club(cid)
 	var best := int(p["club"]["best_rank"])
-	p["club"] = {"id": cid, "name": c["name"], "tag": c["tag"], "rank": int(c["rank"]), "best_rank": maxi(best, int(c["rank"])), "left_at": 0}
+	p["club"] = {"id": cid, "name": c["name"], "tag": c["tag"], "rank": int(c["rank"]), "best_rank": maxi(best, int(c["rank"])), "left_at": 0, "boost_until": int(c.get("boost_until", 0))}
 	if p["spinoff"]["club"] != cid:
 		p["spinoff"]["club"] = cid
 		p["spinoff"]["points"] = 0

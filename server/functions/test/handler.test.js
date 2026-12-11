@@ -14,14 +14,14 @@ test('full flow: profile, daily, join a board, spin for points, rate limit, dele
 
   let r = await call('profile', {}, T);
   assert.equal(r.status, 200);
-  assert.equal(r.body.profile.coins, 25000);
+  assert.equal(r.body.profile.coins, economy.STARTING_COINS);
   assert.equal(r.body.profile.missions.list.length, 3);
   assert.ok(store.docs.has('players/u1'));
   assert.equal(store.docs.get(`activity/${economy.dayOf(T / 1000)}`).players, 1);
 
   r = await call('claim_daily', {}, T + 1000);
   assert.equal(r.body.ok, true);
-  assert.equal(r.body.profile.coins, 27000);
+  assert.equal(r.body.profile.coins, economy.STARTING_COINS + economy.DAILY_BETS[0] * economy.betUnit(1));
   assert.equal((await call('claim_daily', {}, T + 2000)).body.error, 'already_claimed');
   assert.equal(store.docs.get(`activity/${economy.dayOf(T / 1000)}`).players, 1); // counted once a day
 
@@ -132,16 +132,16 @@ test('last week: rewards paid once, by final rank among players and rivals', asy
   const r = await call('top', 'claim_week', {}, after);
   assert.equal(r.body.ok, true);
   assert.equal(r.body.rewards[0].rank, 1);
-  assert.equal(r.body.reward, 250000);
+  assert.equal(r.body.reward, economy.BOARD_REWARDS[0].coins);
   assert.equal(r.body.xp, 10000);
-  assert.equal(r.body.profile.coins, 25000 + 250000);
+  assert.equal(r.body.profile.coins, economy.STARTING_COINS + economy.BOARD_REWARDS[0].coins + (r.body.level_coins || 0), 'board reward plus level-up coins from its XP');
   assert.ok(r.body.levels.length > 0);
   assert.equal((await call('top', 'claim_week', {}, after + 10)).body.error, 'nothing_to_claim');
 
   const l = await call('low', 'claim_week', {}, after);
   assert.equal(l.body.ok, true);
   assert.equal(l.body.rewards[0].tier, 5); // bottom half: the entry reward
-  assert.equal(l.body.reward, 2500);
+  assert.equal(l.body.reward, economy.BOARD_REWARDS[5].coins);
 });
 
 test('usernames: checked, unique ignoring capitals, change once a week', async () => {

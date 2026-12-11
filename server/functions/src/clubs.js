@@ -28,7 +28,7 @@ const CLUB_ACTIONS = new Set([
   'friends', 'friend_request', 'friend_respond', 'friend_remove', 'player_card',
   'gift_send', 'gifts', 'gift_open',
   'clubs_browse', 'clubs_top', 'club_create', 'club_join', 'club_leave', 'club_info', 'club_update',
-  'club_member', 'club_request', 'club_invite', 'my_invites', 'club_chat', 'club_chat_send', 'club_report', 'claim_spinoff',
+  'club_member', 'club_request', 'club_invite', 'my_invites', 'club_chat', 'club_chat_send', 'club_report', 'claim_spinoff', 'club_chip_in',
 ]);
 
 const EMBLEMS = 12;
@@ -134,11 +134,12 @@ function clubPublic(cid, c) {
   return {
     id: cid, name: c.name, tag: c.tag, emblem: c.emblem, color: c.color, desc: c.desc, join: c.join, min_level: c.min_level,
     members: Object.keys(c.members || {}).length, max: economy.CLUB_MAX, xp: c.xp, rank: c.rank, wins: c.wins, losses: c.losses,
+    treasury: toInt(c.treasury ?? 0), boost_goal: economy.CLUB_BOOST_GOAL, boost_until: toInt(c.boost_until ?? 0), boost_xp: economy.CLUB_BOOST_XP,
   };
 }
 
 function clubInfoFor(cid, c, rankBefore = -1) {
-  return { id: cid, name: c.name, tag: c.tag, rank: c.rank, best_rank: Math.max(c.rank, rankBefore) };
+  return { id: cid, name: c.name, tag: c.tag, rank: c.rank, best_rank: Math.max(c.rank, rankBefore), boost_until: toInt(c.boost_until ?? 0) };
 }
 
 function newCid(randInt) {
@@ -350,7 +351,7 @@ async function processClubs({ store, uid, action, args, nowMs, randInt }) {
     economy.refresh(p, uid, now);
     economy.giftCheck(p, '', uid, now);
     const list = (inbox.inbox || []).filter((g) => now - toInt(g.at) < GIFT_KEEP_SEC);
-    return { ok: true, inbox: list, can_open: economy.GIFT_OPEN_CAP - p.gifts.opened, amount: economy.GIFT_AMOUNT, sent: p.gifts.sent, send_cap: economy.GIFT_SEND_CAP };
+    return { ok: true, inbox: list, can_open: economy.GIFT_OPEN_CAP - p.gifts.opened, amount: economy.giftAmount(p.level), sent: p.gifts.sent, send_cap: economy.GIFT_SEND_CAP };
   }
 
   if (action === 'gift_open') {
@@ -696,6 +697,32 @@ async function processClubs({ store, uid, action, args, nowMs, randInt }) {
       tx.set(`reports/${id}_${uid.slice(0, 8)}`, { club: me.club.id, msg: id, text: msg.text, author: msg.uid, reporter: uid, at: now });
     });
     return { ok: true };
+  }
+
+  // ---- club treasury: a member chips in their own coins; at the goal the whole club gets a week
+  // of bonus XP. Coins only ever leave the player, so nothing of value passes between players.
+  if (action === 'club_chip_in') {
+    return withMyClub(store, uid, now, async (tx, p, raw, cid, c) => {
+      economy.refresh(p, uid, now);
+      const boosting = toInt(c.boost_until ?? 0) > now;
+      if (boosting) return fail('boost_active');
+      const r = economy.clubChipIn(p);
+      if (!r.ok) return r;
+      c.treasury = toInt(c.treasury ?? 0) + r.amount;
+      if (c.treasury >= economy.CLUB_BOOST_GOAL) {
+        c.treasury = 0;
+        c.boost_until = now + economy.CLUB_BOOST_SEC;
+        chatEvent(tx, cid, nowMs + 1, 'club', c.name, `Treasury full! Everyone gets +${economy.CLUB_BOOST_XP}% XP for a week`);
+      }
+      p.club = { ...p.club, ...clubInfoFor(cid, c, p.club.best_rank) };
+      chatEvent(tx, cid, nowMs, uid, p.name, `${p.name} chipped in ${r.amount} coins`);
+      tx.set(`clubs/${cid}`, c);
+      saveP(tx, uid, p, raw);
+      r.club = clubPublic(cid, c);
+      r.profile = p;
+      r.uid = uid;
+      return r;
+    });
   }
 
   // ---- spinoff rewards

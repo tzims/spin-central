@@ -66,7 +66,8 @@ func _bump(new_level: int, unlocks: Array) -> void:
 	await get_tree().process_frame
 	_title.set_text("LEVEL UP!", true)
 	_title.punch(1.2)
-	_unlock.text = ("Unlocked: " + ", ".join(unlocks)) if not unlocks.is_empty() else "Keep spinning for bigger rewards"
+	var coins := "+%s coins" % UIKit.fmt(Economy.level_up_coins(new_level))
+	_unlock.text = coins + ("\nUnlocked: " + ", ".join(unlocks) if not unlocks.is_empty() else "")
 	_layout()
 	var tw := create_tween()
 	tw.tween_property(self, "_pop", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -109,7 +110,7 @@ func _draw() -> void:
 		var tw0 := UIKit.font(800).get_string_size(_unlock.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 		if tw0 < ur.size.x - 36.0:
 			ur = Rect2(ur.get_center().x - tw0 / 2.0 - 22.0, ur.position.y, tw0 + 44.0, ur.size.y)
-		draw_style_box(UIKit.box(Color(UIKit.PANEL_HI, 0.92 * fade), 999, Color(UIKit.GOLD, 0.7 * fade), 2, Color(UIKit.GOLD, 0.25 * fade), 14), ur)
+		UIKit.draw_box(self, ur, Color(UIKit.PANEL_HI, 0.92 * fade), 999, Color(UIKit.GOLD, 0.7 * fade), 2, Color(UIKit.GOLD, 0.25 * fade), 14)
 	# turning rays of light behind the medallion
 	var rays := 14
 	var spin := _t * 0.6

@@ -14,7 +14,7 @@ var _social: LocalSocial
 ## Friends, gifts, clubs, chat and the Club Spinoff: offline these run against computer players.
 const SOCIAL := ["friends", "friend_request", "friend_respond", "friend_remove", "player_card", "gift_send", "gifts", "gift_open",
 	"clubs_browse", "clubs_top", "club_create", "club_join", "club_leave", "club_info", "club_update", "club_member", "club_request",
-	"club_invite", "my_invites", "club_chat", "club_chat_send", "club_report", "claim_spinoff"]
+	"club_invite", "my_invites", "club_chat", "club_chat_send", "club_report", "claim_spinoff", "club_chip_in"]
 
 
 func sign_in() -> Dictionary:

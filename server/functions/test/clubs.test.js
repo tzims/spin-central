@@ -64,8 +64,9 @@ test('gifts are paid by the game: the sender keeps their coins; limits apply', a
   const box = await w.call('b', 'gifts');
   assert.equal(box.inbox.length, 1);
   const opened = await w.call('b', 'gift_open');
-  assert.equal(opened.reward, economy.GIFT_AMOUNT);
-  assert.equal(opened.profile.coins, 1000 + 3000 + economy.GIFT_AMOUNT, 'start + Better Together badge + the gift');
+  const gift = economy.giftAmount(opened.profile.level);
+  assert.equal(opened.reward, gift);
+  assert.equal(opened.profile.coins, 1000 + 3000 + gift, 'start + Better Together badge + the gift');
   assert.equal((await w.call('b', 'gift_open')).error, 'no_gifts');
 });
 
@@ -74,7 +75,7 @@ test('clubs: create, join, roles, chat filter, kick, size limit', async () => {
   await w.player('own', 'Owner1');
   await w.player('low', 'Lowbie', 3, 999999);
   assert.equal((await w.call('low', 'club_create', { name: 'Low Club', tag: 'LOW' })).error, 'level_locked');
-  await w.player('nine', 'Ninelvl', 9);
+  await w.player('nine', 'Ninelvl', economy.CLUB_LEVEL - 1);
   assert.equal((await w.call('own', 'club_create', { name: 'Bad Shit', tag: 'BAD' })).error, 'club_name_blocked');
   assert.equal((await w.call('own', 'club_create', { name: 'Neon Crew', tag: 'neon!' })).error, 'club_tag');
   const made = await w.call('own', 'club_create', { name: 'Neon Crew', tag: 'NEON', desc: 'Friendly spinners', join: 'open', emblem: 3, color: 2 });
@@ -84,7 +85,7 @@ test('clubs: create, join, roles, chat filter, kick, size limit', async () => {
   const cid = made.club_id;
   await w.player('m1', 'Member1');
   await w.player('m2', 'Member2');
-  assert.equal((await w.call('nine', 'club_join', { cid })).error, 'level_locked', 'clubs open at level 10');
+  assert.equal((await w.call('nine', 'club_join', { cid })).error, 'level_locked', 'clubs open at level 5');
   assert.equal((await w.call('m1', 'club_join', { cid })).joined, cid);
   assert.equal((await w.call('m2', 'club_join', { cid })).joined, cid);
   assert.equal((await w.call('m1', 'club_member', { uid: 'm2', op: 'kick' })).error, 'not_allowed');
@@ -149,6 +150,7 @@ test('Club Spinoff: points come from playing (capped), clubs pair up, results se
   // Daily cap.
   const pa = w.store.docs.get('players/a');
   pa.spinoff.day_points = economy.SPINOFF_DAILY_CAP - 1;
+  pa.spinoff.points = economy.SPINOFF_MIN_POINTS + 49; // A plays enough to share the rewards; B doesn't
   assert.equal((await w.call('a', 'spin', { machine: 'volt_grid', bet_index: 2 })).club_points, 1);
   assert.equal((await w.call('a', 'spin', { machine: 'volt_grid', bet_index: 2 })).club_points, 0);
   // Next week: both clubs settle; A won.
@@ -161,11 +163,22 @@ test('Club Spinoff: points come from playing (capped), clubs pair up, results se
   assert.equal(ia.profile.club.rank, 1, 'members pick up the new rank (XP bonus)');
   const claimA = await w.call('a', 'claim_spinoff');
   assert.equal(claimA.won, true);
-  assert.equal(claimA.reward, 30000);
+  assert.equal(claimA.reward, economy.SPINOFF_WIN.bets * economy.betUnit(10));
   assert.equal((await w.call('a', 'claim_spinoff')).error, 'nothing_to_claim');
   const claimB = await w.call('b', 'claim_spinoff');
   assert.equal(claimB.won, false);
-  assert.equal(claimB.reward, 8000);
+  assert.equal(claimB.too_few, true, 'under 150 points: no share');
+  assert.equal(claimB.reward, 0);
+  // Club treasury: chipping in costs the player; a full treasury gives the club a week of bonus XP.
+  const chip = await w.call('a', 'club_chip_in');
+  assert.equal(chip.ok, true);
+  assert.equal(chip.amount, economy.chipInAmount(10));
+  w.store.docs.get(`clubs/${ca}`).treasury = economy.CLUB_BOOST_GOAL - 1;
+  const full = await w.call('a', 'club_chip_in');
+  assert.ok(full.profile.club.boost_until > 0, 'boost starts');
+  assert.equal((await w.call('a', 'club_chip_in')).error, 'boost_active');
+  const boosted = await w.call('a', 'spin', { machine: 'volt_grid', bet_index: 2 });
+  assert.equal(boosted.ok, true);
   assert.equal(w.store.docs.get(`clubs/${cb}`).losses, 1);
   assert.ok(ca && cb);
 });

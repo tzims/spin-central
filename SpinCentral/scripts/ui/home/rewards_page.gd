@@ -107,7 +107,8 @@ func _daily_card() -> Control:
 	var days := HBoxContainer.new()
 	days.add_theme_constant_override("separation", 8)
 	var slot: int = st["slot"]
-	for d in Economy.DAILY_REWARDS.size():
+	var amounts := Economy.daily_rewards(GameState.level)
+	for d in amounts.size():
 		var claimed := d < slot or (d == slot and not available)
 		var today := d == slot and available
 		var box := PanelContainer.new()
@@ -116,7 +117,7 @@ func _daily_card() -> Control:
 		var bv := VBoxContainer.new()
 		bv.add_theme_constant_override("separation", 0)
 		bv.add_child(UIKit.label("DAY %d" % (d + 1), 15, UIKit.TEXT_DIM, 800, HORIZONTAL_ALIGNMENT_CENTER))
-		var amount := UIKit.label(UIKit.fmt_short(Economy.DAILY_REWARDS[d]), 24, UIKit.GOLD if d == 6 else UIKit.TEXT, 900, HORIZONTAL_ALIGNMENT_CENTER)
+		var amount := UIKit.label(UIKit.fmt_short(int(amounts[d])), 24, UIKit.GOLD if d == 6 else UIKit.TEXT, 900, HORIZONTAL_ALIGNMENT_CENTER)
 		if claimed:
 			amount.text = "✓"
 			amount.add_theme_color_override("font_color", UIKit.MINT)
@@ -212,7 +213,7 @@ func _mission_row(m: Dictionary, weekly: bool) -> Control:
 	if m["claimed"]:
 		row.add_child(UIKit.label("  DONE  ", 20, UIKit.MINT, 900))
 	elif progress >= target:
-		var b := Page.small_button("+" + UIKit.fmt_short(t["reward"]), UIKit.GOLD if weekly else UIKit.MINT, true, 120)
+		var b := Page.small_button("+" + UIKit.fmt_short(Economy.mission_reward(GameState.level, t)), UIKit.GOLD if weekly else UIKit.MINT, true, 120)
 		b.pressed.connect(func() -> void:
 			b.disabled = true
 			_claiming = true
@@ -231,7 +232,7 @@ func _mission_row(m: Dictionary, weekly: bool) -> Control:
 				b.disabled = false)
 		row.add_child(b)
 	else:
-		var reward := UIKit.label(UIKit.fmt_short(t["reward"]), 20, UIKit.GOLD, 900)
+		var reward := UIKit.label(UIKit.fmt_short(Economy.mission_reward(GameState.level, t)), 20, UIKit.GOLD, 900)
 		reward.custom_minimum_size.x = 70
 		reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(reward)

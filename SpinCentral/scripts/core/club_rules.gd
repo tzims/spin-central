@@ -151,7 +151,7 @@ static func error_text(code: String) -> String:
 		"rejoin_wait":
 			return "You left a club recently. You can join another tomorrow."
 		"club_full":
-			return "That club is full (20 members)."
+			return "That club is full (%d members)." % Economy.CLUB_MAX
 		"invite_only":
 			return "That club is invite only."
 		"not_allowed":
@@ -167,11 +167,15 @@ static func error_text(code: String) -> String:
 		"already_sent":
 			return "You've already sent them a gift today."
 		"gift_limit":
-			return "You've sent all 10 of today's gifts."
+			return "You've sent all %d of today's gifts." % Economy.GIFT_SEND_CAP
 		"open_limit":
-			return "You've opened 20 gifts today. More tomorrow!"
+			return "You've opened %d gifts today. More tomorrow!" % Economy.GIFT_OPEN_CAP
 		"no_gifts":
 			return "No gifts waiting."
+		"boost_active":
+			return "The XP boost is already on. Chip in again when it ends."
+		"not_in_club":
+			return "Join a club first."
 		"online_only", "network":
 			return "You're offline right now."
 	return "Something went wrong. Please try again."

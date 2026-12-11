@@ -103,6 +103,11 @@ func set_grid(grid: Array) -> void:
 		_fill_column(c, _column_of(_grid, c))
 
 
+## A copy of the charge on each cell.
+func charges() -> Array:
+	return _charges.charges.duplicate()
+
+
 func set_charges(arr: Array, animate: bool) -> void:
 	_charges.set_charges(arr, animate)
 
@@ -147,7 +152,7 @@ func _draw() -> void:
 	else:
 		var halo := UIKit.box(Color.TRANSPARENT, 32, Color.TRANSPARENT, 0, glow, 30)
 		draw_style_box(halo, Rect2(Vector2.ZERO, size))
-		draw_style_box(UIKit.box(th["body"], 30, edge, 3), Rect2(Vector2.ZERO, size))
+		UIKit.draw_box(self, Rect2(Vector2.ZERO, size), th["body"], 30, edge, 3)
 	var slot := MachineThemes.slot_box(theme_id, _t) if styled else UIKit.box(th["slot"], 18, Color(th["edge"], 0.08), 1)
 	for i in VoltMath.CELLS:
 		draw_style_box(slot, cell_rect(i))
@@ -156,13 +161,13 @@ func _draw() -> void:
 		if _teased[c] and _mode[c] != "idle":
 			var col_rect := Rect2(cell_rect(VoltMath.idx(c, 0)).position, Vector2(CELL_W, CELL_H * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))).grow(5.0)
 			var a := 0.55 + 0.45 * sin(_t * 12.0)
-			draw_style_box(UIKit.box(Color(UIKit.GOLD, 0.08 * a), 20, Color(UIKit.GOLD, a), 4, Color(UIKit.GOLD, 0.5 * a), 22), col_rect)
+			UIKit.draw_box(self, col_rect, Color(UIKit.GOLD, 0.08 * a), 20, Color(UIKit.GOLD, a), 4, Color(UIKit.GOLD, 0.5 * a), 22)
 	# Two Volt Cores showing: a softer electric frame on the reels still spinning.
 	for c in VoltMath.COLS:
 		if _near[c] and not _teased[c] and _mode[c] != "idle":
 			var nr := Rect2(cell_rect(VoltMath.idx(c, 0)).position, Vector2(CELL_W, CELL_H * VoltMath.ROWS + GAP * (VoltMath.ROWS - 1))).grow(4.0)
 			var na := 0.4 + 0.3 * sin(_t * 9.0 + c)
-			draw_style_box(UIKit.box(Color(UIKit.CYAN, 0.05 * na), 20, Color(UIKit.CYAN, na), 3, Color(UIKit.CYAN, 0.35 * na), 16), nr)
+			UIKit.draw_box(self, nr, Color(UIKit.CYAN, 0.05 * na), 20, Color(UIKit.CYAN, na), 3, Color(UIKit.CYAN, 0.35 * na), 16)
 	# Marquee lights running around the frame.
 	if styled:
 		MachineThemes.draw_marquee(self, size, theme_id, _t, UIKit.GOLD if (_tease or free_mode) else Color.TRANSPARENT)

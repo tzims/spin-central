@@ -4,8 +4,8 @@ extends Control
 ## this spins the wheel to it. Each slice's size is its exact chance (MagmaMath.WHEEL).
 ## Usage: var w := MagmaWheel.new(); host.add_child(w); await w.run(segment, bet, auto)
 
-const SPIN_TIME := 6.4
-const TURNS := 5
+const SPIN_TIME := 3.5 ## tap while it spins to land it straight away
+const TURNS := 3
 const BULBS := 30
 const AUTO_AFTER := 4.0 ## seconds before it spins by itself if nobody taps
 
@@ -61,10 +61,27 @@ func run(segment: int, bet: int, auto: bool) -> void:
 	await _land()
 
 
+var _spin_tw: Tween
+var _end_rot := 0.0
+var _skip_land := false
+
+
 func _gui_input(e: InputEvent) -> void:
-	if _state == "waiting" and ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)):
-		accept_event()
-		_spin()
+	if not ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)):
+		return
+	accept_event()
+	match _state:
+		"waiting":
+			_spin()
+		"spinning":
+			# skip: the wheel jumps to where it was going to stop
+			if _spin_tw != null and _spin_tw.is_valid():
+				_spin_tw.kill()
+				_rot = _end_rot
+				_speed = 0.0
+				_spun.emit()
+		"landed":
+			_skip_land = true
 
 
 func _process(delta: float) -> void:
@@ -111,7 +128,9 @@ func _spin() -> void:
 	var total := TURNS * TAU + delta
 	# wind back first, like pulling a lever
 	var tw := create_tween()
-	tw.tween_property(self, "_rot", start - 0.35, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_spin_tw = tw
+	_end_rot = start + total
+	tw.tween_property(self, "_rot", start - 0.35, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func() -> void:
 		Sfx.play("spin", 0.8)
 		GameState.haptic(40, 0.8))
@@ -127,6 +146,8 @@ func _spin() -> void:
 			Sfx.play("tease", 0.9)
 	, 0.0, 1.0, SPIN_TIME)
 	await tw.finished
+	if _state != "spinning":
+		return
 	_speed = 0.0
 	_spun.emit()
 
@@ -154,6 +175,7 @@ func _check_peg() -> void:
 
 func _land() -> void:
 	_state = "landed"
+	_skip_land = false
 	var seg: Array = MagmaMath.WHEEL[_segment]
 	var kind := String(seg[0])
 	var title := ""
@@ -187,7 +209,10 @@ func _land() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "_won", 1.0, 0.3)
 	_banner = [title, sub, col]
-	await get_tree().create_timer(2.2).timeout
+	var held := 0.0
+	while held < 2.0 and not _skip_land:
+		await get_tree().process_frame
+		held += get_process_delta_time()
 	_state = "closing"
 	var out := create_tween().set_parallel()
 	out.tween_property(self, "_fade", 0.0, 0.35)
