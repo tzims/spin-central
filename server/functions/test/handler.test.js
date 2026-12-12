@@ -202,6 +202,19 @@ test('rivals: fewer as players grow, scores climb through the week to their fina
   assert.ok(r.final <= 26000 * 1.15 && r.final >= 26000 * 0.85); // a dedicated player can beat the best rival
 });
 
+test('gifts: three a day, no XP; profile pictures must be unlocked', () => {
+  const p = economy.newProfile('g1', T / 1000);
+  const now = T / 1000;
+  for (const to of ['fa', 'fb', 'fc']) assert.equal(economy.sendGift(p, to, 'g1', now).ok, true);
+  assert.equal(p.xp, 0);
+  assert.equal(economy.sendGift(p, 'fd', 'g1', now).error, 'gift_limit');
+  assert.equal(p.banner.pic, 'initial');
+  assert.equal(economy.setBanner(p, 'night', [], '', '', 'ruby').ok, true);
+  assert.equal(economy.setBanner(p, 'night', [], '', '', 'rocket').error, 'pic_locked');
+  assert.equal(economy.setBanner(p, 'night', []).ok, true);
+  assert.equal(p.banner.pic, 'ruby');
+});
+
 test('starter mission: level 5, paid once', async () => {
   const store = memoryStore();
   const call = (action, args, nowMs) => processAction({ store, uid: 'u9', action, args, nowMs, randInt: rand });

@@ -96,7 +96,7 @@ func _friends_tab() -> void:
 	add.pressed.connect(send)
 	edit.text_submitted.connect(func(_t: String) -> void: send.call())
 	var left := int(_friends.get("gifts_left", 0))
-	v.add_child(Page.wrap("Send each friend %s free coins a day · %d left · +%d XP each" % [UIKit.fmt(Economy.gift_amount(GameState.level)), left, Economy.GIFT_XP], 20))
+	v.add_child(Page.wrap("Gift %s free coins to up to %d people a day · %d left" % [UIKit.fmt(Economy.gift_amount(GameState.level)), Economy.GIFT_SEND_CAP, left], 20))
 	_content.add_child(cv[0])
 
 	var list: Array = _friends["friends"]
@@ -137,7 +137,7 @@ static func friend_row(page: Page, f: Dictionary, gifted: bool, can_gift: bool, 
 			if res.get("ok", false):
 				Sfx.play("coins")
 				page.burst(g)
-				page.toast("Gift sent to %s! +%d XP" % [f["name"], Economy.GIFT_XP])
+				page.toast("Gift sent to %s!" % f["name"])
 				on_change.call()
 			else:
 				Sfx.play("deny")

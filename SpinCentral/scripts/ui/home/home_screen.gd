@@ -101,7 +101,7 @@ func open_section(name: String) -> void:
 			if name == "achievements":
 				var cp := page("customise") as CustomisePage
 				if cp and cp.is_node_ready():
-					cp._tab_buttons[3].pressed.emit()
+					cp._tab_buttons[CustomisePage.TAB_KIND.find("badge")].pressed.emit()
 		"friends", "club":
 			go_tab("club")
 			var st := page("club") as SocialTab

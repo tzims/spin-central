@@ -181,6 +181,28 @@ const FRAMES := [
 	{"id": "club", "name": "Club Shield", "level": 1, "club_rank": 3},
 	{"id": "halo", "name": "Legend Halo", "level": 1, "club_rank": 6},
 ]
+## Profile pictures in the avatar circle (drawn in code by AvatarArt). Same unlock rules as frames.
+const PICTURES := [
+	{"id": "initial", "name": "Your Initial", "level": 1},
+	{"id": "ruby", "name": "Ruby", "level": 1},
+	{"id": "emerald", "name": "Emerald", "level": 1},
+	{"id": "amethyst", "name": "Amethyst", "level": 2},
+	{"id": "sapphire", "name": "Sapphire", "level": 3},
+	{"id": "topaz", "name": "Topaz", "level": 4},
+	{"id": "lantern", "name": "Lantern", "level": 5},
+	{"id": "pickaxe", "name": "Pickaxe", "level": 7},
+	{"id": "cart", "name": "Ore Cart", "level": 10},
+	{"id": "ember", "name": "Ember", "level": 14},
+	{"id": "rocket", "name": "Rocket", "level": 20},
+	{"id": "heart", "name": "Big Heart", "level": 1, "achievement": "gift10"},
+	{"id": "vault", "name": "Vault", "level": 1, "achievement": "vaultlock"},
+	{"id": "diamond", "name": "Diamond", "level": 1, "achievement": "win250x"},
+	{"id": "crown", "name": "Crown", "level": 1, "achievement": "level25"},
+	{"id": "trophy", "name": "Trophy", "level": 1, "achievement": "spinoff1"},
+	{"id": "volt_core", "name": "Volt Core", "level": 1, "mastery": ["volt_grid", 3]},
+	{"id": "magma_core", "name": "Magma Core", "level": 1, "mastery": ["magma_vaults", 3]},
+	{"id": "shield", "name": "Club Shield", "level": 1, "club_rank": 2},
+]
 const TITLES := [
 	{"id": "newcomer", "name": "Newcomer", "level": 1},
 	{"id": "spinner", "name": "Spinner", "level": 3},
@@ -229,9 +251,8 @@ const TOKEN_MAX_BET_INDEX := 2
 ## ---- Gifts between friends and club mates. The game pays for every gift: the sender loses
 ## nothing, so coins never pass from one player to another (they can't be traded or sold).
 const GIFT_BETS := 4 ## each gift is worth this many of the opener's bet units
-const GIFT_SEND_CAP := 10 ## gifts a player can send a day (one per person)
+const GIFT_SEND_CAP := 3 ## people a player can send a gift to each day
 const GIFT_OPEN_CAP := 8 ## gifts a player can open a day
-const GIFT_XP := 50 ## the sender's thank-you
 const FRIENDS_MAX := 50
 
 ## ---- Clubs and the weekly Club Spinoff. Every spin by a member adds club points: more for a
@@ -788,7 +809,7 @@ static func new_profile(uid: String, now: int) -> Dictionary:
 		"ads": {"day": -1, "count": 0},
 		"purchases": {"count": 0, "coins": 0, "starter": false},
 		"social": new_social(),
-		"banner": {"bg": "night", "badges": [], "frame": "basic", "title": "newcomer"},
+		"banner": {"bg": "night", "badges": [], "frame": "basic", "title": "newcomer", "pic": "initial"},
 		"mastery": {},
 		"tokens": {},
 		"weekly_missions": {"week": -1, "list": []},
@@ -944,6 +965,9 @@ static func sanitize_profile(d: Variant, uid: String, now: int) -> Dictionary:
 		var ti := _str(bn.get("title"), 24)
 		if not find_look(TITLES, ti).is_empty():
 			p["banner"]["title"] = ti
+		var pc := _str(bn.get("pic"), 24)
+		if not find_look(PICTURES, pc).is_empty():
+			p["banner"]["pic"] = pc
 	var mr: Variant = d.get("mastery")
 	if typeof(mr) == TYPE_DICTIONARY:
 		for mid in PLAYABLE:
@@ -1159,8 +1183,8 @@ static func buy_cosmetic(p: Dictionary, id: String, now: int) -> Dictionary:
 
 
 ## Sets the banner background and the badges pinned on it (up to BANNER_BADGES earned achievements).
-## frame / title: "" keeps the current one.
-static func set_banner(p: Dictionary, bg: String, badges: Variant, frame: String = "", title: String = "") -> Dictionary:
+## frame / title / pic: "" keeps the current one.
+static func set_banner(p: Dictionary, bg: String, badges: Variant, frame: String = "", title: String = "", pic: String = "") -> Dictionary:
 	if banner(bg).is_empty():
 		return _error("unknown_banner")
 	if not banner_unlocked(p, bg):
@@ -1187,7 +1211,14 @@ static func set_banner(p: Dictionary, bg: String, badges: Variant, frame: String
 		return _error("unknown_title")
 	if title != String(cur.get("title", "newcomer")) and not look_unlocked(p, ti):
 		return _error("title_locked")
-	p["banner"] = {"bg": bg, "badges": list, "frame": frame, "title": title}
+	if pic == "":
+		pic = String(cur.get("pic", "initial"))
+	var pc := find_look(PICTURES, pic)
+	if pc.is_empty():
+		return _error("unknown_pic")
+	if pic != String(cur.get("pic", "initial")) and not look_unlocked(p, pc):
+		return _error("pic_locked")
+	p["banner"] = {"bg": bg, "badges": list, "frame": frame, "title": title, "pic": pic}
 	return _result()
 
 
@@ -1383,7 +1414,7 @@ static func _roll_gift_day(p: Dictionary, now: int) -> void:
 		p["gifts"] = {"day": day_of(now), "sent": [], "opened": 0}
 
 
-## Records a gift sent (the server delivers it). The sender pays nothing and earns a little XP.
+## Records a gift sent (the server delivers it). The sender pays nothing and earns no XP.
 static func send_gift(p: Dictionary, to_uid: String, uid: String, now: int) -> Dictionary:
 	var err := gift_check(p, to_uid, uid, now)
 	if err != "":
@@ -1391,10 +1422,8 @@ static func send_gift(p: Dictionary, to_uid: String, uid: String, now: int) -> D
 	p["gifts"]["sent"].append(to_uid)
 	p["stats"]["gifts_sent"] = int(p["stats"]["gifts_sent"]) + 1
 	var res := _result()
-	_add_xp(p, GIFT_XP, res)
 	bump_missions(p, "gift", 1, res)
 	_check_achievements(p, res)
-	res["xp"] = GIFT_XP
 	return res
 
 
@@ -1766,7 +1795,7 @@ static func handle(action: String, p: Dictionary, args: Dictionary, uid: String,
 		"equip_cosmetic":
 			return equip_cosmetic(p, String(args.get("machine", "")), String(args.get("id", "")))
 		"set_banner":
-			return set_banner(p, String(args.get("bg", "")), args.get("badges"), _str(args.get("frame"), 24), _str(args.get("title"), 24))
+			return set_banner(p, String(args.get("bg", "")), args.get("badges"), _str(args.get("frame"), 24), _str(args.get("title"), 24), _str(args.get("pic"), 24))
 		"claim_mastery":
 			var lv: Variant = args.get("level")
 			var level := int(lv) if typeof(lv) == TYPE_INT or typeof(lv) == TYPE_FLOAT else 0

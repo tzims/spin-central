@@ -4,7 +4,8 @@ extends RefCounted
 ## styles, each with a rarity, how it unlocks, and the player's progress towards it. Also keeps
 ## track of which unlocked looks the player hasn't seen yet (they get a reveal and a NEW tag).
 
-const KINDS := ["banner", "frame", "title", "style"]
+const KINDS := ["banner", "pic", "frame", "title", "style"]
+const WEARABLE := ["banner", "pic", "frame", "title"] ## kinds that get a reveal and a NEW tag
 const RARITY := [
 	{"name": "COMMON", "color": Color("a9b8cc")},
 	{"name": "RARE", "color": Color("4da3ff")},
@@ -21,6 +22,9 @@ const RARE := {
 	"title:lucky": 0, "title:sparky": 1, "title:safecracker": 1, "title:jackpot": 2, "title:big_shot": 3,
 	"title:millionaire": 2, "title:tycoon": 3, "title:devoted": 2, "title:collector": 1, "title:generous": 2,
 	"title:team_player": 0, "title:champion": 2, "title:dynasty": 3, "title:volt_master": 3, "title:vault_master": 3,
+	"pic:amethyst": 0, "pic:sapphire": 0, "pic:topaz": 1, "pic:lantern": 1, "pic:pickaxe": 1, "pic:cart": 1,
+	"pic:ember": 2, "pic:rocket": 2, "pic:heart": 1, "pic:vault": 2, "pic:diamond": 3, "pic:crown": 3,
+	"pic:trophy": 2, "pic:volt_core": 2, "pic:magma_core": 2, "pic:shield": 1,
 	"style:crimson": 0, "style:emerald": 1, "style:violet": 1, "style:gold": 2, "style:rose": 1, "style:arctic": 2,
 	"style:obsidian": 3, "style:prismatic": 3, "style:club_ember": 2, "style:club_frost": 3, "style:club_legend": 3,
 }
@@ -32,6 +36,8 @@ static func list(kind: String) -> Array:
 			return Economy.BANNERS
 		"frame":
 			return Economy.FRAMES
+		"pic":
+			return Economy.PICTURES
 		"title":
 			return Economy.TITLES
 		"style":
@@ -72,6 +78,8 @@ static func equipped(kind: String) -> String:
 			return String(b.get("bg", "night"))
 		"frame":
 			return String(b.get("frame", "basic"))
+		"pic":
+			return String(b.get("pic", "initial"))
 		"title":
 			return String(b.get("title", "newcomer"))
 	return ""
@@ -119,11 +127,20 @@ static func _seen() -> Array:
 	if not GameState.settings.has("seen_looks"):
 		# first time: everything already open counts as seen, so nothing floods in at once
 		var all := []
-		for kind in ["banner", "frame", "title"]:
+		for kind in WEARABLE:
 			for item in list(kind):
 				if unlocked(kind, item):
 					all.append(key(kind, item["id"]))
 		GameState.set_setting("seen_looks", all)
+		GameState.set_setting("seen_pics", true)
+	elif not GameState.settings.has("seen_pics"):
+		# saves from before profile pictures: the ones already open don't each get a reveal
+		var seen: Array = GameState.settings["seen_looks"].duplicate()
+		for item in Economy.PICTURES:
+			if unlocked("pic", item) and not seen.has(key("pic", item["id"])):
+				seen.append(key("pic", item["id"]))
+		GameState.set_setting("seen_looks", seen)
+		GameState.set_setting("seen_pics", true)
 	return GameState.settings["seen_looks"]
 
 
@@ -133,7 +150,7 @@ static func fresh() -> Array:
 		return []
 	var seen := _seen()
 	var out := []
-	for kind in ["banner", "frame", "title"]:
+	for kind in WEARABLE:
 		for item in list(kind):
 			if unlocked(kind, item) and not seen.has(key(kind, item["id"])):
 				out.append({"kind": kind, "item": item})

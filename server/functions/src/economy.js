@@ -139,6 +139,17 @@ const FRAMES = [
   { id: 'crown', level: 1, achievement: 'level25' }, { id: 'diamond', level: 1, achievement: 'win250x' },
   { id: 'club', level: 1, club_rank: 3 }, { id: 'halo', level: 1, club_rank: 6 },
 ];
+// Profile pictures in the avatar circle: same unlock rules as frames.
+const PICTURES = [
+  { id: 'initial', level: 1 }, { id: 'ruby', level: 1 }, { id: 'emerald', level: 1 }, { id: 'amethyst', level: 2 },
+  { id: 'sapphire', level: 3 }, { id: 'topaz', level: 4 }, { id: 'lantern', level: 5 }, { id: 'pickaxe', level: 7 },
+  { id: 'cart', level: 10 }, { id: 'ember', level: 14 }, { id: 'rocket', level: 20 },
+  { id: 'heart', level: 1, achievement: 'gift10' }, { id: 'vault', level: 1, achievement: 'vaultlock' },
+  { id: 'diamond', level: 1, achievement: 'win250x' }, { id: 'crown', level: 1, achievement: 'level25' },
+  { id: 'trophy', level: 1, achievement: 'spinoff1' },
+  { id: 'volt_core', level: 1, mastery: ['volt_grid', 3] }, { id: 'magma_core', level: 1, mastery: ['magma_vaults', 3] },
+  { id: 'shield', level: 1, club_rank: 2 },
+];
 const TITLES = [
   { id: 'newcomer', level: 1 }, { id: 'spinner', level: 3 }, { id: 'regular', level: 8 }, { id: 'high_roller', level: 15 },
   { id: 'veteran', level: 30 }, { id: 'living_legend', level: 50 },
@@ -167,9 +178,8 @@ const TOKEN_MAX_BET_INDEX = 2;
 
 // Gifts: paid by the game, the sender loses nothing (coins never pass between players).
 const GIFT_BETS = 4;
-const GIFT_SEND_CAP = 10;
+const GIFT_SEND_CAP = 3; // people a player can send a gift to each day
 const GIFT_OPEN_CAP = 8;
-const GIFT_XP = 50;
 const FRIENDS_MAX = 50;
 
 // Clubs and the weekly Club Spinoff (see economy.gd).
@@ -518,7 +528,7 @@ function newProfile(uid, now) {
     ads: { day: -1, count: 0 },
     purchases: { count: 0, coins: 0, starter: false },
     social: newSocial(),
-    banner: { bg: 'night', badges: [], frame: 'basic', title: 'newcomer' },
+    banner: { bg: 'night', badges: [], frame: 'basic', title: 'newcomer', pic: 'initial' },
     mastery: {},
     tokens: {},
     weekly_missions: { week: -1, list: [] },
@@ -645,6 +655,8 @@ function sanitizeProfile(d, uid, now) {
     if (findLook(FRAMES, fr)) p.banner.frame = fr;
     const ti = str(d.banner.title, 24);
     if (findLook(TITLES, ti)) p.banner.title = ti;
+    const pc = str(d.banner.pic, 24);
+    if (findLook(PICTURES, pc)) p.banner.pic = pc;
   }
   if (isObj(d.mastery)) {
     for (const mid of PLAYABLE) {
@@ -811,8 +823,8 @@ function buyCosmetic(p, id, now) {
   return res;
 }
 
-// frame / title: '' keeps the current one.
-function setBanner(p, bg, badges, frame = '', title = '') {
+// frame / title / pic: '' keeps the current one.
+function setBanner(p, bg, badges, frame = '', title = '', pic = '') {
   if (!banner(bg)) return error('unknown_banner');
   if (!bannerUnlocked(p, bg)) return error('banner_locked');
   if (!Array.isArray(badges) || badges.length > BANNER_BADGES) return error('bad_badges');
@@ -831,7 +843,12 @@ function setBanner(p, bg, badges, frame = '', title = '') {
   const ti = findLook(TITLES, title);
   if (!ti) return error('unknown_title');
   if (title !== curTitle && !lookUnlocked(p, ti)) return error('title_locked');
-  p.banner = { bg, badges: list, frame, title };
+  const curPic = p.banner.pic ?? 'initial';
+  if (pic === '') pic = curPic;
+  const pc = findLook(PICTURES, pic);
+  if (!pc) return error('unknown_pic');
+  if (pic !== curPic && !lookUnlocked(p, pc)) return error('pic_locked');
+  p.banner = { bg, badges: list, frame, title, pic };
   return result();
 }
 
@@ -983,10 +1000,8 @@ function sendGift(p, toUid, uid, now) {
   p.gifts.sent.push(toUid);
   p.stats.gifts_sent += 1;
   const res = result();
-  addXp(p, GIFT_XP, res);
   bumpMissions(p, 'gift', 1, res);
   checkAchievements(p, res);
-  res.xp = GIFT_XP;
   return res;
 }
 
@@ -1296,7 +1311,7 @@ function handle(action, p, args, uid, now, randInt, allowForcedGrid = false) {
     case 'equip_cosmetic':
       return equipCosmetic(p, String(args.machine ?? ''), String(args.id ?? ''));
     case 'set_banner':
-      return setBanner(p, String(args.bg ?? ''), args.badges, str(args.frame, 24), str(args.title, 24));
+      return setBanner(p, String(args.bg ?? ''), args.badges, str(args.frame, 24), str(args.title, 24), str(args.pic, 24));
     case 'claim_mastery':
       return claimMastery(p, String(args.machine ?? ''), isNum(args.level) ? toInt(args.level) : 0, String(args.challenge ?? ''));
     default:
@@ -1309,10 +1324,10 @@ module.exports = {
   rivalCount, rivals, rivalPoints, joinBoard, claimWeek, buyCosmetic, equipCosmetic, setName, NAME_COOLDOWN_SEC,
   REFERRAL_BONUS, REFERRAL_CAP, REFERRAL_WINDOW_DAYS, REF_CODE_LEN, REF_CODE_CHARS, isRefCode,
   STARTING_COINS, DAY_SEC, DAILY_BETS, stableHash, dayOf, weekOf, xpNeeded, unlockedBetIndex, guestName,
-  rollMissions, newProfile, sanitizeProfile, refresh, dailyStatus, claimDaily, claimMission, claimTopup,
+  rollMissions, newProfile, sanitizeProfile, refresh, setBanner, dailyStatus, claimDaily, claimMission, claimTopup,
   claimStarterMission, STARTER_MISSION_LEVEL, STARTER_MISSION_COINS, STARTER_MISSION_TOKENS,
   topupSecondsLeft, spin, handle, AD_BETS, AD_DAILY_CAP, PRODUCTS, product, adsLeft, grantAdReward, grantPurchase,
-  ACHIEVEMENTS, BANNERS, FRAMES, TITLES, CLUB_RANKS, CLUB_MAX, CLUB_CREATE_COST, CLUB_CREATE_LEVEL, CLUB_LEVEL, CLUB_REJOIN_SEC, CLUB_XP_WIN, CLUB_XP_TAKE_PART,
+  ACHIEVEMENTS, BANNERS, FRAMES, PICTURES, TITLES, CLUB_RANKS, CLUB_MAX, CLUB_CREATE_COST, CLUB_CREATE_LEVEL, CLUB_LEVEL, CLUB_REJOIN_SEC, CLUB_XP_WIN, CLUB_XP_TAKE_PART,
   SPINOFF_DAILY_CAP, GIFT_BETS, GIFT_SEND_CAP, GIFT_OPEN_CAP, FRIENDS_MAX, BLOCKED_WORDS, hasBlocked, isClubId, newClubInfo, clubRank,
   grant, checkAchievements, bumpMissions, giftCheck, sendGift, openGifts, claimSpinoff, rollWeekly, bannerUnlocked, achievement,
   betUnit, levelUpCoins, topupAmount, adReward, giftAmount, missionReward, packCoins, packMultiplier, featuredStyle, stylePrice,

@@ -6,8 +6,9 @@ extends Page
 ## exactly what earns them and how close the player is. Anything unlocked since the last visit
 ## gets a reveal when the page opens and a NEW tag until it's been looked at.
 
-const TABS := ["BANNERS", "FRAMES", "TITLES", "BADGES", "STYLES"] ## counts of new unlocks show beside them
-const TAB_KIND := ["banner", "frame", "title", "badge", "style"]
+const TABS := ["BANNERS", "PICTURES", "FRAMES", "TITLES", "BADGES", "STYLES"] ## counts of new unlocks show beside them
+const TAB_KIND := ["banner", "pic", "frame", "title", "badge", "style"]
+const KIND_NAME := {"banner": "BANNER", "pic": "PICTURE", "frame": "AVATAR FRAME", "title": "TITLE"}
 
 var _banner: BannerArt
 var _coll_bar: MeterBar
@@ -57,7 +58,7 @@ func _update_collection() -> void:
 
 
 func _update_tab_badges() -> void:
-	for i in 3:
+	for i in Looks.WEARABLE.size():
 		var n := 0
 		for item in Looks.list(TAB_KIND[i]):
 			n += 1 if Looks.is_new(TAB_KIND[i], String(item["id"])) else 0
@@ -171,7 +172,7 @@ func _short_req(kind: String, item: Dictionary) -> String:
 	return "Level %d" % int(item.get("level", 1))
 
 
-## The picture of a look: a mini banner, a framed avatar, a title plate or a machine style.
+## The picture of a look: a mini banner, a profile picture, a framed avatar, a title plate or a machine style.
 static func look_art(kind: String, id: String, px: float) -> Control:
 	match kind:
 		"banner":
@@ -188,7 +189,13 @@ static func look_art(kind: String, id: String, px: float) -> Control:
 	var initial := String(GameState.profile.get("name", "P")).left(1).to_upper()
 	c.draw.connect(func() -> void:
 		var mid := c.size / 2.0
-		if kind == "frame":
+		if kind == "pic":
+			var rr := px * 0.4
+			UIKit.disc(c, mid, rr, Color(0, 0, 0, 0.45))
+			UIKit.disc(c, mid, rr * 0.9, AvatarArt.tint(id, Color("1e2540")))
+			c.draw_arc(mid, rr * 0.92, 0, TAU, 48, Color(1, 1, 1, 0.25), 2.0, true)
+			AvatarArt.draw_pic(c, id, mid, rr, 0.6, initial)
+		elif kind == "frame":
 			var rr := px * 0.36
 			UIKit.disc(c, mid, rr * 0.86, Color("1e2540"))
 			UIKit.draw_text_centered(c, initial, mid, int(rr * 0.9), Color.WHITE)
@@ -218,7 +225,7 @@ func _open_look(kind: String, item: Dictionary) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	row.add_child(Page.chip(String(r["name"]), r["color"]))
-	row.add_child(Page.chip({"banner": "BANNER", "frame": "FRAME", "title": "TITLE"}[kind], UIKit.TEXT_DIM))
+	row.add_child(Page.chip(KIND_NAME[kind], UIKit.TEXT_DIM))
 	m.content.add_child(row)
 	var req := Looks.requirement(kind, item)
 	if got:
@@ -254,13 +261,15 @@ func _preview_data(kind: String, id: String) -> Dictionary:
 			d = BannerArt.mine(id)
 		"frame":
 			d = BannerArt.mine("", null, id)
+		"pic":
+			d = BannerArt.mine("", null, "", "", id)
 		"title":
 			d = BannerArt.mine("", null, "", id)
 	d["ring"] = float(GameState.xp) / maxf(1.0, Economy.xp_needed(GameState.level))
 	return d
 
 
-## Wears a background, frame or title (the server checks it's unlocked).
+## Wears a background, picture, frame or title (the server checks it's unlocked).
 static func equip(kind: String, id: String) -> bool:
 	var b: Dictionary = GameState.profile.get("banner", {})
 	var bg := String(b.get("bg", "night"))
@@ -271,6 +280,8 @@ static func equip(kind: String, id: String) -> bool:
 			res = await GameState.set_banner(id, badges)
 		"frame":
 			res = await GameState.set_banner(bg, badges, id)
+		"pic":
+			res = await GameState.set_banner(bg, badges, "", "", id)
 		"title":
 			res = await GameState.set_banner(bg, badges, "", id)
 	if not res.get("ok", false):
@@ -320,7 +331,7 @@ func _reveal_next() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	row.add_child(Page.chip(String(r["name"]), col, 22))
-	row.add_child(Page.chip({"banner": "BANNER", "frame": "AVATAR FRAME", "title": "TITLE"}[kind], UIKit.TEXT_DIM, 22))
+	row.add_child(Page.chip(KIND_NAME[kind], UIKit.TEXT_DIM, 22))
 	m.content.add_child(row)
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 14)

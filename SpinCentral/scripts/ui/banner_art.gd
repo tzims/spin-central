@@ -17,7 +17,7 @@ var _av: Control
 
 
 ## The player's own banner (or a preview of a different background / badges).
-static func mine(bg: String = "", badges: Variant = null, frame: String = "", title: String = "") -> Dictionary:
+static func mine(bg: String = "", badges: Variant = null, frame: String = "", title: String = "", pic: String = "") -> Dictionary:
 	var p := GameState.profile
 	var b: Dictionary = p.get("banner", {"bg": "night", "badges": []}).duplicate(true)
 	if bg != "":
@@ -28,6 +28,8 @@ static func mine(bg: String = "", badges: Variant = null, frame: String = "", ti
 		b["frame"] = frame
 	if title != "":
 		b["title"] = title
+	if pic != "":
+		b["pic"] = pic
 	var cl := GameState.club()
 	return {"name": p.get("name", "Player"), "level": GameState.level, "banner": b, "club": {"tag": cl["tag"], "name": cl["name"]} if cl["id"] != "" else null}
 
@@ -251,11 +253,12 @@ func _draw_avatar(av: Control) -> void:
 	var bg := String(data.get("banner", {}).get("bg", "night"))
 	var look: Array = LOOKS.get(bg, LOOKS["night"])
 	UIKit.disc(av, c, rr, Color(0, 0, 0, 0.45))
-	UIKit.disc(av, c, rr * 0.84, Color(look[0]).lightened(0.15))
+	var pic := String(data.get("banner", {}).get("pic", "initial"))
+	UIKit.disc(av, c, rr * 0.84, AvatarArt.tint(pic, Color(look[0]).lightened(0.15)))
 	var fid := String(data.get("banner", {}).get("frame", "basic"))
 	draw_frame(av, fid, c, rr, _t, Color(look[2]), clampf(float(data.get("ring", 1.0)), 0.0, 1.0))
 	var n := String(data.get("name", "?"))
-	UIKit.draw_text_centered(av, n.left(1).to_upper(), c, int(rr * 0.95), Color.WHITE)
+	AvatarArt.draw_pic(av, pic, c + Vector2(0, -rr * 0.08) if pic != "initial" else c, rr, _t, n.left(1).to_upper())
 	# level chip
 	var chip := Rect2(c + Vector2(-rr * 0.62, rr * 0.58), Vector2(rr * 1.24, rr * 0.48))
 	UIKit.draw_box(av, chip, UIKit.BG_DEEP, 999, Color(look[2]), 2)

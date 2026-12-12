@@ -59,6 +59,10 @@ static func bot_player(i: int) -> Dictionary:
 	for b in Economy.BANNERS:
 		if int(b["level"]) <= level and not b.has("achievement") and not b.has("club_rank"):
 			bgs.append(b["id"])
+	var pics := []
+	for pc in Economy.PICTURES:
+		if int(pc["level"]) <= level and pc.size() == 3:
+			pics.append(pc["id"])
 	var badges := []
 	var n := mini(Economy.BANNER_BADGES, 1 + h % 3)
 	for k in n:
@@ -67,7 +71,7 @@ static func bot_player(i: int) -> Dictionary:
 			badges.append(a["id"])
 	return {
 		"uid": "bot%d" % i, "name": name, "level": level, "bot": true,
-		"banner": {"bg": bgs[h % bgs.size()], "badges": badges},
+		"banner": {"bg": bgs[h % bgs.size()], "badges": badges, "pic": pics[(h / 5) % pics.size()]},
 		"achievements": 4 + h % 20, "mastery": {"volt_grid": 1 + h % 8, "magma_vaults": 1 + (h / 7) % 6},
 		"spins": 200 + h % 9000, "biggest_win": 5000 + (h % 400) * 1000,
 		"seen": int(Time.get_unix_time_from_system()) - (h % 50) * 1800, "club": null,

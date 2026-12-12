@@ -79,7 +79,8 @@ func _ready() -> void:
 func _fit() -> void:
 	if not is_inside_tree():
 		return
-	var max_h := get_viewport_rect().size.y - 330.0 - float(DisplayServer.virtual_keyboard_get_height()) / maxf(get_viewport().get_final_transform().get_scale().y, 0.01)
+	var kb := float(DisplayServer.virtual_keyboard_get_height()) if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) else 0.0
+	var max_h := get_viewport_rect().size.y - 330.0 - kb / maxf(get_viewport().get_final_transform().get_scale().y, 0.01)
 	_scroll.custom_minimum_size.y = minf(content.get_combined_minimum_size().y, max_h)
 
 

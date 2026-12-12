@@ -172,8 +172,10 @@ func claim_weekly(id: String) -> Dictionary:
 
 
 ## Background, pinned badges, and optionally the avatar frame and title ("" keeps the current one).
-func set_banner(bg: String, badges: Array, frame: String = "", title: String = "") -> Dictionary:
+func set_banner(bg: String, badges: Array, frame: String = "", title: String = "", pic: String = "") -> Dictionary:
 	var args := {"bg": bg, "badges": badges}
+	if pic != "":
+		args["pic"] = pic
 	if frame != "":
 		args["frame"] = frame
 	if title != "":

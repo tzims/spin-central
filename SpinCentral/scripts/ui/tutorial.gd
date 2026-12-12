@@ -77,7 +77,7 @@ static func _steps_for(p: String) -> Array:
 			return [
 				{"tag": "level", "page": "play", "title": "A quick look around", "text": "Every spin earns XP. Levels unlock bigger bets, machines and styles."},
 				{"tag": "nav_library", "page": "library", "title": "Library", "text": "Every game in one place."},
-				{"tag": "nav_customise", "page": "customise", "title": "Customise", "text": "Banners, frames, titles, badges and styles. Show off what you've earned."},
+				{"tag": "nav_customise", "page": "customise", "title": "Customise", "text": "Pictures, banners, frames, titles, badges and styles. Show off what you've earned."},
 				{"tag": "nav_club", "page": "club", "title": "Clubs and friends", "text": "From level %d, team up for the weekly Club Spinoff. Send friends free gifts." % Economy.CLUB_LEVEL},
 				{"tag": "nav_rewards", "page": "rewards", "title": "Rewards", "text": "Daily reward, missions and leaderboards. Come back every day!"},
 				{"tag": "menu", "page": "play", "title": "Menu", "text": "Profile, achievements, sound and settings. Replay this tour here."},

@@ -29,7 +29,11 @@ const LEVEL_DB := {
 	"click": -9.0, "deny": -6.0, "coin": -5.0, "coins": -3.0, "coin_pile": -1.0, "spin": -5.0, "stop": -3.0, "charge": -5.0,
 	"zap": -2.0, "win": -2.0, "levelup": -2.0, "tease": -2.0, "tick": -8.0, "lava": -1.0,
 	"tab": -8.0, "swipe": -11.0, "reward": -3.0,
+	"volt_spin": -5.0, "volt_stop": -4.0, "volt_core": -2.0, "volt_near": -4.0, "volt_tease": -3.0, "volt_link": -2.0,
+	"volt_charge": -7.0, "volt_cell": -12.0, "volt_overload": 0.0, "volt_retrigger": -2.0, "volt_win": -3.0,
 }
+## A machine's own versions of shared sounds (Volt Grid swaps the win sounds while it's open).
+var swaps := {}
 
 
 func _ready() -> void:
@@ -206,6 +210,7 @@ func _process(delta: float) -> void:
 
 
 func play(id: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
+	id = String(swaps.get(id, id))
 	if not _sounds_ready or not GameState.settings.get("sound", true) or not _streams.has(id):
 		return
 	var p := _players[_next]

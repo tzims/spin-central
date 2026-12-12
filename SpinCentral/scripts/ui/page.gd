@@ -71,8 +71,8 @@ func set_tabs(names: Array, on_select: Callable, start: int = 0) -> void:
 	_tab_buttons.clear()
 	_tabs.visible = true
 	for i in names.size():
-		var many := names.size() >= 5 # five tabs only fit with smaller text
-		var b := UIKit.button(String(names[i]), 18 if many else 22, false, UIKit.CYAN)
+		var many := names.size() >= 5 # five or more tabs only fit with smaller text
+		var b := UIKit.button(String(names[i]), (16 if names.size() >= 6 else 18) if many else 22, false, UIKit.CYAN)
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 62
 		b.clip_text = many

@@ -250,5 +250,26 @@ func _init() -> void:
 	check(Economy.claim_starter_mission(smp)["error"] == "already_claimed", "starter mission pays once")
 	check(Economy.sanitize_profile({"level": 9}, UID, T0)["starter_mission"] == false, "old profiles keep the mission")
 
+	# Gifts: three people a day, no XP for the sender.
+	var gfp := Economy.new_profile(UID, T0)
+	var gfxp := int(gfp["xp"])
+	for to in ["fa", "fb", "fc"]:
+		check(Economy.send_gift(gfp, to, UID, T0)["ok"], "gift to " + to)
+	check(int(gfp["xp"]) == gfxp and int(gfp["level"]) == 1, "sending gifts earns no XP")
+	check(Economy.send_gift(gfp, "fd", UID, T0)["error"] == "gift_limit", "only three gifts a day")
+	check(Economy.send_gift(gfp, "fd", UID, T0 + Economy.DAY_SEC)["ok"], "three more the next day")
+
+	# Profile pictures: unlocked ones only, kept when other parts of the banner change.
+	var picp := Economy.new_profile(UID, T0)
+	check(picp["banner"]["pic"] == "initial", "everyone starts with their initial")
+	check(Economy.set_banner(picp, "night", [], "", "", "ruby")["ok"] and picp["banner"]["pic"] == "ruby", "level 1 picture")
+	check(Economy.set_banner(picp, "night", [], "", "", "rocket")["error"] == "pic_locked", "level 20 picture locked")
+	check(Economy.set_banner(picp, "night", [], "", "", "nope")["error"] == "unknown_pic", "unknown picture")
+	check(Economy.set_banner(picp, "night", [])["ok"] and picp["banner"]["pic"] == "ruby", "changing the background keeps the picture")
+	picp["level"] = 20
+	check(Economy.set_banner(picp, "night", [], "", "", "rocket")["ok"], "rocket opens at level 20")
+	check(Economy.sanitize_profile({"banner": {"bg": "night", "pic": "crown"}}, UID, T0)["banner"]["pic"] == "crown", "saved picture loads")
+	check(Economy.sanitize_profile({"banner": {"bg": "night", "pic": "zzz"}}, UID, T0)["banner"]["pic"] == "initial", "bad picture ignored")
+
 	print("Economy tests: %d passed, %d failed" % [_passes, _fails])
 	quit(1 if _fails > 0 else 0)

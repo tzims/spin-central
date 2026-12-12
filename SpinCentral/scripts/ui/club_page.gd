@@ -721,7 +721,7 @@ func _members_tab() -> void:
 		var line := _member_line(mem, true)
 		if mem["uid"] != GameState.uid:
 			var g := Page.small_button("SENT ✓" if gifted.has(mem["uid"]) else "GIFT", UIKit.GOLD, not gifted.has(mem["uid"]), 104)
-			g.disabled = gifted.has(mem["uid"])
+			g.disabled = gifted.has(mem["uid"]) or gifted.size() >= Economy.GIFT_SEND_CAP
 			g.pressed.connect(func() -> void:
 				g.disabled = true
 				var res := await GameState.social_call("gift_send", {"uid": mem["uid"]})
@@ -729,7 +729,7 @@ func _members_tab() -> void:
 					Sfx.play("coins")
 					burst(g)
 					g.text = "SENT ✓"
-					toast("Gift sent to %s! +%d XP" % [mem["name"], Economy.GIFT_XP])
+					toast("Gift sent to %s!" % mem["name"])
 				else:
 					toast(ClubRules.error_text(String(res.get("error", ""))))
 					g.disabled = false)

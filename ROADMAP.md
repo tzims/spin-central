@@ -2,7 +2,17 @@
 
 Original social slots for iPhone. Virtual coins only. Short, fast sessions with no pop-up clutter.
 
-## Latest: club creation fixed, second reviewer round (£0 spent)
+## Latest: profile pictures, gift limits, Volt Grid's own sounds (£0 spent)
+
+| Change | Status |
+|---|---|
+| **Gifts:** sending a gift no longer gives XP, and each player can gift 3 people a day (was 10). Club gift buttons grey out once all 3 are sent | Done in game and server |
+| **Profile pictures:** a new PICTURES tab in Customise with 19 pictures drawn from the game's own art (Volt gems, Magma pieces, crowns, trophies). They unlock by level, badges, mastery and club rank, show on every banner and player card, and computer players wear them too | Done in game and server |
+| **Volt Grid sounds:** 13 new electric sounds, one for each animation (reels start, reel lands, Volt Core lands, two Cores showing, one Core away, gems link, cells charge, each cell powering on, Overload, more spins, win, Big Win, Mega Win). Each has 2-3 styles to pick from in the Sound Lab | Done (pick favourites in the Sound Lab) |
+
+Tests: 262 economy, 28 Volt Grid, 56 social, 37 server.
+
+## Earlier: club creation fixed, second reviewer round (£0 spent)
 
 | Change | Status |
 |---|---|

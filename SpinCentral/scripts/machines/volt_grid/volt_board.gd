@@ -295,7 +295,7 @@ func stop_on(final_grid: Array, quick: bool = false) -> void:
 						_teased[k] = true
 						var col_i := k
 						create_tween().tween_method(func(s: float) -> void: _speed[col_i] = s, SPEED, TEASE_SPEED, 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-				Sfx.play("tease", 1.0 + 0.08 * (c - 1))
+				Sfx.play("volt_tease", 1.0 + 0.06 * (c - 1))
 				GameState.haptic(30, 0.5)
 				d = TEASE_TIME * (0.65 if quick else 1.0)
 			elif not free_mode and wilds == need - 2:
@@ -307,7 +307,7 @@ func stop_on(final_grid: Array, quick: bool = false) -> void:
 					for i in VoltMath.CELLS:
 						if VoltMath.col_of(i) < c and is_instance_valid(_views[i]) and _views[i] is SymbolView and (_views[i] as SymbolView).symbol == VoltMath.WILD:
 							(_views[i] as SymbolView).glint()
-					Sfx.play("charge", 1.1, -4.0)
+					Sfx.play("volt_near")
 				d = stagger + NEAR_TIME * (0.5 if quick else 1.0)
 			await get_tree().create_timer(d).timeout
 		var finals := _column_of(final_grid, c)
@@ -345,7 +345,7 @@ func _stop_column(c: int, finals: Array) -> void:
 	else:
 		tw.tween_property(strip, "position:y", target + 18.0, travel).set_trans(Tween.TRANS_LINEAR)
 	tw.tween_callback(func() -> void:
-		Sfx.play("stop", 0.92 + c * 0.06, -2.0)
+		Sfx.play("volt_stop", 0.94 + c * 0.04)
 		GameState.haptic(10, 0.35))
 	tw.tween_property(strip, "position:y", target, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.finished.connect(_on_column_stopped.bind(c, finals))
@@ -368,7 +368,7 @@ func _on_column_stopped(c: int, finals: Array) -> void:
 		if finals[r] == VoltMath.WILD:
 			has_wild = true
 	if has_wild:
-		Sfx.play("wild_land", 1.0 + c * 0.05)
+		Sfx.play("volt_core", 1.0 + c * 0.04)
 		GameState.haptic(25, 0.8)
 	_pending -= 1
 	if _pending == 0:

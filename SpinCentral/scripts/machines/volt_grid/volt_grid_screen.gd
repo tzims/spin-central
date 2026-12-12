@@ -19,6 +19,15 @@ var feature_won: Label
 var _welcome := false
 
 
+## Shared win sounds played by MachineScreen and the win overlay, swapped for Volt Grid's own.
+const SOUND_SWAPS := {"win": "volt_win", "bigwin": "volt_bigwin", "megawin": "volt_megawin"}
+
+
+func _exit_tree() -> void:
+	if Sfx.swaps == SOUND_SWAPS:
+		Sfx.swaps = {}
+
+
 func _init() -> void:
 	machine_id = MACHINE_ID
 	accent = UIKit.CYAN
@@ -26,6 +35,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	rng.randomize()
+	Sfx.swaps = SOUND_SWAPS
 	super._ready()
 	_load_state_for_bet()
 	var saved := VoltMath.sanitize_grid(GameState.machine_data(MACHINE_ID).get("grid", []))
@@ -135,7 +145,7 @@ func spin() -> void:
 	win_label.set_text("", false)
 	hint_label.text = " "
 	var quick := auto_left > 0 or free
-	Sfx.play("spin", 1.0, -6.0)
+	Sfx.play("volt_spin", 1.0, -4.0)
 	_refresh()
 	board.start_spin()
 	var started := Time.get_ticks_msec()
@@ -187,12 +197,12 @@ func _present(result: Dictionary, bet: int) -> void:
 	var total: int = result["total_win"]
 	if not clusters.is_empty():
 		board.show_clusters(clusters)
-		Sfx.play("zap")
+		Sfx.play("volt_link")
 		GameState.haptic(30, 0.7)
 		await _wait(0.3)
 		if not result["triggered"]:
 			board.set_charges(result["charges_after"], true)
-		Sfx.play("charge", 1.0, -5.0)
+		Sfx.play("volt_charge")
 		var ratio := float(total) / float(bet)
 		# during Overload wins stay on the board; the total is celebrated at the end
 		if ratio >= BIG_WIN_X and not result["was_free"]:
@@ -221,7 +231,7 @@ func _present(result: Dictionary, bet: int) -> void:
 
 ## 4 Volt Cores: the grid charges up cell by cell, then the feature starts.
 func _overload_intro(charges: Array) -> void:
-	Sfx.play("overload")
+	Sfx.play("volt_overload")
 	_shake(22.0)
 	GameState.haptic(120, 1.0)
 	_set_free_mode(true)
@@ -233,7 +243,7 @@ func _overload_intro(charges: Array) -> void:
 	for i in order:
 		arr[i] = charges[i]
 		board.set_charges(arr.duplicate(), true)
-		Sfx.play("charge", 1.2 + randf() * 0.4, -8.0)
+		Sfx.play("volt_cell", 0.9 + randf() * 0.5)
 		await _wait(0.045)
 	board.set_charges(charges, false)
 	var rules := "%d FREE SPINS\nThe whole grid is charged and charges never fade.\nLand %d Volt Cores for +%d spins." % [VoltMath.OVERLOAD_SPINS, VoltMath.RETRIGGER_WILDS, VoltMath.RETRIGGER_SPINS]
@@ -246,7 +256,7 @@ func _overload_intro(charges: Array) -> void:
 
 
 func _retrigger(added: int) -> void:
-	Sfx.play("retrigger")
+	Sfx.play("volt_retrigger")
 	GameState.haptic(60, 1.0)
 	_shake(10.0)
 	get_tree().call_group("ui_root", "burst_at", _board_center())
